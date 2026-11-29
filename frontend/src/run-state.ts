@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react';
+import { ApiError, getRun, type Snapshot, type Status } from './api';
+import { errorCopy } from './copy';
+
+export const STORAGE_KEY = 'iac-studio.runs';
+
+export interface RunEntry {
+  id: string;
+  prompt: string;
+  status: Status;
+}
+
+export interface History {
+  active: string | null;
+  runs: RunEntry[];
+}
+
+const runId = /^[a-f0-9]{32}$/;
+const currentStatuses = new Set<Status>([
+  'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING',
+]);
+
+export function isRunning(status: Status) {
+  return currentStatuses.has(status);
+}
+
+export function readHistory(): History {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    const runs = Array.isArray(saved?.runs) ? saved.runs.filter((entry: RunEntry) =>
+      entry && typeof entry.id === 'string' && runId.test(entry.id) && typeof entry.prompt === 'string',
+    ).slice(0, 20) : [];
+    const active = runs.some((entry: RunEntry) => entry.id === saved?.active) ? saved.active : null;
+    return { active, runs };
+  } catch {
+    return { active: null, runs: [] };
+  }
+}
+
+export function errorMessage(error: unknown) {
+  return error instanceof ApiError ? errorCopy(error) : 'Could not reach the API. Please try again.';
+}
+
+export function useRun(id: string | null) {
+  const [run, setRun] = useState<Snapshot | null>(null);
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function load() {
+      if (!id) return;
+      try {
+        const snapshot = await getRun(id, controller.signal);
+        if (controller.signal.aborted) return;
+        setRun(snapshot);
+        setFailure(null);
+        if (isRunning(snapshot.status)) timer = window.setTimeout(load, 2000);
+      } catch (error) {
+        if (!controller.signal.aborted) setFailure({ id, message: errorMessage(error) });
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [id, refresh]);
+
+  return {
+    snapshot: run?.run_id === id ? run : null,
+    error: failure?.id === id ? failure.message : null,
+    reload: () => {
+      setFailure(null);
+      setRefresh((count) => count + 1);
+    },
+    accept: (state: Snapshot) => {
+      setRun(state);
+      setFailure(null);
+      setRefresh((count) => count + 1);
+    },
+  };
+}
