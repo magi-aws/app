@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { startBrowserFixture } from './support/browser-fixture.mjs';
+let fixture;
+before(async () => { fixture = await startBrowserFixture(); });
+after(async () => { await fixture?.close(); });
+
+test('generated code is automatically versioned and real Git diffs remain English in Vietnamese UI', { timeout: 60_000 }, async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(fixture.baseURL);
+    const input = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    await input.fill('Create a private S3 bucket with versioning in Tokyo.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('.badge.status-succeeded').waitFor();
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'Version history', exact: true }).click();
+    const versions = page.getByRole('combobox', { name: 'Code version', exact: true });
+    await versions.waitFor();
+    assert.equal(await versions.locator('option').count(), 1);
+    await input.fill('Create a private S3 bucket with versioning in Singapore.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('.badge.status-succeeded').waitFor();
+    // A newly generated run opens its own output panel.
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'Version history', exact: true }).click();
+    await versions.locator('option').nth(1).waitFor({ state: 'attached' });
+    assert.equal(await versions.locator('option').count(), 2);
+    const diff = page.getByLabel('Generated Terraform diff', { exact: true });
+    await diff.getByText('-  region = "ap-northeast-1"', { exact: false }).waitFor();
+    assert.match(await diff.innerText(), /ap-southeast-1/);
+    const original = await diff.innerText();
+    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    assert.equal(await page.getByLabel('Thay đổi mã Terraform được tạo', { exact: true }).innerText(), original);
+    await page.getByRole('button', { name: 'Nguồn', exact: true }).click();
+    const source = page.getByLabel('Mã Terraform đã lưu', { exact: true });
+    await source.waitFor();
+    assert.match(await source.innerText(), /resource "aws_s3_bucket"/);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.getByRole('navigation', { name: 'Các khung làm việc' }).getByRole('button', { name: 'Kết quả', exact: true }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  } finally { await page.close(); }
+});

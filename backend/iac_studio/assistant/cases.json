@@ -324,5 +324,78 @@
         }
       }
     ]
+  },
+  {
+    "id": "enterprise-goal-not-a-small-template",
+    "steps": [
+      {
+        "message": "Objective: Design and deploy a highly available, secure, multi-region AWS infrastructure using Terraform.\nRequirements:\n1. Regions: Singapore (ap-southeast-1) and Frankfurt (eu-central-1).\n2. Networking: Deploy 4 VPCs per Region (Production, Database, Management, Shared Services), each spanning at least 2 AZs.\n3. Connectivity: Configure Transit Gateway, Inter-Region Peering, NAT Gateway, Internet Gateway, and VPC Endpoints.\n4. Compute: Deploy EKS clusters, EC2 Auto Scaling, ALB, and Lambda.\n5. Database: Aurora PostgreSQL Global Database, ElastiCache Redis, and S3 Cross-Region Replication.\n6. Security: IAM, KMS, WAF, Security Groups, Secrets Manager, and GuardDuty.\n7. Monitoring: CloudWatch, CloudTrail, Prometheus, and Grafana.\n8. Disaster Recovery: Multi-Region failover using Route 53, targeting RTO ≤ 15 minutes and RPO ≤ 1 minute.\n9. CI/CD: GitHub Actions with Terraform Plan/Apply, AWS OIDC authentication, and approval for production.\n10. IaC: All infrastructure must be provisioned using reusable Terraform modules with remote state stored in S3.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "brief_regions": [
+            "ap-southeast-1",
+            "eu-central-1"
+          ],
+          "brief_contains": [
+            "4 VPCs per Region",
+            "RTO ≤ 15 minutes",
+            "RPO ≤ 1 minute"
+          ],
+          "brief_mode": "design_only"
+        }
+      },
+      {
+        "message": "customer của chúng tôi",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "brief_regions": [
+            "ap-southeast-1",
+            "eu-central-1"
+          ],
+          "brief_contains": [
+            "4 VPCs per Region",
+            "RTO ≤ 15 minutes",
+            "RPO ≤ 1 minute"
+          ],
+          "brief_mode": "design_only"
+        }
+      },
+      {
+        "message": "xây dựng thôi",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "brief_regions": [
+            "ap-southeast-1",
+            "eu-central-1"
+          ],
+          "brief_contains": [
+            "4 VPCs per Region",
+            "RTO ≤ 15 minutes",
+            "RPO ≤ 1 minute"
+          ],
+          "brief_mode": "design_only"
+        }
+      },
+      {
+        "message": "Singapore",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "brief_regions": [
+            "ap-southeast-1",
+            "eu-central-1"
+          ],
+          "brief_contains": [
+            "4 VPCs per Region",
+            "RTO ≤ 15 minutes",
+            "RPO ≤ 1 minute"
+          ],
+          "brief_mode": "design_only"
+        }
+      }
+    ]
   }
 ]

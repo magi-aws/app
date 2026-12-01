@@ -1,0 +1,119 @@
+# Workspace UI and service states
+
+## Design and navigation
+
+The UI uses the requested Facebook blue (`--primary: #0866ff`, hover `#0758d9`)
+with locally served Inter, softer corners, restrained surfaces and tactile control states. Dashboard interactions
+reference the public [Cloudflare Kumo sidebar](https://kumo-ui.com/components/sidebar/),
+[command palette](https://kumo-ui.com/components/command-palette/) and
+[Supabase layout](https://supabase.com/design-system/docs/ui-patterns/layout) /
+[empty states](https://supabase.com/design-system/docs/ui-patterns/empty-states).
+The live authenticated Cloudflare/Supabase dashboards were not available in this
+workspace; public design-system documentation and dashboard examples informed the UI.
+
+Desktop navigation collapses to an icon rail and peeks on hover/focus without moving
+content. Mobile uses a navigation drawer and Conversation/Results selector. Hash
+routes preserve output tabs and Observability subpages across reload/back/forward. `/` and Ctrl/Cmd+K
+open local quick search; `t` then `s` toggles the sidebar. Plain shortcuts do not
+interrupt input fields. Search supports arrows/Enter/Escape and restores focus.
+View selectors support Left/Right/Home/End. Preferences use browser localStorage.
+Output routes include `#/assistant/terraform`, `#/assistant/terraform/history`,
+`#/assistant/checklist` and `#/assistant/cost`. Mobile adds `?panel=conversation`
+when returning to chat. These routes select a view of the browser's current saved
+conversation; they do not identify or grant access to another user's conversation.
+Browser titles follow `<view> | <surface> | MAGI-AWS` and update with EN/VI.
+The output panel retains its selected view across generation changes. Mobile calls
+it Results / Kết quả. Page and panel headers are compact; dense code and cost views
+receive more horizontal space. Surface, border, focus and status roles are shared
+with a lighter blue accent on dark surfaces for contrast.
+
+Appearance supports Light, Dark and System. The choice persists in `magi.theme`;
+system mode follows operating-system changes. Theme tokens cover panels, inputs,
+code/diffs, monitoring and service states. `index.html` applies the saved choice
+before React mounts. Inter is self-hosted under its bundled OFL license and
+includes Vietnamese; source/diffs retain monospace. Buttons have hover, focus and
+pressed feedback; starter rows remain editable suggestions. Reduced-motion
+preferences suppress animation. Narrow and short viewports keep the composer
+reachable, and tables/source own their scrolling.
+
+Auth validation uses translated field-level errors with `aria-invalid`, described-by
+messages and focus on the first invalid field. Submission failures remain by the
+action button. Filtered telemetry keeps its controls and offers Clear filters;
+filtered-out trace details are cleared.
+
+Starter prompts edit the composer rather than silently starting work. Buttons name
+actual actions and outputs: describe requirements, review generated Terraform,
+inspect Architecture/Checklist, calculate cost and compare generated-code versions.
+Connections display actual server-managed configuration. Monitoring sample data is
+explicitly labelled and never presented as live production activity.
+
+## English and Vietnamese
+
+`I18nProvider` stores `magi.language`, defaults from browser language and updates
+`html.lang`. The topbar and auth page offer EN/VI. UI copy is translated through
+`lib/i18n.tsx` and `locales/vi.ts`; dates/numbers use the selected locale. Unknown
+messages fall back to English. User text, saved prompts, assistant free-form replies,
+resource identifiers, Terraform and Git diffs are preserved verbatim; changing the
+interface language does not translate past conversation content or invoke an LLM.
+Structured progress, questions and known result/error copy use UI translations.
+
+Add English source keys and Vietnamese translations together for new UI controls.
+Keep select option values/API enum values stable when changing their visible labels.
+Do not run translation on code, source filenames, user prompts or provider errors.
+
+## Connection lifecycle
+
+`AuthProvider` first loads public auth configuration. When Supabase is enabled it
+restores a session or shows account flows. After that, `useBackendConnection` checks
+`/api/v1/ready` with an eight-second timeout. Initial loading gets a dedicated screen;
+after a successful connection, later failures use a banner and preserve the open
+workspace and editable draft.
+
+Healthy readiness repeats every 30 seconds. Transient failures back off from 5 to
+30 seconds and honor `Retry-After` (API parsing caps it at five minutes). Access
+errors do not repeat on a timer. Returning focus to a visible tab rechecks readiness,
+allowing a stale access notice to recover after a corrected backend restart. This
+rechecks the backend policy and grants no access on its own. Rate-limit cooldowns
+are respected by focus/visibility checks. Online events and Try again trigger a
+read-only check. Relevant API failures notify the connection hook; generation,
+messages and pricing mutations are never automatically replayed. Auth configuration
+fetch failures also receive a retry screen and a read-only retry.
+
+`ServiceState` supports page/panel/banner variants for connecting, offline,
+unavailable, not-ready, maintenance, unauthorized, forbidden, rate-limited, timeout,
+missing-item, server and render failures. It shows safe HTTP/reference details rather
+than upstream response bodies. `LoadingState` supplies accessible skeleton states.
+`AppErrorBoundary` provides a reload action for React render failures.
+
+Architecture/source/resources/cost and version history keep failure/retry local to
+the affected output where possible. Switching run or artifact paths clears previous
+source/diagram while the next one loads. An empty architecture explains what to do
+next; it does not display an example as if it were a generated result.
+
+## Hosting fallback and limits
+
+`frontend/public/unavailable.html` is a standalone bilingual retry page with inline
+styling and no application-bundle dependency. The build copies it to `dist`; FastAPI
+serves it at `/unavailable.html`. A reverse proxy/CDN must be configured separately
+to return this page on origin failure. Creating the file alone cannot configure that
+hosting behavior. It has not been deployed.
+
+Drafts live only in memory, separated per chat. Reload, logout and render recovery
+can clear unsent drafts; saved server conversations remain available. The responsive
+browser tests cover narrow, tablet, desktop and short screens, plus Vietnamese copy
+and code diff overflow. See [testing](testing.md).
+
+The shell owns the viewport; `#root` is positioned to contain absolute accessible
+labels. The body cannot grow from labels in long admin pages. Overview, results and
+chat each own their scrolling, with no blank document region beneath the app.
+The Studio layout adaptation uses compact breadcrumb chrome, content-specific
+widths, fewer nested frames and progressive disclosure for cost assumptions.
+
+## Context and memory
+
+The Assistant header opens Context. Users can inspect the owned conversation's
+durable goal and decisions, then explicitly save account preferences in Saved for
+you when signed in. It never shows internal reasoning. Input remains limited to
+8,000 characters even while a generation question is pending, so a complete new
+requirement is not silently cut to a short answer. See
+[conversation and account memory](conversation-memory.md).

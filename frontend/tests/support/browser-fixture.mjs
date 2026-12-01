@@ -42,7 +42,8 @@ export async function startBrowserFixture() {
     const mode = process.env.IAC_TEST_ENGINE_MODE || 'embedded';
     if (!['http', 'embedded'].includes(mode)) throw new Error('IAC_TEST_ENGINE_MODE must be http or embedded');
     const env = { ...process.env, IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python',
-      IAC_ALLOWED_ORIGIN: '', IAC_COST_PROVIDER: 'disabled', IAC_LANGFUSE: '0' };
+      IAC_ALLOWED_ORIGIN: '', IAC_COST_PROVIDER: 'disabled', IAC_LANGFUSE: '0', IAC_MAINTENANCE_MODE: '0',
+      IAC_ADMIN_API_TOKEN: '', IAC_AUTH_PROVIDER: 'disabled', IAC_VERSION_DIRECTORY: join(directory, 'code-versions') };
     let engineURL = '';
     if (mode === 'http') {
       engineServer = spawn(python, ['-B', '-m', 'iac_agent', '--port', '0', '--db', join(directory, 'engine.sqlite')], {

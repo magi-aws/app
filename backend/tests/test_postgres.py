@@ -1,0 +1,262 @@
+"""Same conversation contract on an actual PostgreSQL database (Docker in local test stack)."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+import uuid
+
+from iac_studio.assistant.postgres import PostgresConversationRepository
+from iac_studio.contracts import RequestError
+from iac_studio.identity import Actor, current_actor
+from iac_studio.web import create_web_app
+from test_engine_integration import call, serve
+
+DSN = os.getenv("IAC_TEST_POSTGRES_URL")
+ALICE = "11111111-1111-4111-8111-111111111111"
+BOB = "22222222-2222-4222-8222-222222222222"
+
+
+@unittest.skipUnless(
+    DSN, "Set IAC_TEST_POSTGRES_URL for real PostgreSQL integration tests."
+)
+class PostgresTests(unittest.TestCase):
+    def setUp(self):
+        import psycopg
+        from psycopg import sql
+
+        self.driver = psycopg
+        self.schema = "test_" + uuid.uuid4().hex
+        with psycopg.connect(DSN, autocommit=True) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
+        self.dsn = psycopg.conninfo.make_conninfo(
+            DSN, options="-csearch_path=" + self.schema
+        )
+        self.repository = PostgresConversationRepository(self.dsn)
+        self.context = current_actor.set(Actor(ALICE, "user"))
+
+    def tearDown(self):
+        from psycopg import sql
+
+        current_actor.reset(self.context)
+        with self.driver.connect(DSN, autocommit=True) as db:
+            db.execute(
+                sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema))
+            )
+
+    def test_owned_reads_writes_replay_and_parameterized_user_text(self):
+        repo = self.repository
+        state, created = repo.create({"text": "What's in S3?"}, "same-key")
+        self.assertTrue(created)
+        duplicate, created = repo.create({"text": "What's in S3?"}, "same-key")
+        self.assertFalse(created)
+        self.assertEqual(state["conversation_id"], duplicate["conversation_id"])
+        body = {
+            "text": "Explain S3?",
+            "context": [],
+            "expected_version": state["version"],
+        }
+        claimed, lease = repo.claim(
+            state["conversation_id"], state["version"], body, "message-key"
+        )
+        result = repo.finish(
+            state["conversation_id"],
+            lease,
+            {},
+            [{"role": "assistant", "kind": "text", "text": "S3 stores objects."}],
+            {
+                "at": "2026-12-01T00:00:00Z",
+                "action": "advice",
+                "source": "fixture",
+                "elapsed_ms": 10,
+            },
+        )
+        self.assertEqual(
+            result, repo.replay(state["conversation_id"], "message-key", body)
+        )
+        self.assertEqual("Explain S3?", repo.list_owned()[0]["prompt"])
+        self.assertEqual(1, repo.activity_overview()["summary"]["decisions"])
+        token = current_actor.set(Actor(BOB, "user"))
+        try:
+            self.assertEqual([], repo.list_owned())
+            for operation in [
+                lambda: repo.get(state["conversation_id"]),
+                lambda: repo.replay(state["conversation_id"], "message-key", body),
+            ]:
+                with self.assertRaises(RequestError) as error:
+                    operation()
+                self.assertEqual(404, error.exception.status)
+            foreign, _ = repo.create({"text": "Bob work"}, "same-key")
+        finally:
+            current_actor.reset(token)
+        with closing(repo.connect()) as db, db:
+            with self.assertRaises(RequestError):
+                repo._save(db, {**state, "conversation_id": foreign["conversation_id"]})
+        repo.check_health()
+
+    def test_concurrent_idempotent_creates_and_message_claims_have_one_owner(self):
+        repo = self.repository
+
+        def create(_):
+            context = current_actor.set(Actor(ALICE, "user"))
+            try:
+                return repo.create({"text": "Concurrent request"}, "concurrent-key")
+            finally:
+                current_actor.reset(context)
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            values = list(pool.map(create, range(6)))
+        self.assertEqual(1, sum(created for _, created in values))
+        self.assertEqual(1, len({value["conversation_id"] for value, _ in values}))
+        state = values[0][0]
+
+        def claim(index):
+            context = current_actor.set(Actor(ALICE, "user"))
+            try:
+                try:
+                    return repo.claim(
+                        state["conversation_id"],
+                        state["version"],
+                        {"text": "One turn", "context": []},
+                        f"key-{index}",
+                    )[1]
+                except RequestError as error:
+                    self.assertEqual(409, error.status)
+                    return None
+            finally:
+                current_actor.reset(context)
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            leases = list(pool.map(claim, range(6)))
+        self.assertEqual(1, sum(lease is not None for lease in leases))
+
+    def test_engine_reference_scope_and_metadata_only_activity(self):
+        repo = self.repository
+        state, _ = repo.create(
+            {"text": "Private request"},
+            None,
+            {"runs": ["a" * 32, "b" * 32], "project": {"project_id": "c" * 32}},
+        )
+        for kind, key in [
+            ("runs", "a" * 32),
+            ("runs", "b" * 32),
+            ("projects", "c" * 32),
+        ]:
+            repo.authorize_engine(kind, key)
+        token = current_actor.set(Actor(BOB, "user"))
+        try:
+            with self.assertRaises(RequestError):
+                repo.authorize_engine("runs", "a" * 32)
+        finally:
+            current_actor.reset(token)
+        claimed, lease = repo.claim(
+            state["conversation_id"],
+            1,
+            {"text": "Private prompt", "context": []},
+            "turn",
+        )
+        repo.finish(
+            state["conversation_id"],
+            lease,
+            {},
+            [],
+            {
+                "at": "2026-12-01T00:00:00Z",
+                "action": "advice",
+                "source": "fixture",
+                "elapsed_ms": 5,
+                "prompt": "must-not-return",
+            },
+        )
+        overview = repo.activity_overview()
+        self.assertEqual(1, overview["summary"]["conversations"])
+        self.assertNotIn("must-not-return", json.dumps(overview))
+
+    def test_account_memory_uses_postgres_and_preserves_ownership_revisions_and_clear(
+        self,
+    ):
+        from iac_studio.memory import UserMemory
+
+        memory = UserMemory(self.repository)
+        saved = memory.save(
+            {
+                "expected_version": 0,
+                "enabled": True,
+                "preferences": {
+                    "project_context": "What's in this project?",
+                    "preferred_language": "vi",
+                },
+            }
+        )
+        self.assertEqual(1, saved["version"])
+        token = current_actor.set(Actor(BOB, "admin"))
+        try:
+            self.assertEqual({}, memory.get()["preferences"])
+            memory.save(
+                {
+                    "expected_version": 0,
+                    "enabled": True,
+                    "preferences": {"preferred_language": "en"},
+                }
+            )
+        finally:
+            current_actor.reset(token)
+        self.assertEqual(
+            "vi", UserMemory(self.repository).get()["preferences"]["preferred_language"]
+        )
+        memory.clear({"expected_version": 1})
+        with self.assertRaises(RequestError):
+            memory.save({"expected_version": 1, "enabled": True, "preferences": {}})
+        self.assertEqual({}, memory.for_context()["preferences"])
+
+    def test_generation_and_git_history_survive_application_restart_with_postgres(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(
+                os.environ,
+                {
+                    "IAC_CONVERSATION_DATABASE_URL": self.dsn,
+                    "IAC_ENGINE_MODE": "embedded",
+                    "IAC_LLM_PROVIDER": "fixture",
+                    "IAC_VALIDATION": "catalog",
+                    "IAC_WORKFLOW": "python",
+                    "IAC_COST_PROVIDER": "disabled",
+                    "IAC_API_TOKEN": "app-test-token",
+                    "IAC_AUTH_PROVIDER": "disabled",
+                    "IAC_ADMIN_API_TOKEN": "",
+                },
+                clear=True,
+            ),
+        ):
+            database = Path(directory) / "engine.sqlite"
+            with serve(create_web_app(database, None)) as base:
+                _, value = call(
+                    base,
+                    "/api/v1/conversations",
+                    {"text": "Create a private S3 bucket with versioning in Tokyo."},
+                )
+                path = "/api/v1/conversations/" + value["conversation_id"]
+                for _ in range(200):
+                    _, value = call(base, path)
+                    if value["run"] and value["run"]["status"] == "SUCCEEDED":
+                        break
+                    time.sleep(0.02)
+                self.assertEqual("SUCCEEDED", value["run"]["status"])
+                commit = call(base, path + "/versions")[1]["versions"][0]["commit"]
+                self.assertEqual(
+                    200, call(base, value["run"]["artifacts"]["main.tf"], raw=True)[0]
+                )
+            with serve(create_web_app(database, None)) as base:
+                self.assertEqual("SUCCEEDED", call(base, path)[1]["run"]["status"])
+                self.assertEqual(
+                    commit, call(base, path + "/versions")[1]["versions"][0]["commit"]
+                )
+                self.assertEqual(
+                    value["conversation_id"],
+                    call(base, "/api/v1/conversations")[1]["conversations"][0]["id"],
+                )

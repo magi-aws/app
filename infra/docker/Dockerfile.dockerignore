@@ -1,0 +1,10 @@
+**/.git
+**/.env
+**/.env.local
+**/.venv
+**/node_modules
+**/.iac-agent
+**/__pycache__
+**/*.egg-info
+**/.aws
+**/dist

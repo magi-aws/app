@@ -11,6 +11,7 @@ before(async () => { await mkdir(output, { recursive: true }); fixture = await s
 after(async () => { await fixture?.close(); console.log(`UI previews: ${output}`); });
 
 async function openOperations(page) {
+  await page.locator('.layout[data-connection="ready"]').waitFor();
   const button = page.getByRole('button', { name: 'Observability', exact: true });
   if (!await button.isVisible()) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
   await button.click();
@@ -45,14 +46,109 @@ test('larger chat type, navigation and activity preserve the conversation draft'
     assert.equal(await composer.inputValue(), 'My unfinished message');
     await page.setViewportSize({ width: 390, height: 844 });
     await noOverflow(page);
-    await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await noOverflow(page);
     await page.screenshot({ path: join(output, 'mobile-workspace.png') });
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
 
-test('design previews support trace selection, metrics ranges, log filters and unsaved connection drafts', { timeout: 60_000 }, async () => {
+test('live system checks refresh, expose dependency failures and mark stale results', { timeout: 60_000 }, async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  try {
+    await page.clock.install();
+    await page.goto(fixture.baseURL);
+    await openOperations(page);
+    const panel = page.getByRole('region', { name: 'Live system status' });
+    await panel.waitFor();
+    assert.equal(await panel.locator('.system-check').count(), 7);
+    assert.equal(await panel.locator('[data-system="backend"]').getAttribute('data-status'), 'up');
+    assert.equal(await panel.locator('[data-system="engine"]').getAttribute('data-status'), 'up');
+    let failure = false;
+    await page.route('**/api/v1/status', async (route) => {
+      if (failure) return route.fulfill({ status: 503, json: { error: { code: 'STATUS_UNAVAILABLE' } } });
+      const response = await route.fetch();
+      const health = await response.json();
+      health.status = 'degraded';
+      health.checks = health.checks.map((check) => check.id === 'engine' ? {
+        ...check, status: 'down', detail: 'Engine connection failed.', error_code: 'ENGINE_UNAVAILABLE',
+      } : check);
+      await route.fulfill({ json: health });
+    });
+    await page.clock.runFor(30_000);
+    await panel.getByRole('status').getByText('Needs attention', { exact: true }).waitFor();
+    assert.equal(await panel.locator('[data-system="engine"]').getAttribute('data-status'), 'down');
+    await panel.getByText('ENGINE_UNAVAILABLE', { exact: true }).waitFor();
+    failure = true;
+    await page.clock.runFor(30_000);
+    await panel.getByRole('status').getByText('Status out of date', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
+    await panel.getByRole('status').getByText('Systems responding', { exact: true }).waitFor();
+    assert.equal(await panel.locator('[data-system="engine"]').getAttribute('data-status'), 'up');
+    await page.route('**/api/v1/operations', (route) => route.fulfill({ status: 503, json: { error: { code: 'STATUS_UNAVAILABLE' } } }));
+    await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
+    await panel.getByRole('status').getByText('Status out of date', { exact: true }).waitFor();
+    failure = false;
+    await page.clock.runFor(30_000);
+    await panel.getByRole('status').getByText('Needs attention', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('system status recovers automatically when the initial backend request fails', { timeout: 60_000 }, async () => {
+  const page = await fixture.browser.newPage({ reducedMotion: 'reduce' });
+  try {
+    await page.clock.install();
+    let unavailable = true;
+    await page.route('**/api/v1/operations', async (route) => {
+      if (unavailable) return route.fulfill({ status: 503, json: { error: { code: 'STATUS_UNAVAILABLE' } } });
+      await route.continue();
+    });
+    await page.goto(fixture.baseURL);
+    await page.getByRole('button', { name: 'Observability', exact: true }).click();
+    await page.getByRole('alert').waitFor();
+    unavailable = false;
+    await page.clock.runFor(30_000);
+    const panel = page.getByRole('region', { name: 'Live system status' });
+    await panel.getByRole('status').getByText('Systems responding', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('alert').count(), 0);
+  } finally { await page.close(); }
+});
+
+test('welcome and composer stay usable on desktop, phones and short viewports', { timeout: 60_000 }, async () => {
+  for (const [width, height] of [[1440, 900], [1280, 720], [768, 1024], [390, 844], [320, 700], [844, 390], [390, 420]]) {
+    const page = await fixture.browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+    try {
+      await page.goto(fixture.baseURL);
+      const welcome = page.getByRole('heading', { name: 'What would you like to build?', exact: true });
+      await welcome.waitFor();
+      const log = await page.getByRole('log', { name: 'Conversation' }).boundingBox();
+      const heading = await welcome.boundingBox();
+      assert.ok(log.height >= 80, `${width}×${height}: space to read messages`);
+      assert.ok(heading.y >= log.y && heading.y + heading.height <= log.y + log.height,
+        `${width}×${height}: welcome heading is visible without scrolling`);
+      const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+      await composer.fill('My unfinished message');
+      const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox();
+      assert.ok(send.y >= 0 && send.y + send.height <= height, `${width}×${height}: Send stays on screen`);
+      assert.ok(send.height >= 44, `${width}×${height}: Send touch target`);
+      await noOverflow(page);
+      const panels = page.getByRole('navigation', { name: 'Main panels' });
+      if (await panels.isVisible()) {
+        await panels.getByRole('button', { name: 'Results', exact: true }).click();
+        const views = page.getByRole('navigation', { name: 'Workspace views' });
+        for (const view of ['Terraform', 'Checklist', 'Monthly cost', 'Architecture']) {
+          await views.getByRole('button', { name: view, exact: true }).click();
+          await noOverflow(page);
+        }
+        await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
+        assert.equal(await composer.inputValue(), 'My unfinished message');
+      }
+      await page.screenshot({ path: join(output, `${width}-${height}-welcome.png`) });
+    } finally { await page.close(); }
+  }
+});
+
+test('design previews support trace selection, metrics ranges, log filters and server-managed connection settings', { timeout: 60_000 }, async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1560, height: 1150 }, reducedMotion: 'reduce' });
   const errors = [], external = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -64,7 +160,7 @@ test('design previews support trace selection, metrics ranges, log filters and u
     await openOperations(page);
     const views = page.getByRole('navigation', { name: 'Observability views' });
     await views.getByRole('button', { name: 'Traces', exact: true }).click();
-    await page.getByRole('heading', { name: 'Your traces will live here.', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'No trace source connected', exact: true }).waitFor();
     assert.equal(await page.locator('.trace-row').count(), 0);
     await page.getByRole('button', { name: 'Preview sample data', exact: true }).click();
     await page.getByText('Design preview · sample data', { exact: true }).waitFor();
@@ -84,11 +180,9 @@ test('design previews support trace selection, metrics ranges, log filters and u
     await page.locator('.log-row').click();
     await page.locator('.log-context').getByText('SAMPLE_PARSE_ERROR', { exact: false }).waitFor();
     await views.getByRole('button', { name: 'Connections', exact: true }).click();
-    const url = page.locator('.connection-form').first().getByLabel('Dashboard URL', { exact: true });
-    await url.fill('https://preview.example.com/');
-    await page.locator('.connection-form').first().getByRole('button', { name: 'Clear draft', exact: true }).click();
-    assert.equal(await url.inputValue(), '');
-    await page.getByText('These forms preview the connection settings.', { exact: false }).waitFor();
+    await page.getByText('Server-managed settings', { exact: true }).waitFor();
+    await page.getByText('Connection settings are managed by your workspace administrator.', { exact: false }).waitFor();
+    assert.equal(await page.locator('.connection-form input').count(), 0);
     assert.deepEqual(errors, []);
     assert.deepEqual(external, []);
   } finally { await page.close(); }
@@ -111,3 +205,23 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 768, height: 102
     } finally { await page.close(); }
   });
 }
+
+test('empty filtered telemetry keeps its controls and clears stale trace details', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.goto(fixture.baseURL + '/#/observability/traces');
+    await page.getByRole('button', { name: 'View sample layout', exact: true }).click();
+    const query = page.getByRole('textbox', { name: 'Search traces', exact: true });
+    await query.fill('no-matching-trace');
+    await page.getByText('No sample traces match this filter.', { exact: true }).waitFor();
+    await page.getByRole('complementary', { name: 'Trace details' }).getByRole('heading', { name: 'Select a trace' }).waitFor();
+    assert.equal(await query.inputValue(), 'no-matching-trace');
+    await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    assert.equal(await page.locator('.trace-row').count(), 3);
+    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Logs', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Search logs', exact: true }).fill('nothing-matches');
+    await page.getByText('No sample logs match this filter.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    assert.equal(await page.locator('.log-row').count(), 5);
+  } finally { await page.close(); }
+});

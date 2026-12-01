@@ -15,12 +15,12 @@ let vite;
 let directory;
 let baseURL;
 
-function post(origin, authority = new URL(baseURL).host) {
+function post(origin, authority = new URL(baseURL).host, bearer) {
   // Use node:http so the explicit Host header is preserved for localhost aliases.
   return new Promise((resolve, reject) => {
     const req = request(`${baseURL}/api/v1/runs`, {
       method: 'POST', headers: { Host: authority, Origin: origin,
-        'Content-Type': 'application/json', 'Content-Length': '2' },
+        'Content-Type': 'application/json', 'Content-Length': '2', ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) },
     }, (response) => {
       let body = '';
       response.setEncoding('utf8');
@@ -43,7 +43,7 @@ before(async () => {
   backend = spawn(python, ['-B', '-m', 'iac_studio', '--api-only', '--port', '0', '--db', join(directory, 'test.sqlite')], {
     cwd: backendDirectory,
     env: { ...process.env, IAC_ENGINE_MODE: 'embedded', IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python',
-      IAC_ALLOWED_ORIGIN: '', IAC_API_TOKEN: 'proxy-test-token', IAC_COST_PROVIDER: 'disabled' },
+      IAC_AUTH_PROVIDER: 'disabled', IAC_ADMIN_API_TOKEN: '', IAC_MAINTENANCE_MODE: '0', IAC_ALLOWED_ORIGIN: '', IAC_API_TOKEN: 'proxy-test-token', IAC_COST_PROVIDER: 'disabled' },
   });
   const target = await new Promise((resolve, reject) => {
     let output = '';
@@ -67,7 +67,7 @@ before(async () => {
     await new Promise((resolve) => reservation.listen(0, '127.0.0.1', resolve));
     const port = reservation.address().port;
     await new Promise((resolve, reject) => reservation.close((error) => error ? reject(error) : resolve()));
-    vite = await createServer({ server: { port }, logLevel: 'error' });
+    vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)), server: { port }, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error' });
     await vite.listen();
     baseURL = `http://127.0.0.1:${vite.httpServer.address().port}`;
   } finally {
@@ -104,4 +104,10 @@ test('Vite proxy continues to reject foreign origins', async () => {
   const response = await post('https://other.example');
   assert.equal(response.status, 403);
   assert.equal(response.body.error.code, 'ORIGIN_NOT_ALLOWED');
+});
+
+test('Vite preserves browser authorization instead of replacing a user session with its fallback token', async () => {
+  const response = await post(baseURL, new URL(baseURL).host, 'browser-session');
+  assert.equal(response.status, 401);
+  assert.equal(response.body.error.code, 'UNAUTHORIZED');
 });

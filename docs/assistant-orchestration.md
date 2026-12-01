@@ -205,7 +205,30 @@ the failed reports and rerun this protocol when changing models/prompts or workl
 ## Remaining production work
 
 The current shared provider and local token are single-user configuration. This
-slice does not add BYOK, tenant authorization, server-side chat listing, PostgreSQL,
-object storage, generation-to-project revision history, restore, durable jobs,
+remaining scope does not add BYOK, object storage, generation-to-project revision
+history, restore, durable jobs,
 Langfuse spans or OTel/Prometheus instrumentation. Those are tracked separately in
 [production readiness](../../multi-agent-system/docs/production-readiness.md).
+
+## Identity, output versions and system behavior
+
+The conversation service now sits behind the optional Supabase identity adapter and
+account ownership policy. Completed generated source is captured through a replaceable
+Git version-store adapter. Application readiness and admin dependency health are
+separate from child-run progress. See [system flows](system-flows.md),
+[Auth](auth.md), [code versions](generated-code-versions.md),
+[workspace behavior](workspace-ui.md) and [tests](testing.md) for the full paths and
+failure/recovery contracts.
+
+## Durable conversation and account context
+
+The router receives a durable user-sourced brief alongside its recent-message
+window. Explicit account preferences are loaded separately and require identity;
+they do not grant tool permissions. Multi-region goals remain design-only when
+unsupported, and the engine independently rejects a direct single-region catalog
+bypass. The composer preserves long replacement requirements in pending-question
+mode. See [conversation and account memory](conversation-memory.md).
+
+The 2026-12-01 fixture conversation evaluation now passes 14 scenarios / 29 steps,
+including the enterprise request followed by terse replies. This verifies context
+and scope preservation; it does not mean the enterprise Terraform was generated.

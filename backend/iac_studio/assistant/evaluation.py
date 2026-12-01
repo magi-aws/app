@@ -99,6 +99,9 @@ def _grade(service, value, previous, expected):
     if 'region' in expected:
         try: check(load_hcl(raw['files']['main.tf'])['provider']['aws']['region'] == expected['region'], 'Wrong generated AWS region')
         except (KeyError, TypeError, ValueError): failures.append('Could not verify AWS region')
+    if 'brief_regions' in expected: check((value.get('brief') or {}).get('regions') == expected['brief_regions'], 'Original regional scope was lost')
+    for literal in expected.get('brief_contains', []): check(literal in (value.get('brief') or {}).get('objective', ''), 'Original requirement missing from durable brief')
+    if 'brief_mode' in expected: check((value.get('brief') or {}).get('mode') == expected['brief_mode'], 'Wrong goal delivery mode')
     if 'project_nodes' in expected: check(set((value.get('project') or {}).get('nodes', [])) == set(expected['project_nodes']), 'Wrong inspected project nodes')
     if 'project_parsed' in expected: check((value.get('project') or {}).get('parsed') == expected['project_parsed'], 'Wrong project inspection evidence')
     return failures
@@ -110,7 +113,7 @@ def load_cases(path):
     allowed = {'action', 'no_run', 'run_status', 'question', 'same_run', 'new_run', 'run_count',
                'answers_unchanged', 'no_error', 'reply_contains', 'no_price_claim', 'no_published_files',
                'resource_types', 'forbidden_resource_types', 'attributes', 'source_contains', 'region',
-               'project_nodes', 'project_parsed'}
+               'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode'}
     if not isinstance(values, list) or not values:
         raise ValueError('Cases must be a nonempty list.')
     seen = set()

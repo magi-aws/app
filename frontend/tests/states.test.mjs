@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { startBrowserFixture } from './support/browser-fixture.mjs';
+let fixture;
+before(async () => { fixture = await startBrowserFixture(); });
+after(async () => { await fixture?.close(); });
+
+for (const [status, code, heading] of [
+  [503, 'BACKEND_NOT_READY', 'Workspace is getting ready'],
+  [503, 'MAINTENANCE_MODE', 'Workspace maintenance'],
+  [502, 'BAD_GATEWAY', 'Workspace temporarily unavailable'],
+  [504, 'GATEWAY_TIMEOUT', 'The request took too long'],
+  [401, 'UNAUTHORIZED', 'Access could not be verified'],
+  [403, 'FORBIDDEN', 'Access is restricted'],
+  [429, 'RATE_LIMITED', 'Too many requests'],
+  [500, 'INTERNAL_ERROR', 'We could not complete this request'],
+]) test(`readiness ${status}/${code} has a clear state and safe retry`, async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.clock.install();
+    let failed = true, writes = 0;
+    page.on('request', (request) => { if (request.url().includes('/api/') && request.method() === 'POST') writes++; });
+    await page.route('**/api/v1/ready', (route) => failed ? route.fulfill({ status, headers: { 'Retry-After': '1', 'X-Request-ID': 'safe-reference' }, json: { error: { code, message: 'private-upstream-body' } } }) : route.continue());
+    await page.goto(fixture.baseURL);
+    await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+    assert.equal(await page.getByText('private-upstream-body').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    failed = false;
+    if (status === 429) {
+      assert.equal(await page.locator('.service-state-actions button').first().isDisabled(), true);
+      await page.clock.runFor(5000);
+    } else await page.locator('.service-state-actions button').first().click();
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    assert.equal(writes, 0);
+  } finally { await page.close(); }
+});
+
+test('outage keeps an editable draft, recovers read-only and never resends a mutation', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.clock.install();
+    await page.goto(fixture.baseURL);
+    const input = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    await input.fill('Keep my draft');
+    await page.clock.install();
+    let failed = true, writes = 0;
+    page.on('request', (request) => { if (request.url().includes('/conversations') && request.method() === 'POST') writes++; });
+    await page.route('**/api/v1/ready', (route) => failed ? route.fulfill({ status: 503, json: { error: { code: 'MAINTENANCE_MODE' } } }) : route.continue());
+    await page.clock.runFor(30_000);
+    await page.getByRole('heading', { name: 'Workspace maintenance', exact: true }).waitFor();
+    await input.fill('Keep my draft, still editable');
+    assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
+    failed = false;
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await page.locator('.layout[data-connection="ready"]').waitFor();
+    assert.equal(await input.inputValue(), 'Keep my draft, still editable');
+    assert.equal(writes, 0);
+  } finally { await page.close(); }
+});
+
+test('Vietnamese copy persists, preserves drafts and fits a narrow screen', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
+  try {
+    await page.goto(fixture.baseURL);
+    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await page.getByRole('heading', { name: 'Bạn muốn xây dựng hệ thống gì?' }).waitFor();
+    const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI-AWS' });
+    await input.fill('My exact draft');
+    await page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }).selectOption('en');
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), 'My exact draft');
+    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await page.getByRole('navigation', { name: 'Các khung làm việc' }).getByRole('button', { name: 'Kết quả', exact: true }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await page.reload();
+    await page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }).waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
+  } finally { await page.close(); }
+});
+
+test('user role cannot open admin UI through search or a direct link', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.route('**/api/v1/ready', (route) => route.fulfill({ json: { status: 'ready', engine_mode: 'embedded', role: 'user', capabilities: { observability: false } } }));
+    let adminRequests = 0;
+    page.on('request', (request) => { if (/\/api\/v1\/(operations|status)$/.test(request.url())) adminRequests++; });
+    await page.goto(fixture.baseURL + '/#/observability/logs');
+    await page.getByRole('heading', { name: 'Access is restricted', exact: true }).waitFor();
+    assert.equal(await page.locator('.sidebar').getByRole('button', { name: 'Observability', exact: true }).count(), 0);
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Search pages and conversations' }).fill('logs');
+    await page.getByText('No matching pages or conversations.').waitFor();
+    assert.equal(adminRequests, 0);
+  } finally { await page.close(); }
+});
+
+test('standalone hosting fallback works without application scripts', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
+  try {
+    await page.goto(fixture.baseURL + '/unavailable.html');
+    assert.equal(await page.locator('script[src]').count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await page.getByRole('heading').waitFor();
+  } finally { await page.close(); }
+});
+
+test('a previous access failure recovers on return to the tab after backend restart without replaying work', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    let unavailable = true, writes = 0;
+    page.on('request', (request) => { if (request.url().includes('/api/') && request.method() === 'POST') writes++; });
+    await page.route('**/api/v1/ready', (route) => unavailable
+      ? route.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }) : route.continue());
+    await page.goto(fixture.baseURL);
+    await page.getByRole('heading', { name: 'Access could not be verified', exact: true }).waitFor();
+    unavailable = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    assert.equal(writes, 0);
+  } finally { await page.close(); }
+});

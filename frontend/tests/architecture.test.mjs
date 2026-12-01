@@ -119,7 +119,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     // Mobile selection switches back to chat and preserves the exact resource context.
     await page.setViewportSize({ width: 390, height: 844 });
     const panels = page.getByRole('navigation', { name: 'Main panels' });
-    await panels.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await panels.getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByLabel('Select resource').selectOption(example.expected.selected);
     await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');

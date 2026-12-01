@@ -43,7 +43,9 @@ test('keep separate message drafts when switching conversations and starting a n
 
     await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: 'Could not reach' }).waitFor();
+    await page.getByRole('heading', { name: 'Workspace temporarily unavailable', exact: true }).first().waitFor();
+    await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
+    await page.locator('.layout[data-connection="ready"]').waitFor();
     assert.equal(await composer.inputValue(), 'Draft for a new conversation');
     await composer.fill('S3 là gì?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -237,7 +239,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).click();
     assert.equal((await downloaded).suggestedFilename(), 'terraform.zip');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await canvas.getByText('Security group', { exact: true }).click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
@@ -254,13 +256,13 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await page.goto(baseURL);
-    await page.getByRole('button', { name: 'Store files privately', exact: false }).click();
+    await page.getByRole('button', { name: 'Private S3 storage', exact: false }).click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
     await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
-    await page.getByRole('dialog', { name: 'A good place to start.' }).waitFor();
+    await page.getByRole('dialog', { name: 'How the workspace works' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog').count(), 0);
 
@@ -270,12 +272,12 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded'), 'false');
     const panels = page.getByRole('navigation', { name: 'Main panels' });
-    await panels.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await panels.getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByRole('heading', { name: 'AWS Architecture', exact: true }).waitFor();
     await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    await page.getByRole('button', { name: 'Launch a website', exact: false }).click();
+    await page.getByRole('button', { name: 'Web server infrastructure', exact: false }).click();
     assert.equal(await composer.inputValue(), 'Create a server to run my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('What does your website do', { exact: false }).waitFor();
@@ -288,7 +290,10 @@ test('continue broader AWS design advice without falsely generating unsupported 
     await page.goto(baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó.', { exact: false }).waitFor();
+    await page.getByText('This is design planning, not complete Terraform or a deployment.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
+    assert.equal(await page.locator('.memory-goal').innerText(), 'Create S3 and DynamoDB for Terraform state.');
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
   } finally {
     await page.close();

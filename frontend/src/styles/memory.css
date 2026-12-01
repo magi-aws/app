@@ -1,0 +1,26 @@
+.memory-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--surface); box-shadow: 0 20px 70px #0003; }
+.memory-dialog::backdrop { background: var(--backdrop); }
+.memory-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 24px 16px; }
+.memory-dialog h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.025em; }
+.memory-dialog header p, .memory-content > p { font-size: .8125rem; line-height: 1.7; color: var(--muted); }
+.memory-dialog header p { margin-top: 6px; }
+.memory-tabs { display: flex; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.memory-tabs button { padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: .875rem; }
+.memory-tabs button[aria-current='true'] { border-color: var(--primary); color: var(--primary); }
+.memory-content { padding: 22px 24px 24px; }
+.memory-facts { margin: 20px 0; font-size: .8125rem; }
+.memory-facts > div { padding: 12px 0; border-bottom: 1px solid var(--light-line); }
+.memory-facts dt { color: var(--muted); margin-bottom: 6px; }
+.memory-facts dd { margin: 0; overflow-wrap: anywhere; }
+.memory-goal { max-height: 240px; overflow-y: auto; white-space: pre-wrap; line-height: 1.7; }
+.memory-form { display: grid; gap: 16px; margin-top: 20px; }
+.memory-form label { display: grid; gap: 7px; font-size: .8125rem; color: var(--muted); }
+.memory-form input:not([type='checkbox']), .memory-form select, .memory-form textarea { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.memory-form textarea { resize: vertical; min-height: 120px; max-height: 300px; }
+.memory-form .memory-toggle { display: flex; align-items: center; gap: 8px; }
+.memory-toggle input { accent-color: var(--primary); width: 16px; height: 16px; }
+.memory-content .memory-note { margin-top: 16px; font-size: .75rem; color: var(--subtle); line-height: 1.7; }
+.memory-content details { margin-bottom: 20px; font-size: .8125rem; }
+.memory-content li { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.context-control { min-height: 34px; font-size: .75rem; }
+@media (max-width: 500px) { .memory-dialog { max-height: calc(100dvh - 24px); } .memory-content, .memory-dialog > header { padding: 18px; } .memory-tabs { padding-inline: 18px; gap: 18px; } }

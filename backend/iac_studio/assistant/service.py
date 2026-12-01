@@ -4,15 +4,25 @@ from datetime import datetime, timezone
 import re
 from time import perf_counter
 
-from ..contracts import MAX_REQUEST_LENGTH, RequestError, AgentError, normalize_input, snapshot, conversation
+from ..contracts import (
+    MAX_REQUEST_LENGTH,
+    RequestError,
+    AgentError,
+    normalize_input,
+    snapshot,
+    conversation,
+)
 
 from ..chat import _normalize, _resolve
 from .routing import IntentRouter
+from .brief import from_messages, capabilities, planning_reply
 
 
 class AssistantService:
-    def __init__(self, repository, tools, router: IntentRouter):
+    def __init__(self, repository, tools, router: IntentRouter, *, memory=None):
         self.repository, self.tools, self.router = repository, tools, router
+        self.on_completed = None
+        self.memory = memory
 
     def _synchronized(self, identifier):
         for _ in range(3):
@@ -20,123 +30,286 @@ class AssistantService:
             try:
                 run = self.tools.active_run(state)
             except RequestError as error:
-                if error.code not in {'ENGINE_UNAVAILABLE', 'ENGINE_NOT_CONFIGURED', 'ENGINE_RESPONSE_INVALID'}:
+                if error.code not in {
+                    "ENGINE_UNAVAILABLE",
+                    "ENGINE_NOT_CONFIGURED",
+                    "ENGINE_RESPONSE_INVALID",
+                }:
                     raise
-                cached = state.get('last_run')
-                if cached and cached['run_id'] != state['active_run_id']:
+                cached = state.get("last_run")
+                if cached and cached["run_id"] != state["active_run_id"]:
                     cached = None
-                return {**state, 'engine_error': {'code': error.code, 'message': str(error)}}, cached
-            if run and not state.get('pending'):
+                return {
+                    **state,
+                    "engine_error": {"code": error.code, "message": str(error)},
+                }, cached
+            if run and not state.get("pending"):
                 messages = conversation(run)
-                state = self.repository.sync(identifier, run['run_id'], len(messages), messages, run)
-            if (run['run_id'] if run else None) == state['active_run_id']:
+                state = self.repository.sync(
+                    identifier, run["run_id"], len(messages), messages, run
+                )
+            if (run["run_id"] if run else None) == state["active_run_id"]:
                 # The run status and its appended turns must come from the same read.
                 # Re-reading here can report SUCCEEDED before its result is in chat.
+                if run and run["status"] == "SUCCEEDED" and self.on_completed:
+                    try:
+                        self.on_completed(identifier, run)
+                    except RequestError as error:
+                        # Code history may be unavailable without hiding completed output.
+                        state = {**state, "code_version_error": {"code": error.code}}
                 return state, run
-        raise RequestError(409, 'STALE_CONVERSATION', 'The active task changed; reload the conversation.')
+        raise RequestError(
+            409,
+            "STALE_CONVERSATION",
+            "The active task changed; reload the conversation.",
+        )
 
     def _snapshot(self, state, run):
-        if state.get('pending') and state['pending']['expires_at'] <= datetime.now(timezone.utc).isoformat():
-            raise RequestError(409, 'TURN_INTERRUPTED', 'The previous message was interrupted; start a new conversation. No action was retried.')
-        return {'conversation_id': state['conversation_id'], 'version': state['version'],
-                'messages': state['messages'], 'busy': bool(state.get('pending')),
-                'run': snapshot(run) if run else None, 'run_ids': state['runs'],
-                'project': state.get('project'), 'routes': state['routes'][-20:],
-                'engine_error': state.get('engine_error')}
+        if (
+            state.get("pending")
+            and state["pending"]["expires_at"] <= datetime.now(timezone.utc).isoformat()
+        ):
+            raise RequestError(
+                409,
+                "TURN_INTERRUPTED",
+                "The previous message was interrupted; start a new conversation. No action was retried.",
+            )
+        return {
+            "conversation_id": state["conversation_id"],
+            "version": state["version"],
+            "messages": state["messages"],
+            "busy": bool(state.get("pending")),
+            "run": snapshot(run) if run else None,
+            "run_ids": state["runs"],
+            "project": state.get("project"),
+            "routes": state["routes"][-20:],
+            "brief": from_messages(state["messages"], state.get("brief")),
+            "output_scope_mismatch": bool(
+                run
+                and from_messages(state["messages"], state.get("brief")).get("mode")
+                == "design_only"
+            ),
+            "engine_error": state.get("engine_error"),
+            "code_version_error": state.get("code_version_error"),
+        }
 
     def get(self, identifier):
         state, run = self._synchronized(identifier)
         return self._snapshot(state, run)
 
     def create(self, body, key=None):
-        if not isinstance(body, dict) or set(body) - {'text', 'run_id', 'context'} or 'text' not in body:
-            raise RequestError(400, 'INVALID_CHAT', 'Provide text and optional existing run/context.')
-        text = normalize_input(body['text'], MAX_REQUEST_LENGTH)
-        context = body.get('context', [])
-        normalized = _normalize({'text': text, 'context': context, 'expected_run_version': 1})
+        if (
+            not isinstance(body, dict)
+            or set(body) - {"text", "run_id", "context"}
+            or "text" not in body
+        ):
+            raise RequestError(
+                400, "INVALID_CHAT", "Provide text and optional existing run/context."
+            )
+        text = normalize_input(body["text"], MAX_REQUEST_LENGTH)
+        context = body.get("context", [])
+        normalized = _normalize(
+            {"text": text, "context": context, "expected_run_version": 1}
+        )
         seed = None
-        run_id = body.get('run_id')
+        run_id = body.get("run_id")
         if run_id:
-            if not isinstance(run_id, str) or not re.fullmatch('[0-9a-f]{32}', run_id):
-                raise RequestError(400, 'INVALID_CHAT', 'Invalid existing run ID.')
+            self.repository.authorize_engine("runs", run_id)
+            if not isinstance(run_id, str) or not re.fullmatch("[0-9a-f]{32}", run_id):
+                raise RequestError(400, "INVALID_CHAT", "Invalid existing run ID.")
             run = self.tools.engine.get_run(run_id)
             _resolve(run, context)
-            seed = {'messages': conversation(run), 'runs': [run_id], 'active_run_id': run_id,
-                    'run_cursor': len(conversation(run))}
+            seed = {
+                "messages": conversation(run),
+                "runs": [run_id],
+                "active_run_id": run_id,
+                "run_cursor": len(conversation(run)),
+            }
         elif context:
-            raise RequestError(400, 'CONTEXT_NOT_FOUND', 'New conversations have no generated artifacts to attach.')
+            raise RequestError(
+                400,
+                "CONTEXT_NOT_FOUND",
+                "New conversations have no generated artifacts to attach.",
+            )
         state, created = self.repository.create(body, key, seed)
         if not created:
-            return self.get(state['conversation_id'])
-        return self.message(state['conversation_id'], {'text': text, 'context': normalized['context'],
-                            'expected_version': state['version']}, 'initial')
+            return self.get(state["conversation_id"])
+        return self.message(
+            state["conversation_id"],
+            {
+                "text": text,
+                "context": normalized["context"],
+                "expected_version": state["version"],
+            },
+            "initial",
+        )
 
     def message(self, identifier, body, key=None):
-        if not isinstance(body, dict) or set(body) != {'text', 'context', 'expected_version'}:
-            raise RequestError(400, 'INVALID_CHAT', 'Provide text, context and expected_version.')
-        normalized = _normalize({'text': body['text'], 'context': body['context'],
-                                 'expected_run_version': body['expected_version']})
-        body = {**body, 'text': normalized['text']}
+        if not isinstance(body, dict) or set(body) != {
+            "text",
+            "context",
+            "expected_version",
+        }:
+            raise RequestError(
+                400, "INVALID_CHAT", "Provide text, context and expected_version."
+            )
+        normalized = _normalize(
+            {
+                "text": body["text"],
+                "context": body["context"],
+                "expected_run_version": body["expected_version"],
+            }
+        )
+        body = {**body, "text": normalized["text"]}
         if self.repository.replay(identifier, key, body) is not None:
             return self.get(identifier)
         state, run = self._synchronized(identifier)
-        attachments = _resolve(run, body['context']) if run else []
-        if body['context'] and not run:
-            raise RequestError(400, 'CONTEXT_NOT_FOUND', 'This conversation has no generated artifacts.')
-        state, token = self.repository.claim(identifier, body['expected_version'], body, key)
+        attachments = _resolve(run, body["context"]) if run else []
+        if body["context"] and not run:
+            raise RequestError(
+                400,
+                "CONTEXT_NOT_FOUND",
+                "This conversation has no generated artifacts.",
+            )
+        state, token = self.repository.claim(
+            identifier, body["expected_version"], body, key
+        )
         if token is None:
             return self.get(identifier)
         started = perf_counter()
-        route = {'at': datetime.now(timezone.utc).isoformat(), 'action': 'error', 'source': 'policy'}
-        changes, replies = {}, []
+        route = {
+            "at": datetime.now(timezone.utc).isoformat(),
+            "action": "error",
+            "source": "policy",
+        }
+        profile = (
+            self.memory.for_context()
+            if self.memory
+            else {"available": False, "preferences": {}}
+        )
+        brief = from_messages(
+            state["messages"], state.get("brief"), profile.get("preferences")
+        )
+        state = {**state, "brief": brief}
+        changes, replies = {"brief": brief}, []
         try:
-            decision = self.router.decide(body['text'], self._context(state, run, attachments))
+            decision = self.router.decide(
+                body["text"],
+                {**self._context(state, run, attachments), "user_memory": profile},
+            )
+            if brief.get("mode") == "design_only" and decision.action in {
+                "generate",
+                "answer",
+                "cost",
+            }:
+                from .routing import Decision
+
+                decision = Decision(
+                    "advise",
+                    planning_reply(brief, body["text"]),
+                    diagnostic="SCOPE_NOT_SUPPORTED",
+                )
             route.update(action=decision.action, source=decision.source)
             if decision.diagnostic:
-                route['warning_code'] = decision.diagnostic
+                route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
-            if decision.action == 'generate':
+            if decision.action == "generate":
                 # First-turn intent needs no model rewrite. In follow-ups preserve the
                 # actual instruction alongside the context-resolved task, never only a summary.
-                task = (body['text'] if len(state['messages']) == 1 else
-                        body['text'] + '\n\nConversation-resolved requirement:\n' + decision.task_request)
-                changes = self.tools.delegate(state, task, command_key)
-                route['run_id'] = changes['active_run_id']
+                task = (
+                    body["text"]
+                    if len(state["messages"]) == 1
+                    else body["text"]
+                    + "\n\nConversation-resolved requirement:\n"
+                    + decision.task_request
+                )
+                # Keep the durable goal alongside model-resolved text, and refuse any
+                # unsupported narrowing even if a custom router returned generate.
+                if brief.get("mode") == "design_only" or capabilities(task):
+                    from .routing import Decision
+
+                    decision = Decision(
+                        "advise",
+                        planning_reply(brief, body["text"]),
+                        diagnostic="SCOPE_NOT_SUPPORTED",
+                    )
+                    route.update(action="advise", warning_code="SCOPE_NOT_SUPPORTED")
+                    replies = [self._reply(decision.response)]
+                else:
+                    changes.update(self.tools.delegate(state, task, command_key))
+                if changes.get("active_run_id"):
+                    route["run_id"] = changes["active_run_id"]
                 # The subsystem, not a model-written acknowledgment, announces completion.
-            elif decision.action == 'answer':
-                changes = self.tools.answer(state, body['text'], command_key)
-                route['run_id'] = state['active_run_id']
-            elif decision.action == 'cost':
-                reply, _cost = self.tools.cost(state, body['text'], command_key)
+            elif decision.action == "answer":
+                changes.update(self.tools.answer(state, body["text"], command_key))
+                route["run_id"] = state["active_run_id"]
+            elif decision.action == "cost":
+                reply, _cost = self.tools.cost(state, body["text"], command_key)
                 replies = [self._reply(reply)]
-            elif decision.action == 'inspect':
-                reply, project = self.tools.inspect(state, body['text'], command_key)
+            elif decision.action == "inspect":
+                reply, project = self.tools.inspect(state, body["text"], command_key)
                 if project:
-                    changes['project'] = project
+                    changes["project"] = project
                 replies = [self._reply(reply)]
             else:
                 replies = [self._reply(decision.response)]
         except (RequestError, AgentError) as error:
-            route['error_code'] = error.code
-            replies = [{'role': 'assistant', 'kind': 'error', 'error': {'code': error.code, 'message': str(error)}}]
+            route["error_code"] = error.code
+            replies = [
+                {
+                    "role": "assistant",
+                    "kind": "error",
+                    "error": {"code": error.code, "message": str(error)},
+                }
+            ]
         except Exception:
-            route['error_code'] = 'ORCHESTRATION_ERROR'
-            replies = [{'role': 'assistant', 'kind': 'error', 'error': {'code': 'ORCHESTRATION_ERROR',
-                        'message': 'Assistant could not complete this action. No success was assumed.'}}]
-        route['elapsed_ms'] = round((perf_counter() - started) * 1000, 2)
+            route["error_code"] = "ORCHESTRATION_ERROR"
+            replies = [
+                {
+                    "role": "assistant",
+                    "kind": "error",
+                    "error": {
+                        "code": "ORCHESTRATION_ERROR",
+                        "message": "Assistant could not complete this action. No success was assumed.",
+                    },
+                }
+            ]
+        route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
         self.repository.finish(identifier, token, changes, replies, route)
         return self.get(identifier)
 
     def _context(self, state, run, attachments):
-        question = next(iter(run.get('question_set', {}).get('questions', [])), None) if run else None
-        history = state['messages'][-9:-1]  # Current user message is supplied separately.
-        return {'conversation': history, 'pending_question': question, 'attachments': attachments,
-                'engine_error': state.get('engine_error'),
-                'project': state.get('project'), 'run': ({'run_id': run['run_id'], 'status': run['status'],
-                    'request': run['text'], 'answers': run.get('answers', []), 'requirements': run.get('requirements'),
-                    'error': run.get('error'), 'terraform': run.get('files', {}).get('main.tf'),
-                    'checks': run.get('report', {}).get('checks', [])} if run else None)}
+        question = (
+            next(iter(run.get("question_set", {}).get("questions", [])), None)
+            if run
+            else None
+        )
+        history = state["messages"][
+            -9:-1
+        ]  # Current user message is supplied separately.
+        return {
+            "conversation": history,
+            "brief": state.get("brief", {}),
+            "pending_question": question,
+            "attachments": attachments,
+            "engine_error": state.get("engine_error"),
+            "project": state.get("project"),
+            "run": (
+                {
+                    "run_id": run["run_id"],
+                    "status": run["status"],
+                    "request": run["text"],
+                    "answers": run.get("answers", []),
+                    "requirements": run.get("requirements"),
+                    "error": run.get("error"),
+                    "terraform": run.get("files", {}).get("main.tf"),
+                    "checks": run.get("report", {}).get("checks", []),
+                }
+                if run
+                else None
+            ),
+        }
 
     @staticmethod
     def _reply(text):
-        return {'role': 'assistant', 'kind': 'text', 'text': text}
+        return {"role": "assistant", "kind": "text", "text": text}

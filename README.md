@@ -6,7 +6,19 @@ Multi-Agent-Generation-IaC-for-AWS
 independent FastAPI backend: conversations, model routing, API policy and frontend
 delivery. `multi-agent-system/` is an optional engine reached through an adapter.
 The app can run without it, call its standalone HTTP API, or embed its Python package.
-See [backend boundaries and scenario tests](docs/assistant-orchestration.md).
+See the [module documentation](docs/README.md), [system flows](docs/system-flows.md),
+[conversation and account memory](docs/conversation-memory.md),
+and [backend boundaries and scenario tests](docs/assistant-orchestration.md).
+
+## Docker test stack
+
+Run `python3 scripts/docker-stack.py build --wsl Ubuntu`, then
+`python3 scripts/docker-stack.py up --wsl Ubuntu`. Open http://127.0.0.1:8088/.
+The stack includes PostgreSQL, a separate generation engine, Terraform MCP and
+AWS API MCP, plus official AWS Knowledge access. Run
+`python3 scripts/docker-stack.py test --wsl Ubuntu` for containerized tests.
+See [Docker and MCP](docs/docker-and-mcp.md) for configuration and limits, and
+[code organization](docs/code-organization.md) for the revised module layout.
 
 ## Run locally on one port
 
@@ -26,8 +38,7 @@ That mode installs a sibling `../multi-agent-system` checkout in editable mode,
 or downloads the engine if there is no checkout. Set `IAC_AGENT_DIR` for another
 local checkout. Set the runtime mode in `backend/.env` as well; setup does not edit it.
 
-Build the frontend and start the web app separately. Use Node.js 20.19+ in the 20
-series or 22.12+.
+Build the frontend and start the web app separately. Use Node.js 22.12+ (required by the current Supabase SDK).
 
 ```bash
 # From app/frontend
@@ -45,13 +56,14 @@ inspect Architecture, Terraform or Checklist. Click a diagram resource and use
 **Ask MAGI** or **Add to chat**. Resource images come from the
 [AWS Architecture Icons package](https://aws.amazon.com/architecture/icons/).
 
-New diagrams follow the [MAGI-AWS architecture export standard](../docs/spec/05-architecture-export.md). The preview uses the official draw.io viewer hosted with the app, so it can render the generated XML without contacting a third-party diagram server.
+New diagrams follow the [MAGI-AWS generation architecture](../multi-agent-system/docs/architecture-v2.md). The preview uses the official draw.io viewer hosted with the app, so it can render the generated XML without contacting a third-party diagram server.
 
 From `backend/`, the app stores conversations and last observed run context in
 `app/.iac-agent/runs.sqlite`. Override it with `--db` or `IAC_DATABASE`. In HTTP mode,
 the engine owns its own run/project/cost database and canonical artifacts; no shared
 filesystem is needed. Embedded mode keeps both sets of tables in the app database.
-Recent chat IDs and titles remain browser-local.
+Recent chat IDs and titles are cached in the browser. Optional Supabase identities
+also retrieve their own server-side conversation history.
 
 ## Choose the generation engine
 
@@ -174,11 +186,11 @@ the checklist, attachment-based chat, ZIP downloads, mobile width, website serve
 clarification, and broader design advice. It also asks an explanation while a region
 choice is pending and verifies that the original generation still resumes. A fifth
 flow checks starter prompts, the keyboard-accessible quick guide, mobile navigation,
-and draft preservation when switching between Conversation and Workspace.
+and draft preservation when switching between Conversation and Results.
 
-The UI uses locally bundled Manrope typography and SVG controls; it does not load
-fonts or icons from a third-party service at runtime. The font's OFL license is
-shipped in `frontend/public/assets/licenses/manrope-OFL.txt`. `WorkspaceChrome.tsx` owns the
+The UI uses system typography and local SVG controls; it does not load
+fonts or icons from a third-party service at runtime. Previously bundled Manrope
+assets retain their OFL license in `frontend/public/assets/licenses/manrope-OFL.txt`. `WorkspaceChrome.tsx` owns the
 navigation and welcome prompts, `QuickGuide.tsx` the native help dialog, and
 `MessageBody.tsx` escaped text with common emphasis/code formatting. Generation and
 conversation state remain in the existing API and hooks. On narrow screens the two
@@ -192,13 +204,30 @@ that the workspace does not display the previous run's source or diagram.
 
 The UI uses a 16px base size, 17px conversation text and 16px message inputs.
 Navigation, controls, workspace tabs and mobile layouts scale with the larger type.
-Open **Observability** from the sidebar (or mobile navigation) for five screens:
+The dashboard sidebar can collapse to an icon rail and temporarily expand on
+hover or keyboard focus without moving the page. The collapse preference survives
+reloads; mobile keeps a full-width navigation drawer. Observability subpages have
+hash URLs such as `#/observability/metrics`, support browser Back/Forward and remain
+selected after reload. Breadcrumbs navigate to parent views.
+
+Press `/` or `Ctrl/Cmd+K` to search pages, actions and saved conversations. Use
+Up/Down and Enter to choose a result, or Escape/click outside to dismiss. Plain
+`/` and `t` then `s` (toggle sidebar) do not run while typing in form controls.
+View selectors support Left/Right, Home and End. These interactions follow the
+current [Kumo sidebar](https://kumo-ui.com/components/sidebar/),
+[command palette](https://kumo-ui.com/components/command-palette/) and
+[Cloudflare dashboard shortcuts](https://developers.cloudflare.com/changelog/post/2026-05-04-keyboard-shortcuts/),
+with the app's own blue palette. Run `npm run test:navigation` for the navigation
+and keyboard regressions.
+
+Administrators can open **Observability** from the sidebar (or mobile navigation) for five screens:
 Overview, Traces, Metrics, Logs and Connections. Trace selection/timeline/metadata,
-metric ranges, log search/level filters and connection drafts are interactive layouts.
+metric ranges and log search/level filters are interactive sample layouts. Connections
+show read-only server-managed configuration.
 Traces, charts and logs start with an empty state; **Preview sample data** switches
 to explicitly labelled synthetic design records. These screens are ready for a
 future data adapter; they do not ingest Langfuse, metrics or logs yet. Connection
-forms are previews and do not save settings or accept provider credentials.
+settings are configured on the backend; the browser does not accept provider credentials.
 
 The Overview reads `GET /api/v1/operations`: saved decision counts, mean route
 latency, recent activity metadata and reported engine configuration. It does not
@@ -208,8 +237,34 @@ summaries, and exporter delivery is not verified by these endpoints. Old/offline
 HTTP engines show an explicit missing-status state. Optional dashboard links can
 be set with `IAC_LANGFUSE_DASHBOARD_URL`, `IAC_METRICS_DASHBOARD_URL` and
 `IAC_LOGS_DASHBOARD_URL`; URLs with credentials or query strings are excluded.
-PostgreSQL remains planned, and the storage card reports the current SQLite setup.
+PostgreSQL is available for app conversations through `IAC_CONVERSATION_DATABASE_URL`;
+the storage card reports the active adapter. Engine storage remains separate.
 Restart the backend after this update to register the new read-only endpoints.
+
+The **Live system status** panel checks the backend, the configured conversation database,
+and the configured multi-agent engine. For HTTP engines it makes a real request to
+`/api/v1/observability` using `IAC_ENGINE_TOKEN`, with a timeout of at most three
+seconds and a 64 KiB response limit. A reachable engine that lacks this endpoint
+is marked **Not verified**, while transport, authorization and malformed-response
+failures are marked **Unavailable**. Embedded engines are checked in process;
+disabled engines are **Not configured**. Model configuration is reported without
+making billable model calls.
+
+Optional service checks use `IAC_LANGFUSE_HEALTH_URL`, `IAC_METRICS_HEALTH_URL` and
+`IAC_LOGS_HEALTH_URL`, with optional matching `IAC_*_HEALTH_TOKEN` Bearer tokens.
+Set these to the service's health/readiness endpoint. Only HTTP(S) URLs without
+embedded credentials, queries or fragments are accepted. Dashboard links are not
+probed automatically. Probes run concurrently, allow three seconds per HTTP request,
+reject redirects and require a 2xx response; they do not verify telemetry delivery.
+Neither upstream bodies, endpoint URLs nor health tokens are included in results.
+
+`GET /api/v1/status` returns the overall health and per-system checks with timestamps,
+latency and safe error codes, under the app authentication policy with an additional administrator role check.
+`/api/v1/operations` includes these checks alongside activity and configuration.
+The UI refreshes health every 30 seconds while visible, supports manual refresh and
+marks previous results as stale if refresh fails. A database failure preserves the
+status overview and marks activity unavailable. The public `/healthz` endpoint
+continues to report backend liveness independently of external dependencies.
 
 Run `npm run test:operations` from `frontend/` for preview interactions and
 layout checks at 320, 390, 768 and 1440 pixels. Screenshots are stored under
@@ -232,3 +287,28 @@ The scenario runner disables AWS pricing and never applies infrastructure. Each
 step has committed expected results, and generated HCL is checked independently
 of the workflow's success status. Reports include routing, model call counts and
 latency, with conversation/source evidence in the sibling report directory.
+
+## Optional identity, bilingual UI and generated code history
+
+The EN/VI picker changes interface copy, dates and numbers while preserving user text
+and generated English code. Backend outages, maintenance, access errors and failed
+artifact reads have specific recoverable screens. See [UI behavior](docs/workspace-ui.md).
+
+Set `IAC_AUTH_PROVIDER=supabase` plus the Supabase URL and publishable key to enable
+login, register, forgot/reset password and logout. Without it, the module is disabled.
+The API verifies identities and ownership; Observability is admin-only. Configure
+Supabase redirects and email delivery before live use. See [Auth setup and roles](docs/auth.md).
+
+Successful generated Terraform is captured in a separate local Git repository per
+conversation, with real source views and diffs in Terraform → Version history. It
+requires Git CLI and persistent storage; it does not commit the app checkout or use
+Supabase Storage. See [version storage and API](docs/generated-code-versions.md).
+
+Use [tests and verification](docs/testing.md) for complete backend/browser commands
+and the coverage map. No auth provider, storage migration or hosting fallback has
+been provisioned externally by these code changes.
+
+The latest [Supabase pattern adaptations](docs/supabase-patterns.md) cover URL-backed
+output tabs, compact layouts, field-level errors, owner-scoped SQL, and an optional
+cached public-key verifier. Auth stays optional; see its configuration and limits
+before switching verification modes.

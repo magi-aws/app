@@ -7,11 +7,11 @@ command -v uv >/dev/null 2>&1 || {
     exit 1
 }
 if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-    echo 'Can cai Node.js (kem npm): 20.19+ trong nhanh 20, hoac 22.12+.' >&2
+    echo 'Can cai Node.js (kem npm): 22.12+ (Supabase SDK).' >&2
     exit 1
 fi
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit((major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22 ? 0 : 1)' || {
-    echo 'Node.js can phien ban 20.19+ trong nhanh 20, hoac 22.12+.' >&2
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit((major === 22 && minor >= 12) || major > 22 ? 0 : 1)' || {
+    echo 'Node.js can phien ban 22.12+ (Supabase SDK).' >&2
     exit 1
 }
 

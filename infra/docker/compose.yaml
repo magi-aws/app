@@ -1,0 +1,96 @@
+name: magi-test
+x-mcp: &mcp
+  IAC_MCP_TERRAFORM_URL: http://terraform-mcp:8080/mcp
+  IAC_MCP_AWS_KNOWLEDGE_URL: https://knowledge-mcp.global.api.aws
+  IAC_MCP_AWS_API_URL: http://aws-api-mcp:8000/mcp
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: magi
+      POSTGRES_USER: magi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-magi_test_only}
+    ports: ['127.0.0.1:55432:5432']
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U magi -d magi']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  terraform-mcp:
+    image: hashicorp/terraform-mcp-server@sha256:11dd418bba6003dd5777e9d0979b68de59929a155b355f338f407947e00e9d80
+    command: ['streamable-http', '--transport-host', '0.0.0.0', '--tools', 'search_provider_docs,get_provider_details']
+    ports: ['127.0.0.1:8765:8080']
+    environment:
+      LOG_LEVEL: warn
+  aws-api-mcp:
+    image: public.ecr.aws/awslabs-mcp/awslabs/aws-api-mcp-server@sha256:e5c6f8a575b424455a13e80f7d0d5479ae84e24c9f08b0bada3fa785825d8def
+    ports: ['127.0.0.1:8766:8000']
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_API_MCP_TRANSPORT: streamable-http
+      AWS_API_MCP_HOST: 0.0.0.0
+      AWS_API_MCP_PORT: '8000'
+      AWS_API_MCP_ALLOWED_HOSTS: 'aws-api-mcp,127.0.0.1,localhost'
+      AWS_API_MCP_ALLOWED_ORIGINS: 'http://aws-api-mcp:8000,http://127.0.0.1:8766'
+      AUTH_TYPE: no-auth
+      READ_OPERATIONS_ONLY: 'true'
+      AWS_API_MCP_ALLOW_UNRESTRICTED_LOCAL_FILE_ACCESS: no-access
+      AWS_API_MCP_TELEMETRY: 'false'
+      AWS_EC2_METADATA_DISABLED: 'true'
+  engine:
+    image: magi-aws:test
+    command: ['python', '-m', 'iac_agent', '--host', '0.0.0.0', '--port', '8000', '--db', '/data/engine.sqlite']
+    environment:
+      <<: *mcp
+      IAC_LLM_PROVIDER: fixture
+      IAC_VALIDATION: catalog
+      IAC_WORKFLOW: python
+      IAC_COST_PROVIDER: aws-public
+      IAC_API_TOKEN: magi-test-engine-token
+    volumes: ['engine-data:/data']
+    depends_on: [terraform-mcp, aws-api-mcp]
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  app:
+    image: magi-aws:test
+    command: ['python', '-m', 'iac_studio', '--host', '0.0.0.0', '--port', '8000', '--db', '/data/app.sqlite', '--frontend', '/opt/frontend']
+    environment:
+      IAC_ENGINE_MODE: http
+      IAC_ENGINE_URL: http://engine:8000
+      IAC_ENGINE_TOKEN: magi-test-engine-token
+      IAC_CONVERSATION_DATABASE_URL: postgresql://magi:${POSTGRES_PASSWORD:-magi_test_only}@postgres:5432/magi
+      IAC_VERSION_DIRECTORY: /data/code-versions
+      IAC_LLM_PROVIDER: fixture
+      IAC_AUTH_PROVIDER: disabled
+      IAC_ALLOWED_HOSTS: 127.0.0.1,localhost,app
+    ports: ['127.0.0.1:8088:8000']
+    volumes: ['app-data:/data']
+    depends_on:
+      postgres: {condition: service_healthy}
+      engine: {condition: service_healthy}
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  tests:
+    image: magi-aws:test
+    profiles: [test]
+    environment:
+      IAC_TEST_POSTGRES_URL: postgresql://magi:${POSTGRES_PASSWORD:-magi_test_only}@postgres:5432/magi
+      IAC_TEST_APP_URL: http://app:8000
+      IAC_AUTH_PROVIDER: disabled
+      IAC_LLM_PROVIDER: fixture
+      IAC_VALIDATION: catalog
+      IAC_COST_PROVIDER: disabled
+    command: ['sh', '-c', 'python -m unittest discover -s /opt/app/backend/tests -v && python -m unittest discover -s /opt/engine/tests -v && python /opt/app/scripts/docker-smoke.py']
+    depends_on:
+      app: {condition: service_healthy}
+volumes:
+  postgres-data:
+  engine-data:
+  app-data:

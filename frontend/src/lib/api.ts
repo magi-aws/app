@@ -1,0 +1,358 @@
+export type Status = 'RECEIVED' | 'REQUIREMENTS' | 'WAITING_FOR_INPUT' | 'DESIGN' | 'GENERATING'
+  | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
+
+export interface SystemHealth {
+  status: 'healthy' | 'degraded';
+  checked_at: string;
+  checks: { id: string; name: string; status: 'up' | 'down' | 'not_configured' | 'unverified';
+    detail: string; checked_at: string; latency_ms: number | null; error_code?: string }[];
+}
+
+export interface OperationsSnapshot {
+  observed_at: string;
+  health: SystemHealth;
+  activity_error?: { code: string };
+  app: { provider: string; storage: string };
+  engine: { mode: 'disabled' | 'http' | 'embedded'; error: { code: string } | null; report: {
+    provider: string; validation: string; workflow: string; storage: string; jobs: string;
+    langfuse: { configured: boolean; coverage: string; delivery_verified: boolean };
+    metrics: { configured: boolean };
+  } | null };
+  dashboards: { langfuse: string | null; metrics: string | null; logs: string | null };
+  summary: { conversations: number; decisions: number; errors: number; average_route_ms: number | null };
+  events: { conversation_id: string; at: string; action: string; source: string; elapsed_ms: number;
+    run_id?: string; error_code?: string; warning_code?: string }[];
+}
+
+export async function getOperations(signal: AbortSignal): Promise<OperationsSnapshot> {
+  return (await request('/api/v1/operations', { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })).json();
+}
+
+export async function getSystemStatus(signal: AbortSignal): Promise<SystemHealth> {
+  return (await request('/api/v1/status', { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })).json();
+}
+
+export interface RunState {
+  run_id: string;
+  run_version: number;
+  status: Status;
+}
+
+export interface Question {
+  id: string;
+  prompt: string;
+  reason: string;
+  options: { label: string; value: string }[];
+}
+
+export interface Answer {
+  question_id: string;
+  value: string;
+}
+
+export interface Check {
+  id: string;
+  status: 'PASS' | 'FAIL' | 'SKIPPED' | 'UNKNOWN';
+  required: boolean;
+  description?: string;
+  evidence?: { file?: string; terraform_address?: string; reason?: string };
+}
+
+export interface RunError {
+  code: string;
+  message?: string;
+  retryable?: boolean;
+}
+
+export interface ContextRef {
+  kind: 'resource' | 'terraform' | 'check';
+  id: string;
+}
+
+export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] } | (
+  { role: 'assistant' } & (
+    { kind: 'question'; question: Question }
+    | { kind: 'error'; error: RunError }
+    | { kind: 'result'; region: string | null; workloads: string[]; passed: number; required: number }
+    | { kind: 'text'; text: string }
+  )
+);
+
+interface Assumption {
+  field: string;
+  value: unknown;
+  reason: string;
+}
+
+export interface Requirements {
+  assumptions: Assumption[];
+  dod?: { id: string; required: boolean }[];
+  spec: {
+    vpc_cidr?: string;
+    subnet_cidrs?: string[];
+    instance_type?: string;
+  };
+}
+
+export interface Snapshot extends RunState {
+  stage?: Status;
+  question_set?: { id: string; questions: Question[] };
+  requirements?: Requirements;
+  assumptions?: Assumption[];
+  report?: { checks: Check[]; profile: string };
+  artifacts?: Record<string, string>;
+  error?: RunError;
+  messages?: ChatMessage[];
+}
+
+export interface ProjectInspection {
+  project_id: string;
+  revision: number;
+  nodes: string[];
+  content_hash: string;
+  parsed: boolean;
+  artifacts: Record<string, string>;
+}
+
+export interface ConversationBrief {
+  objective?: string; objective_source?: 'conversation' | 'saved_preference';
+  mode?: 'design_only' | 'supported_generation'; regions?: string[]; unsupported?: string[];
+  updates?: string[]; decisions?: Record<string, { value: string; source_turn: number }>;
+}
+export interface UserMemory {
+  version: number; enabled: boolean;
+  preferences: { preferred_language?: 'en' | 'vi'; preferred_regions?: string[];
+    communication_style?: 'concise' | 'detailed'; project_context?: string };
+}
+export interface ConversationSnapshot {
+  brief?: ConversationBrief;
+  output_scope_mismatch?: boolean;
+  conversation_id: string;
+  version: number;
+  messages: ChatMessage[];
+  busy: boolean;
+  engine_error?: RunError | null;
+  code_version_error?: RunError | null;
+  run: Snapshot | null;
+  run_ids: string[];
+  project: ProjectInspection | null;
+  routes: { action: string; source: string; run_id?: string; error_code?: string; warning_code?: string; elapsed_ms: number }[];
+}
+
+export async function getConversation(id: string, signal: AbortSignal): Promise<ConversationSnapshot> {
+  return (await request(`/api/v1/conversations/${id}`, { signal })).json();
+}
+
+export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string): Promise<ConversationSnapshot> {
+  return (await request('/api/v1/conversations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ text, context, ...(runId ? { run_id: runId } : {}) }),
+  })).json();
+}
+
+export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string): Promise<ConversationSnapshot> {
+  return (await request(`/api/v1/conversations/${current.conversation_id}/messages`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ text, context, expected_version: current.version }),
+  })).json();
+}
+
+export interface MonthlyUsage {
+  monthly_hours: number;
+  operating_system: 'Linux' | 'Windows';
+  root_disk_gb: number;
+  s3_storage_gb: number;
+  s3_put_requests: number;
+  s3_get_requests: number;
+}
+
+export interface MonthlyCost {
+  provider?: 'aws-calculator' | 'aws-public';
+  status: 'NOT_ESTIMATED' | 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'PARTIAL';
+  currency: 'USD';
+  monthly_subtotal: string | null;
+  region: string | null;
+  source_sha256: string;
+  usage: MonthlyUsage;
+  has_ec2: boolean;
+  has_s3: boolean;
+  assumptions: string[];
+  exclusions: string[];
+  message?: string;
+  estimated_at?: string;
+  calculator_url: string;
+  lines: { key: string; address: string; label: string; amount: number; unit: string;
+    status?: 'PRICED' | 'UNPRICED'; monthly_cost?: string | null; reason?: string; price_source?: string; price_published_at?: string; price_fetched_at?: string }[];
+}
+
+export async function getMonthlyCost(runId: string, signal: AbortSignal): Promise<MonthlyCost> {
+  return (await request(`/api/v1/runs/${runId}/cost`, { signal })).json();
+}
+
+export async function estimateMonthlyCost(runId: string, usage: MonthlyUsage, key: string): Promise<MonthlyCost> {
+  return (await request(`/api/v1/runs/${runId}/cost`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ usage }),
+  })).json();
+}
+
+export interface GraphNode {
+  id: string;
+  parent: string;
+  type: string;
+}
+
+export interface DiagramGraph {
+  region: string;
+  nodes: GraphNode[];
+  edges?: { kind: string }[];
+}
+
+export interface ResourceDetails extends GraphNode {
+  region: string;
+  configuration: Record<string, unknown>;
+  related: { label: string; addresses: string[] }[];
+  bucket_settings?: { public_access_blocked: boolean | null; encryption: string | null; versioning: string };
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 0, readonly requestId = '') {
+    super(message);
+  }
+}
+
+let accessToken: string | null = null;
+export function setAccessToken(value: string | null) { accessToken = value; }
+
+async function request(path: string, options?: RequestInit): Promise<Response> {
+  if (!path.startsWith('/api/v1/')) throw new ApiError(400, 'INVALID_ENDPOINT', '');
+  let response: Response;
+  const token = accessToken;
+  const headers = new Headers(options?.headers);
+  if (token) headers.set('Authorization', 'Bearer ' + token);
+  try { response = await fetch(path, { cache: 'no-store', redirect: 'error', ...options, headers }); }
+  catch (problem) {
+    if (problem instanceof DOMException && problem.name === 'AbortError') throw problem;
+    const error = new ApiError(0, problem instanceof DOMException && problem.name === 'TimeoutError' ? 'REQUEST_TIMEOUT' : 'NETWORK_UNAVAILABLE', '');
+    if (path !== '/api/v1/ready') window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: error }));
+    throw error;
+  }
+  if (response.ok) return response;
+  const body = await response.json().catch(() => null) as { error?: RunError } | null;
+  const error = body?.error;
+  const retry = response.headers.get('Retry-After') ?? '';
+  const retryAfter = Math.min(300, Math.max(0, /^\d+$/.test(retry) ? Number(retry) : (Date.parse(retry) - Date.now()) / 1000 || 0));
+  const requestId = response.headers.get('X-Request-ID') ?? '';
+  const failure = new ApiError(response.status, error?.code ?? 'HTTP_ERROR', error?.message ?? `The API returned HTTP ${response.status}.`, retryAfter,
+    /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '');
+  if (path !== '/api/v1/ready' && ([401, 403, 429].includes(response.status) || error?.code === 'MAINTENANCE_MODE'
+      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION)_/.test(failure.code))) {
+    window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: failure }));
+  }
+  if (response.status === 401 && token && token === accessToken) window.dispatchEvent(new Event('magi:session-invalid'));
+  throw failure;
+}
+
+export async function getReadiness(signal: AbortSignal): Promise<{ status: 'ready'; engine_mode: string; role: 'admin' | 'user'; capabilities: { observability: boolean } }> {
+  const response = await request('/api/v1/ready', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
+  const value = await response.json().catch(() => null);
+  if (value?.status !== 'ready' || !['admin', 'user'].includes(value?.role)) throw new ApiError(502, 'INVALID_RESPONSE', '');
+  return value;
+}
+
+export interface CodeVersion { commit: string; created_at: string; message: string; run_id: string; }
+export interface CodeHistory { branch: string; storage: string; versions: CodeVersion[]; }
+export async function getCodeHistory(conversationId: string, signal: AbortSignal): Promise<CodeHistory> {
+  return (await request(`/api/v1/conversations/${conversationId}/versions`, { signal })).json();
+}
+export async function saveCodeVersion(conversationId: string, runId: string): Promise<{ version: CodeVersion; created: boolean }> {
+  return (await request(`/api/v1/conversations/${conversationId}/versions`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expected_run_id: runId }) })).json();
+}
+export async function getCodeVersion(conversationId: string, commit: string, signal: AbortSignal): Promise<{ commit: string; files: Record<string, string> }> {
+  return (await request(`/api/v1/conversations/${conversationId}/versions/${commit}`, { signal })).json();
+}
+export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal): Promise<{ diff: string }> {
+  const query = new URLSearchParams({ target, ...(base ? { base } : {}) });
+  return (await request(`/api/v1/conversations/${conversationId}/versions/diff?${query}`, { signal })).json();
+}
+
+async function post<T extends RunState = RunState>(path: string, body: object, key: string): Promise<T> {
+  const response = await request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify(body),
+  });
+  return response.json();
+}
+
+export function createRun(text: string, key: string) {
+  return post('/api/v1/runs', { text }, key);
+}
+
+export function answerRun(run: Snapshot, questionSet: string, answers: Answer[], key: string) {
+  return post(`/api/v1/runs/${run.run_id}/answers`, {
+    question_set_id: questionSet,
+    expected_run_version: run.run_version,
+    answers,
+  }, key);
+}
+
+export function askAboutRun(run: Snapshot, text: string, context: ContextRef[], key: string) {
+  return post<Snapshot>(`/api/v1/runs/${run.run_id}/chat`, {
+    text,
+    context,
+    expected_run_version: run.run_version,
+  }, key);
+}
+
+export async function getRun(id: string, signal: AbortSignal): Promise<Snapshot> {
+  const response = await request(`/api/v1/runs/${id}`, { signal });
+  return response.json();
+}
+
+export async function getGraph(path: string, signal: AbortSignal): Promise<DiagramGraph> {
+  return (await request(path, { signal })).json();
+}
+
+export async function getResource(runId: string, address: string, signal: AbortSignal): Promise<ResourceDetails> {
+  return (await request(`/api/v1/runs/${runId}/resources/${encodeURIComponent(address)}`, { signal })).json();
+}
+
+export async function getTerraform(path: string, signal: AbortSignal): Promise<string> {
+  return (await request(path, { signal })).text();
+}
+
+export async function listConversations(signal: AbortSignal): Promise<import('../app/run-state').RunEntry[]> {
+  const value = await (await request('/api/v1/conversations', { signal })).json();
+  return value.conversations;
+}
+
+export async function downloadArtifact(path: string) {
+  const response = await request(path);
+  const filename = path.split('/').at(-1)?.split('?')[0] ?? 'download';
+  return { blob: await response.blob(), filename: /^[A-Za-z0-9_.-]{1,80}$/.test(filename) ? filename : 'download' };
+}
+
+export interface McpStatus {
+  checked_at: string;
+  checks: { id: string; configured: boolean; status: 'up' | 'down' | 'not_configured'; tool_count?: number; account_verified: boolean }[];
+}
+export async function getMcpStatus(signal: AbortSignal): Promise<McpStatus> {
+  return (await request('/api/v1/integrations/mcp', { signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) })).json();
+}
+export async function verifyAwsIdentity(): Promise<{ verified: true; identity: { Account: string } }> {
+  return (await request('/api/v1/integrations/mcp/aws-identity', { signal: AbortSignal.timeout(20_000) })).json();
+}
+
+export async function getUserMemory(signal: AbortSignal): Promise<UserMemory> {
+  return (await request('/api/v1/me/memory', { signal })).json();
+}
+export async function saveUserMemory(value: UserMemory): Promise<UserMemory> {
+  return (await request('/api/v1/me/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_version: value.version, enabled: value.enabled, preferences: value.preferences }) })).json();
+}
+export async function clearUserMemory(version: number): Promise<UserMemory> {
+  return (await request('/api/v1/me/memory/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_version: version }) })).json();
+}

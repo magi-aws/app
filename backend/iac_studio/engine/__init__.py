@@ -16,7 +16,7 @@ class DisabledEngine:
         raise RequestError(503, 'ENGINE_NOT_CONFIGURED', 'Connect a generation engine to use this capability.')
 
     create_run = get_run = answer_run = artifact = _unavailable
-    observability = _unavailable
+    observability = knowledge_status = aws_identity = _unavailable
     get_cost = calculate_cost = _unavailable
     create_project = get_project = project_history = revise_project = _unavailable
     import_project_zip = project_artifact = _unavailable

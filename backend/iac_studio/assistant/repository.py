@@ -9,6 +9,7 @@ import sqlite3
 import uuid
 
 from ..contracts import RequestError
+from ..identity import current_actor
 
 
 def digest(value):
@@ -16,6 +17,8 @@ def digest(value):
 
 
 class ConversationRepository:
+    storage_label = 'SQLite'
+
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -30,23 +33,83 @@ class ConversationRepository:
                     PRIMARY KEY(scope,key)
                 );
             ''')
+            columns = {row[1] for row in db.execute('PRAGMA table_info(assistant_conversations)')}
+            if 'owner_id' not in columns:
+                db.execute('ALTER TABLE assistant_conversations ADD COLUMN owner_id TEXT')
+            db.execute('CREATE INDEX IF NOT EXISTS assistant_owner ON assistant_conversations(owner_id)')
 
-    def connect(self):
+    def connect(self, lock_key=None):
         return sqlite3.connect(self.path, timeout=15)
 
+    def check_health(self):
+        # A missing database must be reported, never recreated by a status probe.
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + '?mode=ro', uri=True, timeout=1)) as db:
+            db.execute('SELECT version FROM assistant_conversations LIMIT 1').fetchone()
+
     def _read(self, db, identifier):
-        row = db.execute('SELECT payload FROM assistant_conversations WHERE id=?', (identifier,)).fetchone()
+        actor = current_actor.get()
+        query, args = 'SELECT payload FROM assistant_conversations WHERE id=?', [identifier]
+        if actor.id and actor.role != 'admin':
+            query += ' AND owner_id=?'
+            args.append(actor.id)
+        row = db.execute(query, args).fetchone()
         if not row:
             raise RequestError(404, 'CONVERSATION_NOT_FOUND', 'Conversation is unavailable.')
         return json.loads(row[0])
 
     def _save(self, db, state):
-        db.execute('UPDATE assistant_conversations SET version=?,payload=? WHERE id=?',
-                   (state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']))
+        actor = current_actor.get()
+        query = 'UPDATE assistant_conversations SET version=?,payload=? WHERE id=?'
+        args = [state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']]
+        if actor.id and actor.role != 'admin':
+            query += ' AND owner_id=?'
+            args.append(actor.id)
+        if db.execute(query, args).rowcount != 1:
+            raise RequestError(404, 'CONVERSATION_NOT_FOUND', 'Conversation is unavailable.')
 
     def get(self, identifier):
         with closing(self.connect()) as db:
             return self._read(db, identifier)
+
+    def list_owned(self):
+        actor = current_actor.get()
+        with closing(self.connect()) as db:
+            rows = db.execute('SELECT id,payload FROM assistant_conversations WHERE owner_id IS ? ORDER BY rowid DESC LIMIT 20',
+                              (actor.id,)).fetchall()
+        return self._history_entries(rows)
+
+    @staticmethod
+    def _history_entries(rows):
+        result = []
+        for identifier, payload in rows:
+            state = json.loads(payload)
+            prompt = next((message['text'] for message in state['messages'] if message['role'] == 'user'), 'Conversation')
+            status = (state.get('last_run') or {}).get('status', 'READY')
+            result.append({'id': identifier, 'prompt': prompt, 'status': status, 'kind': 'conversation'})
+        return result
+
+    def authorize_engine(self, kind, identifier):
+        actor = current_actor.get()
+        if not actor.id or actor.role == 'admin':
+            return
+        with closing(self.connect()) as db:
+            if kind == 'runs':
+                row = db.execute("""
+                    SELECT 1 FROM assistant_conversations AS conversation
+                    WHERE owner_id=? AND EXISTS (
+                        SELECT 1 FROM json_each(conversation.payload, '$.runs') WHERE value=?
+                    ) LIMIT 1
+                """, (actor.id, identifier)).fetchone()
+            elif kind == 'projects':
+                row = db.execute("""
+                    SELECT 1 FROM assistant_conversations WHERE owner_id=?
+                    AND json_extract(payload, '$.project.project_id')=? LIMIT 1
+                """, (actor.id, identifier)).fetchone()
+            else:
+                row = None
+        if row:
+            return
+        raise RequestError(404, 'RESOURCE_NOT_FOUND', 'Resource is unavailable.')
 
     def activity_overview(self, limit=40):
         """Return diagnostic metadata only; never prompts, source or credential settings."""
@@ -77,6 +140,7 @@ class ConversationRepository:
         if not key:
             return None
         with closing(self.connect()) as db:
+            self._read(db, identifier)
             row = db.execute('SELECT request_hash,response FROM assistant_commands WHERE scope=? AND key=?',
                              ('message:' + identifier, key)).fetchone()
         if row and row[0] != digest(body):
@@ -85,10 +149,12 @@ class ConversationRepository:
 
     def create(self, payload, key, seed=None):
         request_hash = digest(payload)
-        with closing(self.connect()) as db, db:
+        actor = current_actor.get()
+        scope = 'create:' + actor.id if actor.id else 'create'
+        with closing(self.connect('create:' + scope + ':' + (key or uuid.uuid4().hex))) as db, db:
             db.execute('BEGIN IMMEDIATE')
             if key:
-                row = db.execute("SELECT request_hash,conversation_id FROM assistant_commands WHERE scope='create' AND key=?", (key,)).fetchone()
+                row = db.execute("SELECT request_hash,conversation_id FROM assistant_commands WHERE scope=? AND key=?", (scope, key)).fetchone()
                 if row:
                     if row[0] != request_hash:
                         raise RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This key was used for another conversation.')
@@ -98,16 +164,18 @@ class ConversationRepository:
                      'active_run_id': None, 'run_cursor': 0, 'routes': [], 'project': None, 'pending': None,
                      'created_at': datetime.now(timezone.utc).isoformat()}
             state.update(seed or {})
-            db.execute('INSERT INTO assistant_conversations VALUES(?,?,?)', (identifier, 1, json.dumps(state)))
+            db.execute('INSERT INTO assistant_conversations(id,version,payload,owner_id) VALUES(?,?,?,?)',
+                       (identifier, 1, json.dumps(state), actor.id))
             if key:
-                db.execute('INSERT INTO assistant_commands VALUES(?,?,?,?,NULL)', ('create', key, request_hash, identifier))
+                db.execute('INSERT INTO assistant_commands VALUES(?,?,?,?,NULL)', (scope, key, request_hash, identifier))
             return state, True
 
     def claim(self, identifier, expected_version, body, key):
         scope, request_hash = 'message:' + identifier, digest(body)
         key = key or uuid.uuid4().hex
-        with closing(self.connect()) as db, db:
+        with closing(self.connect('conversation:' + identifier)) as db, db:
             db.execute('BEGIN IMMEDIATE')
+            self._read(db, identifier)
             row = db.execute('SELECT request_hash,response FROM assistant_commands WHERE scope=? AND key=?', (scope, key)).fetchone()
             if row:
                 if row[0] != request_hash:
@@ -133,7 +201,7 @@ class ConversationRepository:
             return state, token
 
     def finish(self, identifier, token, changes, messages, route):
-        with closing(self.connect()) as db, db:
+        with closing(self.connect('conversation:' + identifier)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             state = self._read(db, identifier)
             if not state.get('pending') or state['pending']['token'] != token:
@@ -150,7 +218,7 @@ class ConversationRepository:
             return state
 
     def sync(self, identifier, run_id, cursor, messages, run=None):
-        with closing(self.connect()) as db, db:
+        with closing(self.connect('conversation:' + identifier)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             state = self._read(db, identifier)
             if state.get('pending') or state['active_run_id'] != run_id or state['run_cursor'] > cursor:

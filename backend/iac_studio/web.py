@@ -16,7 +16,9 @@ from .engine.routes import add_engine_routes
 from .http import create_api
 from .llm.configuration import configured_providers
 from .resources import add_resource_route
+from .integrations.routes import add_integration_routes
 from .operations import OperationsService, add_operations_routes
+from .versions import CodeVersions, LocalGitVersionStore, add_version_routes
 
 
 def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> FastAPI:
@@ -40,17 +42,35 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
             await run_in_threadpool(engine.close)
 
     app = create_api(lifespan=lifespan, origin=os.getenv('IAC_ALLOWED_ORIGIN'), token=os.getenv('IAC_API_TOKEN'))
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host.strip() for host in os.getenv('IAC_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',') if host.strip()])
     app.state.engine = engine
     add_engine_routes(app, engine)
+    add_integration_routes(app, engine)
     add_resource_route(app, engine)
     if engine.mode == 'embedded':
         add_chat_route(app, engine.runs)
-    app.state.assistant = AssistantService(ConversationRepository(database), AssistantTools(engine), IntentRouter(model))
+    conversation_url = os.getenv('IAC_CONVERSATION_DATABASE_URL', '').strip()
+    if conversation_url:
+        from .assistant.postgres import PostgresConversationRepository
+        repository = PostgresConversationRepository(conversation_url)
+    else:
+        repository = ConversationRepository(database)
+    from .memory import UserMemory, add_memory_routes
+    app.state.user_memory = UserMemory(repository)
+    add_memory_routes(app, app.state.user_memory)
+    app.state.assistant = AssistantService(repository, AssistantTools(engine), IntentRouter(model), memory=app.state.user_memory)
     add_assistant_routes(app, app.state.assistant)
+    app.state.code_versions = CodeVersions(app.state.assistant, engine,
+        LocalGitVersionStore(Path(os.getenv('IAC_VERSION_DIRECTORY', str(database.parent / 'code-versions')))))
+    app.state.assistant.on_completed = app.state.code_versions.capture_ready
+    add_version_routes(app, app.state.code_versions)
     add_operations_routes(app, OperationsService(app.state.assistant.repository, engine, model))
     if frontend is not None:
         app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="frontend-assets")
+
+        @app.get('/unavailable.html', include_in_schema=False)
+        def unavailable():
+            return FileResponse(frontend / 'unavailable.html')
 
         @app.get("/", include_in_schema=False)
         def index():

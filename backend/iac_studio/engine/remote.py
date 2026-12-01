@@ -32,7 +32,7 @@ class HttpEngine:
         self.url, self.token, self.timeout = url.rstrip('/'), token, timeout
         self.opener = build_opener(NoRedirect())
 
-    def _request(self, method, path, body=None, key=None, *, raw=False):
+    def _request(self, method, path, body=None, key=None, *, raw=False, timeout=None, limit=MAX_RESPONSE_BYTES):
         headers = {'Accept': 'application/json'}
         if self.token:
             headers['Authorization'] = f'Bearer {self.token}'
@@ -43,8 +43,8 @@ class HttpEngine:
         data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
         request = Request(self.url + path, data=data, headers=headers, method=method)
         try:
-            with self.opener.open(request, timeout=self.timeout) as response:
-                payload = response.read(MAX_RESPONSE_BYTES + 1)
+            with self.opener.open(request, timeout=self.timeout if timeout is None else timeout) as response:
+                payload = response.read(limit + 1)
                 media_type = response.headers.get_content_type()
         except HTTPError as error:
             # Preserve documented client errors, but never reflect upstream bodies,
@@ -61,7 +61,7 @@ class HttpEngine:
                 raise RequestError(502, 'ENGINE_UNAVAILABLE', 'The generation engine could not complete this request.') from None
         except (OSError, URLError):
             raise RequestError(503, 'ENGINE_UNAVAILABLE', 'The generation engine is unavailable. Try again later.') from None
-        if len(payload) > MAX_RESPONSE_BYTES:
+        if len(payload) > limit:
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine response exceeds the size limit.')
         if raw:
             return payload, media_type
@@ -74,7 +74,26 @@ class HttpEngine:
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid response.') from None
 
     def observability(self):
-        return self._request('GET', '/api/v1/observability')
+        report = self._request('GET', '/api/v1/observability', timeout=min(self.timeout, 3), limit=65536)
+        fields = ('provider', 'validation', 'workflow', 'storage', 'jobs')
+        if (any(not isinstance(report.get(field), str) for field in fields)
+                or any(not isinstance(report.get(field), dict)
+                       or type(report[field].get('configured')) is not bool for field in ('langfuse', 'metrics'))):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid status metadata.')
+        # Only expose documented operational fields, never arbitrary upstream data.
+        return {**{field: report[field] for field in fields},
+                'langfuse': {'configured': report['langfuse']['configured'], 'coverage': 'run-summary',
+                             'delivery_verified': False},
+                'metrics': {'configured': report['metrics']['configured']}}
+
+    def knowledge_status(self):
+        value = self._request('GET', '/api/v1/knowledge/status', timeout=max(self.timeout, 15), limit=65536)
+        if not isinstance(value.get('checks'), list) or len(value['checks']) > 3:
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid MCP status.')
+        return value
+
+    def aws_identity(self):
+        return self._request('GET', '/api/v1/knowledge/aws-identity', timeout=max(self.timeout, 15), limit=65536)
 
     def create_run(self, body, key=None):
         return self._request('POST', '/api/v1/runs', body, key)

@@ -7,7 +7,11 @@ export default defineConfig(({ mode }) => {
     target: env.IAC_BACKEND_URL || 'http://127.0.0.1:8000',
     // Preserve the browser-facing Host so FastAPI can verify same-origin requests.
     changeOrigin: false,
-    headers: env.IAC_API_TOKEN ? { Authorization: `Bearer ${env.IAC_API_TOKEN}` } : undefined,
+    configure(proxy: Parameters<NonNullable<import('vite').ProxyOptions['configure']>>[0]) {
+      proxy.on('proxyReq', (proxyReq, request) => {
+        if (env.IAC_API_TOKEN && !request.headers.authorization) proxyReq.setHeader('Authorization', `Bearer ${env.IAC_API_TOKEN}`);
+      });
+    },
   };
   return {
     plugins: [react()],

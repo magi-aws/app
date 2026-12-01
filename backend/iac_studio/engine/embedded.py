@@ -43,6 +43,18 @@ class EmbeddedEngine:
         from iac_agent.telemetry import operational_status
         return operational_status(self.runs)
 
+    def knowledge_status(self):
+        from iac_agent.knowledge import configured_knowledge
+        return (getattr(self.runs.workflow, 'knowledge', None) or configured_knowledge()).status()
+
+    def aws_identity(self):
+        from iac_agent.knowledge import configured_knowledge
+        from iac_agent.knowledge.client import KnowledgeError
+        try:
+            return (getattr(self.runs.workflow, 'knowledge', None) or configured_knowledge()).aws_identity()
+        except KnowledgeError as error:
+            raise RequestError(503,error.code,'AWS account verification is unavailable.') from None
+
     @translate
     def create_run(self, body, key=None):
         return self.runs.create(body, key)

@@ -27,6 +27,10 @@ def _body_schema(message=False):
 
 
 def add_assistant_routes(app: FastAPI, service):
+    @app.get('/api/v1/conversations', tags=['Assistant'])
+    def list_conversations():
+        return {'conversations': service.repository.list_owned()}
+
     @app.post('/api/v1/conversations', tags=['Assistant'], openapi_extra=_body_schema())
     async def create_conversation(request: Request):
         body, key = await read_submission(request)

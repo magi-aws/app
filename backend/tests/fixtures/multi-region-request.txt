@@ -1,0 +1,12 @@
+Objective: Design and deploy a highly available, secure, multi-region AWS infrastructure using Terraform.
+Requirements:
+1. Regions: Singapore (ap-southeast-1) and Frankfurt (eu-central-1).
+2. Networking: Deploy 4 VPCs per Region (Production, Database, Management, Shared Services), each spanning at least 2 AZs.
+3. Connectivity: Configure Transit Gateway, Inter-Region Peering, NAT Gateway, Internet Gateway, and VPC Endpoints.
+4. Compute: Deploy EKS clusters, EC2 Auto Scaling, ALB, and Lambda.
+5. Database: Aurora PostgreSQL Global Database, ElastiCache Redis, and S3 Cross-Region Replication.
+6. Security: IAM, KMS, WAF, Security Groups, Secrets Manager, and GuardDuty.
+7. Monitoring: CloudWatch, CloudTrail, Prometheus, and Grafana.
+8. Disaster Recovery: Multi-Region failover using Route 53, targeting RTO ≤ 15 minutes and RPO ≤ 1 minute.
+9. CI/CD: GitHub Actions with Terraform Plan/Apply, AWS OIDC authentication, and approval for production.
+10. IaC: All infrastructure must be provisioned using reusable Terraform modules with remote state stored in S3.
