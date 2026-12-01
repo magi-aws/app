@@ -1,0 +1,134 @@
+"""HTTP engine adapter: bounded calls to public endpoints, separate service credentials."""
+
+import json
+import re
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from ..contracts import RequestError
+
+
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+CONTEXT_ARTIFACTS = {'main.tf', 'main.tf.json', 'graph.json', 'README.md'}
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # A redirect must not send the engine service token to another endpoint.
+        return None
+
+
+class HttpEngine:
+    mode = 'http'
+
+    def __init__(self, url: str, *, token=None, timeout=15):
+        parsed = urlsplit(url)
+        if (parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username
+                or parsed.password or parsed.query or parsed.fragment or parsed.path not in {'', '/'}):
+            raise ValueError('IAC_ENGINE_URL must be an HTTP(S) origin, for example http://127.0.0.1:8001.')
+        if not 1 <= timeout <= 60:
+            raise ValueError('IAC_ENGINE_TIMEOUT must be between 1 and 60 seconds.')
+        self.url, self.token, self.timeout = url.rstrip('/'), token, timeout
+        self.opener = build_opener(NoRedirect())
+
+    def _request(self, method, path, body=None, key=None, *, raw=False):
+        headers = {'Accept': 'application/json'}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        if key:
+            headers['Idempotency-Key'] = key
+        if body is not None:
+            headers['Content-Type'] = 'application/zip' if isinstance(body, bytes) else 'application/json'
+        data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
+        request = Request(self.url + path, data=data, headers=headers, method=method)
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                payload = response.read(MAX_RESPONSE_BYTES + 1)
+                media_type = response.headers.get_content_type()
+        except HTTPError as error:
+            # Preserve documented client errors, but never reflect upstream bodies,
+            # stack traces, auth failures or service credentials to the browser.
+            with error:
+                if 400 <= error.code < 500 and error.code not in {401, 403, 408, 429}:
+                    try:
+                        detail = json.loads(error.read(40_001)).get('error', {})
+                        code = detail.get('code')
+                        if isinstance(code, str) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,79}', code):
+                            raise RequestError(error.code, code, 'The engine rejected this request.') from None
+                    except (ValueError, AttributeError, TypeError):
+                        pass
+                raise RequestError(502, 'ENGINE_UNAVAILABLE', 'The generation engine could not complete this request.') from None
+        except (OSError, URLError):
+            raise RequestError(503, 'ENGINE_UNAVAILABLE', 'The generation engine is unavailable. Try again later.') from None
+        if len(payload) > MAX_RESPONSE_BYTES:
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine response exceeds the size limit.')
+        if raw:
+            return payload, media_type
+        try:
+            value = json.loads(payload)
+            if not isinstance(value, dict):
+                raise ValueError
+            return value
+        except (ValueError, UnicodeError):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid response.') from None
+
+    def observability(self):
+        return self._request('GET', '/api/v1/observability')
+
+    def create_run(self, body, key=None):
+        return self._request('POST', '/api/v1/runs', body, key)
+
+    def get_run(self, identifier):
+        run = self._request('GET', f'/api/v1/runs/{identifier}')
+        if (run.get('run_id') != identifier or type(run.get('run_version')) is not int
+                or not isinstance(run.get('messages'), list) or not run['messages']
+                or run.get('status') not in {'RECEIVED', 'REQUIREMENTS', 'WAITING_FOR_INPUT', 'DESIGN',
+                    'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING', 'SUCCEEDED', 'FAILED'}):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid run.')
+        files = {}
+        artifacts = run.get('artifacts', {})
+        if not isinstance(artifacts, dict) or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', name) for name in artifacts):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid artifact names.')
+        for name in CONTEXT_ARTIFACTS & artifacts.keys():
+            payload, _ = self.artifact(identifier, name)
+            try:
+                files[name] = payload.decode('utf-8')
+            except UnicodeError:
+                raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid source text.') from None
+        # Do not follow artifact URLs supplied by a service response.
+        return {**run, 'files': files, 'text': run['messages'][0].get('text', ''), 'answers': []}
+
+    def answer_run(self, identifier, body, key=None):
+        return self._request('POST', f'/api/v1/runs/{identifier}/answers', body, key)
+
+    def artifact(self, identifier, name):
+        return self._request('GET', f'/api/v1/runs/{identifier}/artifacts/{quote(name, safe="")}', raw=True)
+
+    def get_cost(self, identifier):
+        return self._request('GET', f'/api/v1/runs/{identifier}/cost')
+
+    def calculate_cost(self, identifier, body, key=None):
+        return self._request('POST', f'/api/v1/runs/{identifier}/cost', body, key)
+
+    def create_project(self, name, files, key=None):
+        return self._request('POST', '/api/v1/projects', {'name': name, 'files': files}, key)
+
+    def get_project(self, identifier, revision=None):
+        path = f'/api/v1/projects/{identifier}'
+        return self._request('GET', path if revision is None else path + f'/revisions/{revision}')
+
+    def project_history(self, identifier):
+        return self._request('GET', f'/api/v1/projects/{identifier}/revisions')
+
+    def revise_project(self, identifier, body, key=None):
+        return self._request('POST', f'/api/v1/projects/{identifier}/revisions', body, key)
+
+    def import_project_zip(self, name, payload, key=None):
+        return self._request('POST', '/api/v1/projects/import-zip?name=' + quote(name, safe=''), payload, key)
+
+    def project_artifact(self, identifier, revision, name):
+        return self._request('GET', f'/api/v1/projects/{identifier}/revisions/{revision}/artifacts/{quote(name, safe="")}', raw=True)
+
+    def close(self):
+        pass

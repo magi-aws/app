@@ -1,5 +1,23 @@
 export type Status = 'RECEIVED' | 'REQUIREMENTS' | 'WAITING_FOR_INPUT' | 'DESIGN' | 'GENERATING'
-  | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED';
+  | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
+
+export interface OperationsSnapshot {
+  observed_at: string;
+  app: { provider: string; storage: string };
+  engine: { mode: 'disabled' | 'http' | 'embedded'; error: { code: string } | null; report: {
+    provider: string; validation: string; workflow: string; storage: string; jobs: string;
+    langfuse: { configured: boolean; coverage: string; delivery_verified: boolean };
+    metrics: { configured: boolean };
+  } | null };
+  dashboards: { langfuse: string | null; metrics: string | null; logs: string | null };
+  summary: { conversations: number; decisions: number; errors: number; average_route_ms: number | null };
+  events: { conversation_id: string; at: string; action: string; source: string; elapsed_ms: number;
+    run_id?: string; error_code?: string; warning_code?: string }[];
+}
+
+export async function getOperations(signal: AbortSignal): Promise<OperationsSnapshot> {
+  return (await request('/api/v1/operations', { signal })).json();
+}
 
 export interface RunState {
   run_id: string;
@@ -72,6 +90,83 @@ export interface Snapshot extends RunState {
   artifacts?: Record<string, string>;
   error?: RunError;
   messages?: ChatMessage[];
+}
+
+export interface ProjectInspection {
+  project_id: string;
+  revision: number;
+  nodes: string[];
+  content_hash: string;
+  parsed: boolean;
+  artifacts: Record<string, string>;
+}
+
+export interface ConversationSnapshot {
+  conversation_id: string;
+  version: number;
+  messages: ChatMessage[];
+  busy: boolean;
+  engine_error?: RunError | null;
+  run: Snapshot | null;
+  run_ids: string[];
+  project: ProjectInspection | null;
+  routes: { action: string; source: string; run_id?: string; error_code?: string; warning_code?: string; elapsed_ms: number }[];
+}
+
+export async function getConversation(id: string, signal: AbortSignal): Promise<ConversationSnapshot> {
+  return (await request(`/api/v1/conversations/${id}`, { signal })).json();
+}
+
+export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string): Promise<ConversationSnapshot> {
+  return (await request('/api/v1/conversations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ text, context, ...(runId ? { run_id: runId } : {}) }),
+  })).json();
+}
+
+export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string): Promise<ConversationSnapshot> {
+  return (await request(`/api/v1/conversations/${current.conversation_id}/messages`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ text, context, expected_version: current.version }),
+  })).json();
+}
+
+export interface MonthlyUsage {
+  monthly_hours: number;
+  operating_system: 'Linux' | 'Windows';
+  root_disk_gb: number;
+  s3_storage_gb: number;
+  s3_put_requests: number;
+  s3_get_requests: number;
+}
+
+export interface MonthlyCost {
+  status: 'NOT_ESTIMATED' | 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'PARTIAL';
+  currency: 'USD';
+  monthly_subtotal: string | null;
+  region: string | null;
+  source_sha256: string;
+  usage: MonthlyUsage;
+  has_ec2: boolean;
+  has_s3: boolean;
+  assumptions: string[];
+  exclusions: string[];
+  message?: string;
+  estimated_at?: string;
+  calculator_url: string;
+  lines: { key: string; address: string; label: string; amount: number; unit: string;
+    status?: 'PRICED' | 'UNPRICED'; monthly_cost?: string | null; reason?: string }[];
+}
+
+export async function getMonthlyCost(runId: string, signal: AbortSignal): Promise<MonthlyCost> {
+  return (await request(`/api/v1/runs/${runId}/cost`, { signal })).json();
+}
+
+export async function estimateMonthlyCost(runId: string, usage: MonthlyUsage, key: string): Promise<MonthlyCost> {
+  return (await request(`/api/v1/runs/${runId}/cost`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ usage }),
+  })).json();
 }
 
 export interface GraphNode {

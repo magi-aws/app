@@ -2,6 +2,12 @@
 const container = document.getElementById('diagram');
 const origin = window.location.origin;
 let viewer;
+let highlight;
+
+function highlightCell(id) {
+  const cell = viewer?.graph.getModel().getCell(id);
+  highlight?.highlight(cell && cell.vertex ? viewer.graph.view.getState(cell) : null);
+}
 
 function send(type, data = {}) {
   window.parent.postMessage({ type, ...data }, origin);
@@ -12,6 +18,7 @@ window.addEventListener('message', (event) => {
   const { type, xml, action } = event.data;
   if (type === 'magi.drawio.open' && typeof xml === 'string') {
     try {
+      highlight?.destroy();
       if (viewer) viewer.graph.destroy();
       container.replaceChildren();
       const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
@@ -28,12 +35,16 @@ window.addEventListener('message', (event) => {
         border: 18,
         lightbox: false,
       });
+      highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
       viewer.graph.addMouseListener({
         mouseDown() {},
         mouseMove() {},
         mouseUp(_sender, mouse) {
           const cell = mouse.getCell();
-          if (cell && cell.id) send('magi.drawio.cell', { id: cell.id });
+          if (cell && cell.vertex && cell.id) {
+            highlightCell(cell.id);
+            send('magi.drawio.cell', { id: cell.id });
+          }
         },
       });
       const bounds = viewer.graph.getGraphBounds();
@@ -42,6 +53,8 @@ window.addEventListener('message', (event) => {
     } catch {
       send('magi.drawio.error');
     }
+  } else if (type === 'magi.drawio.select' && viewer && typeof event.data.id === 'string') {
+    highlightCell(event.data.id);
   } else if (type === 'magi.drawio.zoom' && viewer) {
     if (action === 'in') viewer.graph.zoomIn();
     if (action === 'out') viewer.graph.zoomOut();

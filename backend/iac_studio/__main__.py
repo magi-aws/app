@@ -4,12 +4,14 @@ import argparse
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
 import uvicorn
 
 from .web import create_web_app
 
 
 def main():
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--db", type=Path, default=os.getenv("IAC_DATABASE", "../.iac-agent/runs.sqlite"))

@@ -9,7 +9,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:e2e": "npm run build && node --test tests/workflow.test.mjs"
+    "test:proxy": "node --test tests/dev-proxy.test.mjs",
+    "test:e2e": "npm run build && node --test tests/workflow.test.mjs",
+    "test:architecture": "npm run build && node --test tests/architecture.test.mjs",
+    "test:operations": "npm run build && node --test tests/operations.test.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

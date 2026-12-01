@@ -5,10 +5,9 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from iac_agent.api import RunID
-from iac_agent.hcl import load_hcl
-from iac_agent.service import RequestError, RunStore
-from iac_agent.terraform import PUBLIC_ACCESS_FLAGS, ref
+from .http import RunID
+from .contracts import RequestError
+from .terraform import PUBLIC_ACCESS_FLAGS, load_hcl, ref
 
 
 ResourceAddress = Annotated[str, Path(pattern=r"^[a-z0-9_]+\.[a-z0-9_-]+$", max_length=160)]
@@ -80,7 +79,7 @@ def describe_resource(run: dict, address: str) -> dict:
     return result
 
 
-def add_resource_route(app: FastAPI, store: RunStore) -> None:
+def add_resource_route(app: FastAPI, engine) -> None:
     @app.get("/api/v1/runs/{run_id}/resources/{address}")
     def inspect_resource(run_id: RunID, address: ResourceAddress):
-        return describe_resource(store.get(run_id), address)
+        return describe_resource(engine.get_run(run_id), address)

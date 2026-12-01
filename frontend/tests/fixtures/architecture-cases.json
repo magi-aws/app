@@ -1,0 +1,66 @@
+[
+  {
+    "id": "private-ec2-s3",
+    "title": "Private compute and file storage",
+    "prompt": "Tạo VPC 10.42.0.0/16 ở Singapore, subnet private 10.42.1.0/24 và EC2 t3.micro không public IP, không inbound hoặc NAT. Thêm S3 private, bật versioning.",
+    "answers": {},
+    "expected": {
+      "region": "ap-southeast-1",
+      "nodes": ["aws_vpc.app", "aws_subnet.isolated_1", "aws_route_table.isolated", "aws_security_group.app", "aws_instance.app", "aws_s3_bucket.app"],
+      "click_label": "EC2",
+      "selected": "aws_instance.app",
+      "source_contains": ["t3.micro", "aws_s3_bucket_versioning"],
+      "source_excludes": ["resource \"aws_internet_gateway\"", "resource \"aws_nat_gateway\""]
+    }
+  },
+  {
+    "id": "isolated-two-subnets",
+    "title": "An isolated VPC with two subnets",
+    "prompt": "Tạo VPC 10.20.0.0/16 ở Frankfurt, subnet private 10.20.1.0/24 và 10.20.2.0/24, không EC2, không S3.",
+    "answers": {},
+    "expected": {
+      "region": "eu-central-1",
+      "nodes": ["aws_vpc.app", "aws_subnet.isolated_1", "aws_subnet.isolated_2", "aws_route_table.isolated"],
+      "click_label": "Isolated subnet",
+      "click_index": 1,
+      "selected": "aws_subnet.isolated_2",
+      "source_contains": ["10.20.1.0/24", "10.20.2.0/24"],
+      "source_excludes": ["resource \"aws_instance\"", "resource \"aws_s3_bucket\"", "resource \"aws_internet_gateway\""]
+    }
+  },
+  {
+    "id": "public-web-container",
+    "title": "A public HTTP server for a Docker image",
+    "prompt": "Tôi muốn tạo server chạy website.",
+    "answers": {
+      "website_application": "Website giới thiệu, Docker image Nginx công khai do tôi cung cấp.",
+      "website_region": "Singapore",
+      "website_size": "Cân bằng / balanced (t3.small)",
+      "website_delivery": "Chạy public Docker image / container",
+      "website_image": "nginx:stable",
+      "website_port": "80"
+    },
+    "expected": {
+      "region": "ap-southeast-1",
+      "nodes": ["aws_vpc.app", "aws_subnet.public", "aws_route_table.public", "aws_security_group.app", "aws_internet_gateway.app", "aws_instance.app"],
+      "click_label": "Security group",
+      "selected": "aws_security_group.app",
+      "source_contains": ["nginx:stable", "AmazonSSMManagedInstanceCore", "aws_internet_gateway", "t3.small"],
+      "source_excludes": ["resource \"aws_s3_bucket\""]
+    }
+  },
+  {
+    "id": "private-s3-tokyo",
+    "title": "A private, versioned bucket in Tokyo",
+    "prompt": "Tạo S3 private ở Tokyo, bật versioning.",
+    "answers": {},
+    "expected": {
+      "region": "ap-northeast-1",
+      "nodes": ["aws_s3_bucket.app"],
+      "click_label": "Private S3",
+      "selected": "aws_s3_bucket.app",
+      "source_contains": ["aws_s3_bucket_versioning", "aws_s3_bucket_public_access_block"],
+      "source_excludes": ["resource \"aws_vpc\"", "resource \"aws_instance\""]
+    }
+  }
+]

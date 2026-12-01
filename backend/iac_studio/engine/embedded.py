@@ -1,0 +1,99 @@
+"""Optional in-process adapter. Only this module knows the engine's Python services."""
+
+from functools import wraps
+
+from ..contracts import RequestError
+
+
+def translate(operation):
+    @wraps(operation)
+    def invoke(*args, **kwargs):
+        from iac_agent.projects.domain import ProjectError
+        from iac_agent.service import RequestError as EngineError
+        try:
+            return operation(*args, **kwargs)
+        except (EngineError, ProjectError) as error:
+            raise RequestError(error.status, error.code, str(error)) from None
+    return invoke
+
+
+class EmbeddedEngine:
+    mode = 'embedded'
+
+    def __init__(self, runs, projects, costs):
+        self.runs, self.projects, self.costs = runs, projects, costs
+
+    @classmethod
+    def configured(cls, database):
+        try:
+            from iac_agent.costs.service import CostRepository, MonthlyCostService
+            from iac_agent.projects.repository import SQLiteProjectRepository
+            from iac_agent.projects.service import ProjectService
+            from iac_agent.service import RunService, RunStore
+            from iac_agent.telemetry import configured_telemetry
+            from iac_agent.workflow import configured_workflow
+        except ImportError:
+            raise ValueError('Embedded mode needs iac-agent. Install the embedded extra or use http mode.') from None
+        runs = RunService(RunStore(database), configured_workflow(), telemetry=configured_telemetry())
+        return cls(runs, ProjectService(SQLiteProjectRepository(database)),
+                   MonthlyCostService(runs.store, CostRepository(database)))
+
+    @translate
+    def observability(self):
+        from iac_agent.telemetry import operational_status
+        return operational_status(self.runs)
+
+    @translate
+    def create_run(self, body, key=None):
+        return self.runs.create(body, key)
+
+    @translate
+    def get_run(self, identifier):
+        return self.runs.store.get(identifier)
+
+    @translate
+    def answer_run(self, identifier, body, key=None):
+        return self.runs.answer(identifier, body, key)
+
+    @translate
+    def artifact(self, identifier, name):
+        from iac_agent.api import _download
+        response = _download(self.runs.store.get(identifier), name)
+        return response.body, response.media_type
+
+    @translate
+    def get_cost(self, identifier):
+        return self.costs.get(identifier)
+
+    @translate
+    def calculate_cost(self, identifier, body, key=None):
+        return self.costs.calculate(identifier, body, key)
+
+    @translate
+    def create_project(self, name, files, key=None):
+        return self.projects.create(name, files, key=key)
+
+    @translate
+    def get_project(self, identifier, revision=None):
+        return self.projects.get(identifier, revision)
+
+    @translate
+    def project_history(self, identifier):
+        return {'revisions': self.projects.history(identifier)}
+
+    @translate
+    def revise_project(self, identifier, body, key=None):
+        from iac_agent.projects.domain import Replacement
+        return self.projects.revise(identifier, body['expected_revision'],
+                                    [Replacement(**edit) for edit in body['edits']], key=key)
+
+    @translate
+    def import_project_zip(self, name, payload, key=None):
+        return self.projects.create_zip(name, payload, key=key)
+
+    @translate
+    def project_artifact(self, identifier, revision, name):
+        return self.projects.export(identifier, revision, name)
+
+    def close(self):
+        self.runs.close()

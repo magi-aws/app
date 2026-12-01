@@ -1,0 +1,2 @@
+# Optional. The regular backend requirements do not install the engine.
+iac-agent @ git+https://github.com/magi-aws/multi-agent-system.git

@@ -3,15 +3,18 @@ import { getGraph, getTerraform, type Check, type ContextRef, type DiagramGraph,
 import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
 import { checklistLabels } from './copy';
 import { errorMessage } from './run-state';
+import { MonthlyCost } from './MonthlyCost';
+import { Icon, type IconName } from './Icon';
 
-type View = 'architecture' | 'terraform' | 'checklist';
+type View = 'architecture' | 'terraform' | 'checklist' | 'cost';
 type Load<T> = { value: T } | { error: string } | null;
 type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
 
-const views: { id: View; label: string }[] = [
-  { id: 'architecture', label: 'Architecture' },
-  { id: 'terraform', label: 'Terraform' },
-  { id: 'checklist', label: 'Checklist' },
+const views: { id: View; label: string; icon: IconName }[] = [
+  { id: 'architecture', label: 'Architecture', icon: 'layers' },
+  { id: 'terraform', label: 'Terraform', icon: 'code' },
+  { id: 'checklist', label: 'Checklist', icon: 'shield' },
+  { id: 'cost', label: 'Monthly cost', icon: 'wallet' },
 ];
 
 const statusLabels: Record<CheckRow['status'], string> = {
@@ -54,7 +57,8 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
   );
 }
 
-export function Results({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void }) {
+export function Results({ run, onAttach, onAsk }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void;
+  onAsk: (ref: ContextRef, question: string) => void }) {
   const [view, setView] = useState<View>('architecture');
   const [graph, setGraph] = useState<DiagramGraph>();
   const [xml, setXml] = useState<Load<string>>(null);
@@ -96,17 +100,18 @@ export function Results({ run, onAttach }: { run: Snapshot | null; onAttach: (re
   return (
     <>
       <nav className="tabs" aria-label="Workspace views">
-        {views.map((item) => <button type="button" key={item.id} aria-current={view === item.id} onClick={() => setView(item.id)}>{item.label}</button>)}
+        {views.map((item) => <button type="button" key={item.id} aria-current={view === item.id} onClick={() => setView(item.id)}><Icon name={item.icon} size={16} />{item.label}</button>)}
       </nav>
+      <div className="workspace-view">
       {view === 'architecture' && <section className="card" aria-label="AWS architecture">
-        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph} onAttach={onAttach} /> : <>
-          <header className="card-head"><h3>AWS Architecture</h3><Download href={xmlPath}>Download .drawio</Download></header>
+        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph} onAttach={onAttach} onAsk={onAsk} /> : <>
+          <header className="card-head"><h3><Icon name="layers" size={16} />AWS Architecture</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : 'THE BIG PICTURE'}</span><Download href={xmlPath}>Download .drawio</Download></header>
           {xmlPath ? <p className="card-note muted">{xml && 'error' in xml ? xml.error : 'Loading architecture…'}</p> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} />}
         </>}
       </section>}
       {view === 'terraform' && <section className="card" aria-label="Terraform source">
         <header className="card-head">
-          <h3>{run?.artifacts?.['main.tf'] ? 'main.tf' : 'Terraform'}</h3>
+          <h3><Icon name="code" size={16} />{run?.artifacts?.['main.tf'] ? 'main.tf' : 'Terraform'}</h3>
           <div className="actions">
             {source && 'value' in source && <button type="button" className="button secondary" onClick={copyTerraform}>Copy</button>}
             {source && 'value' in source && <button type="button" className="button secondary" onClick={() => onAttach({
@@ -121,6 +126,10 @@ export function Results({ run, onAttach }: { run: Snapshot | null; onAttach: (re
         )}
       </section>}
       {view === 'checklist' && <Checklist run={run} onAttach={onAttach} />}
+      {view === 'cost' && <MonthlyCost run={run} />}
+      {!run && <div className="workspace-hints"><div><Icon name="code" size={19} /><strong>Readable Terraform</strong><p>Understand what you’re building.</p></div>
+        <div><Icon name="shield" size={19} /><strong>Visible verification</strong><p>See the checks, not just the code.</p></div></div>}
+      </div>
     </>
   );
 }

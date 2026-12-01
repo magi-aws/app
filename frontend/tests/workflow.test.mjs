@@ -1,55 +1,113 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { access, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { startBrowserFixture } from './support/browser-fixture.mjs';
 
-const backend = fileURLToPath(new URL('../../backend/', import.meta.url));
-const python = process.env.IAC_TEST_PYTHON || join(backend, '.venv', 'bin', 'python');
-let directory;
-let server;
-let browser;
-let baseURL;
-
+let fixture, browser, baseURL;
 before(async () => {
-  await access(python);
-  directory = await mkdtemp(join(tmpdir(), 'magi-aws-e2e-'));
-  server = spawn(python, ['-B', '-m', 'iac_studio', '--port', '0', '--db', join(directory, 'runs.sqlite')], {
-    cwd: backend,
-    env: { ...process.env, IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python', IAC_API_TOKEN: '' },
-  });
-  baseURL = await new Promise((resolve, reject) => {
-    let output = '';
-    const timeout = setTimeout(() => reject(new Error(`Backend did not start:\n${output}`)), 10_000);
-    const listen = (chunk) => {
-      output += chunk;
-      const match = output.match(/Uvicorn running on (http:\/\/127\.0\.0\.1:\d+)/);
-      if (match) {
-        clearTimeout(timeout);
-        resolve(match[1]);
-      }
-    };
-    server.stdout.on('data', listen);
-    server.stderr.on('data', listen);
-    server.once('error', (error) => { clearTimeout(timeout); reject(error); });
-    server.once('exit', () => { clearTimeout(timeout); reject(new Error(`Backend stopped:\n${output}`)); });
-  });
-  browser = await chromium.launch();
+  fixture = await startBrowserFixture();
+  ({ browser, baseURL } = fixture);
+});
+after(async () => { await fixture?.close(); });
+
+test('keep separate message drafts when switching conversations and starting a new chat', async () => {
+  const page = await browser.newPage();
+  const prompts = ['EC2 và ECS khác nhau thế nào?', 'S3 là gì?'];
+  const conversations = await Promise.all(prompts.map(async (text) => {
+    const response = await fetch(`${baseURL}/api/v1/conversations`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    assert.ok(response.ok);
+    return response.json();
+  }));
+  try {
+    await page.addInitScript(({ conversations, prompts }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+      active: conversations[0].conversation_id,
+      runs: conversations.map((conversation, index) => ({
+        id: conversation.conversation_id, prompt: prompts[index], kind: 'conversation', status: 'READY',
+      })),
+    })), { conversations, prompts });
+    await page.goto(baseURL);
+    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const history = page.getByRole('navigation', { name: 'Chat history' });
+    await composer.fill('Draft for the compute conversation');
+    await history.getByRole('button', { name: prompts[1], exact: false }).click();
+    await composer.fill('Draft for the storage conversation');
+    await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    await composer.fill('Draft for a new conversation');
+    await history.getByRole('button', { name: prompts[0], exact: false }).click();
+    assert.equal(await composer.inputValue(), 'Draft for the compute conversation');
+    await history.getByRole('button', { name: prompts[1], exact: false }).click();
+    assert.equal(await composer.inputValue(), 'Draft for the storage conversation');
+    await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    assert.equal(await composer.inputValue(), 'Draft for a new conversation');
+
+    await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: 'Could not reach' }).waitFor();
+    assert.equal(await composer.inputValue(), 'Draft for a new conversation');
+    await composer.fill('S3 là gì?');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('.assistant-turn .message-body').waitFor();
+    assert.equal(await composer.inputValue(), '');
+    await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    assert.equal(await composer.inputValue(), '');
+  } finally { await page.close(); }
 });
 
-after(async () => {
-  await browser?.close();
-  if (server && server.exitCode === null && server.signalCode === null) {
-    const ended = new Promise((resolve) => server.once('exit', resolve));
-    server.kill();
-    const force = setTimeout(() => server.kill('SIGKILL'), 5000);
-    await ended;
-    clearTimeout(force);
+test('clear previous source and architecture while another run loads', async () => {
+  const examples = [
+    'Tạo VPC 10.42.0.0/16 ở Singapore, subnet private 10.42.1.0/24 và EC2 t3.micro không public IP, không inbound hoặc NAT.',
+    'Tạo S3 private ở Tokyo, bật versioning.',
+  ];
+  const runs = [];
+  for (const text of examples) {
+    const response = await fetch(`${baseURL}/api/v1/runs`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    });
+    assert.ok(response.ok);
+    let run = await response.json();
+    const deadline = Date.now() + 20_000;
+    while (run.status !== 'SUCCEEDED') {
+      assert.ok(Date.now() < deadline, 'Generation timed out');
+      assert.notEqual(run.status, 'FAILED');
+      assert.notEqual(run.status, 'WAITING_FOR_INPUT');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      run = await (await fetch(`${baseURL}/api/v1/runs/${run.run_id}`)).json();
+    }
+    runs.push(run);
   }
-  if (directory) await rm(directory, { force: true, recursive: true });
+  const page = await browser.newPage();
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  try {
+    await page.addInitScript(({ runs, examples }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+      active: runs[0].run_id,
+      runs: runs.map((run, index) => ({ id: run.run_id, prompt: examples[index], status: run.status })),
+    })), { runs, examples });
+    await page.goto(baseURL);
+    const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
+    await frame.getByText('EC2', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.locator('.code').filter({ hasText: 'aws_instance' }).waitFor();
+    const artifactPaths = Object.values(runs[1].artifacts);
+    await page.route('**/api/**', async (route) => {
+      if (artifactPaths.includes(new URL(route.request().url()).pathname)) await held;
+      await route.continue();
+    });
+    const loading = page.waitForRequest((request) => new URL(request.url()).pathname === runs[1].artifacts['main.tf']);
+    await page.getByRole('navigation', { name: 'Chat history' }).getByRole('button', { name: examples[1], exact: false }).click();
+    await loading;
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    assert.equal(await page.getByRole('region', { name: 'Terraform source' }).locator('.code').count(), 0);
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    assert.equal(await page.locator('iframe[title="AWS architecture canvas"]').count(), 0);
+    release();
+    await frame.getByText('AWS Cloud · ap-northeast-1', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('Select resource').locator('option').count(), 2);
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.locator('.code').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
+    assert.doesNotMatch(await page.locator('.code').innerText(), /resource "aws_instance"/);
+  } finally { release(); await page.close(); }
 });
 
 test('complete a run, inspect its artifacts, and ask about the selected context', async () => {
@@ -75,7 +133,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     // Hold the first request long enough to verify the in-chat activity indicator.
     let resume;
     const held = new Promise((resolve) => { resume = resolve; });
-    await page.route('**/api/v1/runs', async (route) => { await held; await route.continue(); }, { times: 1 });
+    await page.route('**/api/v1/conversations', async (route) => { await held; await route.continue(); }, { times: 1 });
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill(
       'Tạo VPC 10.42.0.0/16, subnet private 10.42.1.0/24 và EC2 t3.micro không public IP, không inbound hoặc NAT. Thêm S3 private, bật versioning.',
     );
@@ -126,15 +184,60 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('What does this configuration verify?');
+    const history = page.getByRole('navigation', { name: 'Chat history' });
+    const chatTitle = await history.locator('button[aria-current="page"]').getAttribute('title');
+    await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    assert.equal(await page.getByLabel('Attached context').count(), 0);
+    await history.getByRole('button', { name: chatTitle, exact: false }).click();
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), 'What does this configuration verify?');
+    assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('aws_s3_bucket.app is a S3 resource', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), '');
+    assert.equal(await page.getByLabel('Attached context').count(), 0);
     await page.reload();
     await page.getByText('aws_s3_bucket.app is a S3 resource', { exact: false }).waitFor();
+
+    await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByRole('heading', { name: 'Monthly cost estimate', exact: true }).waitFor();
+    await page.getByText('Monthly cost not yet available', { exact: true }).waitFor();
+    await page.getByLabel('Average S3 Standard storage GiB per bucket').fill('500');
+    const recalculated = page.waitForResponse((response) => response.url().endsWith('/cost') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    assert.equal((await recalculated).status(), 200);
+    await page.getByRole('cell', { name: '500 GB-Mo', exact: true }).waitFor();
+    await page.getByText('AWS Pricing Calculator is not connected.', { exact: false }).waitFor();
+    assert.match(await page.locator('.cost-table').innerText(), /500 GB-Mo/);
+    assert.equal(await page.getByRole('link', { name: 'Open AWS Calculator' }).getAttribute('href'), 'https://calculator.aws/#/');
+    await page.reload();
+    await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByLabel('Average S3 Standard storage GiB per bucket').waitFor();
+    assert.equal(await page.getByLabel('Average S3 Standard storage GiB per bucket').inputValue(), '500');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth),
+      JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('body *')]
+        .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
+        .map((element) => ({ tag: element.tagName, class: element.className, right: element.getBoundingClientRect().right })).slice(0, 10))));
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // A synthetic AWS price response verifies zero is shown as a price, while
+    // unresolved lines stay unpriced. Backend SDK tests cover the AWS contract.
+    await page.route('**/api/v1/runs/*/cost', async (route) => {
+      const response = await route.fetch();
+      const cost = await response.json();
+      await route.fulfill({ response, json: { ...cost, status: 'PARTIAL', monthly_subtotal: '0',
+        lines: cost.lines.map((line, index) => index === 0 ? { ...line, monthly_cost: '0', status: 'PRICED' } : line) } });
+    });
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByText('$0.00 / month', { exact: true }).waitFor();
+    assert.ok(await page.getByText('Not priced', { exact: true }).count() > 0);
 
     const downloaded = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).click();
     assert.equal((await downloaded).suggestedFilename(), 'terraform.zip');
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Workspace', exact: true }).click();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await canvas.getByText('Security group', { exact: true }).click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
@@ -147,15 +250,104 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
   }
 });
 
-test('report an unsupported request in chat without publishing artifacts', async () => {
+test('welcome prompts, quick guide, and mobile navigation preserve the message draft', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    await page.goto(baseURL);
+    await page.getByRole('button', { name: 'Store files privately', exact: false }).click();
+    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
+    assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
+    await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
+    await page.getByRole('dialog', { name: 'A good place to start.' }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Recent chats' }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded'), 'false');
+    const panels = page.getByRole('navigation', { name: 'Main panels' });
+    await panels.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await page.getByRole('heading', { name: 'AWS Architecture', exact: true }).waitFor();
+    await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
+    assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.getByRole('button', { name: 'Launch a website', exact: false }).click();
+    assert.equal(await composer.inputValue(), 'Create a server to run my website.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('What does your website do', { exact: false }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('continue broader AWS design advice without falsely generating unsupported infrastructure', async () => {
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).waitFor();
+    await page.getByText('Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó.', { exact: false }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
   } finally {
     await page.close();
   }
+});
+
+test('answer an options question without consuming the pending generation answer', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(baseURL);
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('EC2 và ECS khác nhau thế nào?');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('Bạn muốn làm rõ phần nào trước?', { exact: false }).waitFor();
+    await page.reload();
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('assist a website request through clarification to a real public server package', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(baseURL);
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('Website của bạn làm gì hoặc dùng công nghệ nào?', { exact: false }).waitFor();
+    assert.equal(await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).count(), 0);
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('Website giới thiệu công ty dùng Node.js');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('Người dùng website chủ yếu ở đâu', { exact: false }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Singapore', exact: true }).click();
+    await page.getByText('Bạn muốn bắt đầu với cấu hình nào?', { exact: false }).waitFor();
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('t3.micro và t3.small khác nhau thế nào?');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByText('mình giữ nguyên câu hỏi cấu hình', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Cân bằng / balanced (t3.small)', exact: true }).click();
+    await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Chuẩn bị server trước / prepare server', exact: true }).click();
+    await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
+    await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    const source = await page.locator('.code').innerText();
+    assert.match(source, /aws_internet_gateway/);
+    assert.match(source, /associate_public_ip_address\s*= true/);
+    assert.match(source, /AmazonSSMManagedInstanceCore/);
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
+    await canvas.getByText('Public subnet', { exact: true }).waitFor();
+    await canvas.getByText('Internet Gateway', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByText('chưa có code website của bạn', { exact: false }).waitFor();
+  } finally { await page.close(); }
 });

@@ -1,16 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { answerRun, ApiError, askAboutRun, createRun, type ChatMessage, type ContextRef, type RunState, type Snapshot, type Status } from './api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, createConversation, sendConversationMessage, type ChatMessage, type ContextRef, type Snapshot, type Status } from './api';
 import { attachmentLabel, messageCopy } from './copy';
 import { Results } from './Results';
-import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun } from './run-state';
-
-function statusLabel(status?: Status) {
-  if (!status) return 'Ready';
-  if (status === 'WAITING_FOR_INPUT') return 'Waiting for input';
-  if (status === 'SUCCEEDED') return 'Complete';
-  if (status === 'FAILED') return 'Run failed';
-  return 'In progress';
-}
+import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
+import { Icon } from './Icon';
+import { MessageBody } from './MessageBody';
+import { QuickGuide } from './QuickGuide';
+import { Sidebar, statusLabel, Welcome } from './WorkspaceChrome';
+import { Observability } from './Observability';
 
 const stages = ['Requirements', 'Design', 'Terraform', 'Verification'];
 const stageIndex: Partial<Record<Status, number>> = {
@@ -47,7 +44,14 @@ function Chip({ reference, onRemove }: { reference: ContextRef; onRemove?: () =>
   </span>;
 }
 
-function Composer({ onSend, waiting, followUp, busy, processing, attachments, onRemove }: {
+interface Draft {
+  text: string;
+  attachments: ContextRef[];
+}
+
+const emptyDraft: Draft = { text: '', attachments: [] };
+
+function Composer({ onSend, waiting, followUp, busy, processing, attachments, onRemove, text, onChange, focusVersion }: {
   onSend: (text: string) => void;
   waiting: boolean;
   followUp: boolean;
@@ -55,8 +59,12 @@ function Composer({ onSend, waiting, followUp, busy, processing, attachments, on
   processing: boolean;
   attachments: ContextRef[];
   onRemove: (index: number) => void;
+  text: string;
+  onChange: (text: string) => void;
+  focusVersion: number;
 }) {
-  const [text, setText] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (text) input.current?.focus({ preventScroll: true }); }, [focusVersion]);
   const disabled = busy || processing;
   const valid = text.trim().length > 0;
   return (
@@ -70,9 +78,9 @@ function Composer({ onSend, waiting, followUp, busy, processing, attachments, on
           {attachments.map((reference, index) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference}
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
         </div>}
-        <textarea id="message" rows={2} maxLength={waiting ? 1000 : 8000} value={text} disabled={disabled}
-          placeholder={processing ? 'Waiting for the current step…' : waiting ? 'Type your answer…' : followUp ? 'Ask about this run…' : 'Message MAGI-AWS…'}
-          onChange={(event) => setText(event.currentTarget.value)}
+        <textarea ref={input} id="message" rows={2} maxLength={waiting ? 1000 : 8000} value={text} disabled={disabled}
+          placeholder={processing ? 'Waiting for the current step…' : waiting ? 'Answer or ask about your options…' : followUp ? 'Ask or describe the next task…' : 'Message MAGI-AWS…'}
+          onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -80,25 +88,32 @@ function Composer({ onSend, waiting, followUp, busy, processing, attachments, on
             }
           }} />
         <footer className="composer-footer">
-          <small>Enter to send · Shift+Enter for a new line</small>
-          <button type="submit" className="button primary" disabled={!valid || disabled}>{busy ? 'Sending…' : 'Send'}</button>
+          <span className="composer-label"><Icon name="sparkles" size={14} /> Ask MAGI</span>
+          <small><kbd>↵</kbd> to send</small>
+          <button type="submit" className="button primary send-button" disabled={!valid || disabled}>{busy ? 'Sending…' : 'Send'}<Icon name="send" size={17} /></button>
         </footer>
       </div>
+      <p className="composer-hint">A little context goes a long way. <span><kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span></p>
     </form>
   );
 }
 
-function Turn({ message }: { message: ChatMessage }) {
+function Turn({ message, onReply }: { message: ChatMessage; onReply?: (text: string) => void }) {
   const assistant = message.role === 'assistant';
   return (
     <article className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'}>
-      {assistant && <span className="assistant-avatar" aria-hidden="true">M</span>}
+      {assistant && <span className="assistant-avatar"><Icon name="logo" size={18} /></span>}
       <div className="turn-content">
         <strong className="speaker">{assistant ? 'MAGI-AWS' : 'You'}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label="Message attachments">
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
-        <p>{messageCopy(message)}</p>
+        <MessageBody text={messageCopy(message)} />
+        {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
+          <div className="actions question-options" aria-label="Suggested answers">
+            {message.question.options.map((option) => <button key={option.value} className="button secondary" type="button"
+              onClick={() => onReply(option.value)}>{option.label}</button>)}
+          </div>}
         {assistant && message.kind === 'error' && <code className="error-code">{message.error.code}</code>}
       </div>
     </article>
@@ -109,19 +124,33 @@ export default function App() {
   const [history, setHistory] = useState(readHistory);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draftVersion, setDraftVersion] = useState(0);
-  const [attachments, setAttachments] = useState<ContextRef[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [focusVersion, setFocusVersion] = useState(0);
+  const draftKey = history.active ?? 'new';
+  const { text: draftText, attachments } = drafts[draftKey] ?? emptyDraft;
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [page, setPage] = useState<'assistant' | 'observability'>('assistant');
+  const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
+  const closeNavigation = useCallback(() => setNavigationOpen(false), []);
+  const guide = useRef<HTMLDialogElement>(null);
   const activeMutation = useRef(false);
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
-  const { snapshot, error, reload, accept } = useRun(history.active);
   const entry = history.runs.find((run) => run.id === history.active);
-  const runId = snapshot?.run_id;
+  const legacy = useRun(entry?.kind !== 'conversation' ? history.active : null);
+  const assistant = useConversation(entry?.kind === 'conversation' ? history.active : null);
+  const conversation = assistant.conversation;
+  const snapshot = conversation?.run ?? (entry?.kind !== 'conversation' ? legacy.snapshot : null);
+  const error = entry?.kind === 'conversation' ? assistant.error : legacy.error;
+  const reload = entry?.kind === 'conversation' ? assistant.reload : legacy.reload;
   const status = snapshot?.status;
   const questionSet = status === 'WAITING_FOR_INPUT' ? snapshot?.question_set : undefined;
-  const turns: ChatMessage[] = snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
-  const processing = Boolean((status && isRunning(status)) || (entry && !snapshot));
-  const followUp = status === 'SUCCEEDED' || status === 'FAILED';
+  const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
+  const questionId = questionSet?.questions[0]?.id;
+  const activeQuestionIndex = questionId ? turns.map((turn) =>
+    turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
+  const processing = Boolean(conversation?.busy || (!conversation?.engine_error && status && isRunning(status)) || (entry && !snapshot && !conversation));
+  const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
   const zip = snapshot?.artifacts?.['terraform.zip'];
 
   useEffect(() => {
@@ -129,25 +158,38 @@ export default function App() {
   }, [history]);
 
   useEffect(() => {
-    if (runId && status) setHistory((current) => {
-      if (!current.runs.some((item) => item.id === runId && item.status !== status)) return current;
-      return { ...current, runs: current.runs.map((item) => item.id === runId ? { ...item, status } : item) };
+    const sessionStatus = status ?? (conversation ? 'READY' : undefined);
+    if (entry && sessionStatus) setHistory((current) => {
+      if (!current.runs.some((item) => item.id === entry.id && item.status !== sessionStatus)) return current;
+      return { ...current, runs: current.runs.map((item) => item.id === entry.id ? { ...item, status: sessionStatus } : item) };
     });
-  }, [runId, status]);
+  }, [entry?.id, status, conversation?.conversation_id]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [history.active, turns.length, processing]);
 
   function selectRun(id: string | null) {
+    setPage('assistant');
     setMessage('');
-    setAttachments([]);
-    setDraftVersion((version) => version + 1);
     pending.current = null;
+    setNavigationOpen(false);
+    setMobilePanel('conversation');
     setHistory((current) => ({ ...current, active: id }));
   }
 
-  async function submit<T extends RunState>(signature: string, operation: (key: string) => Promise<T>): Promise<T | null> {
+  function updateDraft(update: (draft: Draft) => Draft) {
+    setDrafts((current) => ({ ...current, [draftKey]: update(current[draftKey] ?? emptyDraft) }));
+  }
+
+  function openSavedConversation(id: string) {
+    setHistory((current) => current.runs.some((item) => item.id === id) ? current : {
+      ...current, runs: [{ id, prompt: 'Saved conversation', status: 'READY' as const, kind: 'conversation' as const }, ...current.runs].slice(0, 20),
+    });
+    selectRun(id);
+  }
+
+  async function submit<T>(signature: string, operation: (key: string) => Promise<T>): Promise<T | null> {
     if (activeMutation.current) return null;
     if (pending.current?.signature !== signature) pending.current = { signature, key: crypto.randomUUID() };
     activeMutation.current = true;
@@ -169,32 +211,26 @@ export default function App() {
   }
 
   async function send(text: string) {
-    const userMessage: ChatMessage = { role: 'user', text };
-    const question = questionSet?.questions[0];
-    if (snapshot && questionSet && question) {
-      const answers = [{ question_id: question.id, value: text }];
-      const signature = JSON.stringify([snapshot.run_id, questionSet.id, snapshot.run_version, answers]);
-      const result = await submit(signature, (key) => answerRun(snapshot, questionSet.id, answers, key));
-      if (result) accept({ ...result, messages: [...turns, userMessage] });
-      return;
-    }
-    if (snapshot && followUp) {
-      const signature = JSON.stringify([snapshot.run_id, snapshot.run_version, text, attachments]);
-      const result = await submit(signature, (key) => askAboutRun(snapshot, text, attachments, key));
+    if (conversation) {
+      const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, attachments]);
+      const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
       if (result) {
-        setAttachments([]);
-        setDraftVersion((version) => version + 1);
-        accept(result);
+        updateDraft(() => emptyDraft);
+        assistant.accept(result);
+        assistant.reload();
       }
       return;
     }
-    const result = await submit(JSON.stringify(text), (key) => createRun(text, key));
+    const result = await submit(JSON.stringify([text, snapshot?.run_id, attachments]),
+      (key) => createConversation(text, attachments, key, snapshot?.run_id));
     if (!result) return;
+    updateDraft(() => emptyDraft);
     setHistory((current) => ({
-      active: result.run_id,
-      runs: [{ id: result.run_id, prompt: text, status: result.status }, ...current.runs.filter((run) => run.id !== result.run_id)].slice(0, 20),
+      active: result.conversation_id,
+      runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+        ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
     }));
-    accept({ ...result, messages: [userMessage] });
+    assistant.accept(result);
   }
 
   function attach(reference: ContextRef) {
@@ -204,67 +240,102 @@ export default function App() {
         setMessage('Remove an attachment before adding another.');
       } else {
         setMessage('');
-        setAttachments((current) => [...current, reference]);
+        updateDraft((current) => ({ ...current, attachments: [...current.attachments, reference] }));
       }
     }
+    setMobilePanel('conversation');
     window.requestAnimationFrame(() => document.getElementById('message')?.focus());
+  }
+
+  function askResource(reference: ContextRef, question: string) {
+    if (busy || processing || !followUp) return;
+    // Each suggested question must resolve against its own selected resource.
+    updateDraft(() => ({ text: question, attachments: [reference] }));
+    setFocusVersion((version) => version + 1);
+    setMessage('');
+    setMobilePanel('conversation');
   }
 
   return (
     <div className="layout">
-      <aside className="sidebar" aria-label="Recent chats">
-        <div className="brand"><span aria-hidden="true" className="brand-mark">M</span><div><strong>MAGI-AWS</strong><small>Multi-Agent-Generation-IaC-for-AWS</small></div></div>
-        <button className="button new-run" type="button" onClick={() => selectRun(null)} disabled={busy}><span aria-hidden="true">+</span> New chat</button>
-        <nav aria-label="Chat history" className="recent">
-          <h2>Recent chats</h2>
-          {history.runs.length === 0 && <p>No chats yet.</p>}
-          {history.runs.map((run) => (
-            <button key={run.id} type="button" className="recent-run" aria-current={run.id === history.active ? 'page' : undefined}
-              title={run.prompt} onClick={() => selectRun(run.id)} disabled={busy}>
-              <span>{run.prompt}</span><small>{statusLabel(run.status)}</small>
-            </button>
-          ))}
-        </nav>
-      </aside>
+      <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
+        page={page} onPage={(next) => { setPage(next); setNavigationOpen(false); }}
+        onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }} />
 
       <div className="shell">
         <header className="topbar">
-          <div className="breadcrumb"><span>MAGI-AWS</span><span aria-hidden="true">/</span><strong>{entry ? 'Conversation' : 'New chat'}</strong></div>
-          <span className={`badge status-${status?.toLowerCase() ?? 'idle'}`} role="status">
-            {error ? 'Connection error' : entry && !status ? 'Loading chat' : statusLabel(status)}
-          </span>
+          <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label="Open navigation"
+            aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
+            <div className="breadcrumb"><Icon name="layers" size={17} /><span>Personal workspace</span><Icon name="chevron" size={12} /><strong>{page === 'observability' ? 'Observability' : entry ? 'Conversation' : 'New conversation'}</strong></div></div>
+          <div className="topbar-actions"><span className="cloud-chip"><Icon name="cloud" size={17} />AWS</span>
+            <span className={`badge connection-status status-${status?.toLowerCase() ?? 'idle'}`} role="status"><i />
+              {error ? 'Connection error' : entry && !snapshot && !conversation ? 'Loading chat' : statusLabel(status)}</span>
+            <button type="button" className="icon-button guide-toggle" aria-label="Open quick guide" onClick={() => guide.current?.showModal()}><Icon name="help" /></button>
+          </div>
         </header>
 
-        <main className="workspace">
+        <main className="workspace" data-panel={mobilePanel} hidden={page !== 'assistant'}>
+          <header className="workspace-heading"><div><p className="eyebrow"><span />YOUR CLOUD, A LITTLE CLEARER</p>
+            <h1>{entry ? 'From conversation to cloud.' : 'Good ideas need a solid foundation.'}</h1>
+            <p>Plan your AWS infrastructure. Understand the choices. Make it yours.</p></div>
+            <span className="workspace-heading-note"><Icon name="shield" size={15} />Designed with clarity.</span>
+          </header>
+          <nav className="mobile-panels" aria-label="Main panels">
+            <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => setMobilePanel('conversation')}><Icon name="chat" size={17} />Conversation</button>
+            <button type="button" aria-pressed={mobilePanel === 'workspace'} onClick={() => setMobilePanel('workspace')}><Icon name="layers" size={17} />Workspace{zip && <span className="artifact-dot" />}</button>
+          </nav>
+          <div className="workspace-panels">
           <section className="assistant" aria-labelledby="assistant-title">
-            <header className="section-header"><h1 id="assistant-title">Infrastructure assistant</h1></header>
+            <header className="section-header"><div className="panel-title"><span className="panel-icon"><Icon name="sparkles" size={19} /></span>
+              <div><h2 id="assistant-title">Infrastructure assistant</h2><p>A conversation. A clear next step.</p></div></div></header>
             <div className="chat-log" ref={log} role="log" aria-label="Conversation">
-              {!entry && <div className="chat-empty"><h2>What would you like to build?</h2><p>Describe your AWS infrastructure to get started.</p></div>}
-              {turns.map((turn, index) => <Turn key={index} message={turn} />)}
+              {!entry && <Welcome disabled={busy} onChoose={(text) => {
+                updateDraft((current) => ({ ...current, text }));
+                setFocusVersion((version) => version + 1);
+              }} />}
+              {turns.map((turn, index) => <Turn key={index} message={turn}
+                onReply={index === activeQuestionIndex && !busy && !processing && !error ? (text) => { void send(text); } : undefined} />)}
               {(processing || busy) && !error && <div className="chat-turn assistant-turn">
-                <span className="assistant-avatar" aria-hidden="true">M</span>
+                <span className="assistant-avatar"><Icon name="logo" size={18} /></span>
                 <div className="working"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                   {busy && followUp ? 'Reading the context…' : progressText[status ?? 'RECEIVED']}
                 </div>
               </div>}
             </div>
             {message && <p className="notice" role="alert">{message}</p>}
+            {conversation?.engine_error && <div className="notice" role="status">
+              <p>{errorMessage(new ApiError(503, conversation.engine_error.code, conversation.engine_error.message ?? ''))}</p>
+              <button className="button secondary" type="button" onClick={reload}>Retry engine connection</button>
+            </div>}
             {error && <div className="notice" role="alert"><p>{error}</p><button className="button secondary" type="button" onClick={reload}>Retry</button></div>}
-            <Composer key={`${questionSet?.id ?? history.active ?? 'new'}-${draftVersion}`} onSend={send}
+            <Composer key={draftKey} onSend={send}
               waiting={!!questionSet} followUp={followUp} busy={busy} processing={processing || !!error}
-              attachments={attachments} onRemove={(index) => setAttachments((current) => current.filter((_, position) => position !== index))} />
+              text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
+              attachments={attachments} onRemove={(index) => updateDraft((current) => ({
+                ...current, attachments: current.attachments.filter((_, position) => position !== index),
+              }))} />
           </section>
 
           <section className="result" aria-labelledby="result-title">
             <header className="result-heading">
-              <h2 id="result-title">Workspace</h2>
-              {zip && <a className="button primary" href={zip} download>Download Terraform ZIP</a>}
+              <div className="panel-title"><span className="panel-icon neutral"><Icon name="layers" size={19} /></span>
+                <div><h2 id="result-title">Your workspace</h2><p>The bigger picture, and every detail.</p></div></div>
+              {zip && <a className="button secondary export-button" href={zip} download aria-label="Download Terraform ZIP"><Icon name="download" size={15} /><span>Export ZIP</span></a>}
             </header>
-            <Progress run={snapshot} />
-            <Results key={history.active ?? 'new'} run={snapshot} onAttach={attach} />
+            {snapshot && <Progress run={snapshot} />}
+            {conversation?.project && <section className="card" aria-label="Imported Terraform project">
+              <header className="card-head"><h3>Imported project · revision {conversation.project.revision}</h3></header>
+              <p className="card-note">{conversation.project.nodes.length} nodes · {conversation.project.parsed ? 'Parsed' : 'Partial inspection'} · Terraform validation not run.</p>
+              <div className="actions card-note">{Object.entries(conversation.project.artifacts).map(([name, href]) =>
+                <a key={name} className="button secondary" href={href} download>{name}</a>)}</div>
+            </section>}
+            <Results key={snapshot?.run_id ?? history.active ?? 'new'} run={snapshot} onAttach={attach} onAsk={askResource} />
           </section>
+          </div>
         </main>
+        {page === 'observability' && <Observability onOpenConversation={openSavedConversation} onAssistant={() => setPage('assistant')} />}
       </div>
+      <QuickGuide ref={guide} />
     </div>
   );
 }

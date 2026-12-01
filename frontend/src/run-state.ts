@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, getRun, type Snapshot, type Status } from './api';
+import { ApiError, getRun, getConversation, type ConversationSnapshot, type Snapshot, type Status } from './api';
 import { errorCopy } from './copy';
 
 export const STORAGE_KEY = 'iac-studio.runs';
@@ -8,6 +8,35 @@ export interface RunEntry {
   id: string;
   prompt: string;
   status: Status;
+  kind?: 'run' | 'conversation';
+}
+
+export function useConversation(id: string | null) {
+  const [value, setValue] = useState<ConversationSnapshot | null>(null);
+  const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function load() {
+      try {
+        const current = await getConversation(id!, controller.signal);
+        if (controller.signal.aborted) return;
+        setValue(current);
+        setFailure(null);
+        if (current.engine_error?.code === 'ENGINE_UNAVAILABLE') timer = window.setTimeout(load, 5000);
+        else if (current.busy || (current.run && isRunning(current.run.status))) timer = window.setTimeout(load, 1000);
+      } catch (problem) {
+        if (!controller.signal.aborted) setFailure({ id: id!, message: errorMessage(problem) });
+      }
+    }
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [id, refresh]);
+  return { conversation: value?.conversation_id === id ? value : null,
+    error: failure?.id === id ? failure.message : null,
+    accept: setValue, reload: () => setRefresh((current) => current + 1) };
 }
 
 export interface History {

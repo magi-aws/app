@@ -5,7 +5,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'IAC_');
   const proxy = {
     target: env.IAC_BACKEND_URL || 'http://127.0.0.1:8000',
-    changeOrigin: true,
+    // Preserve the browser-facing Host so FastAPI can verify same-origin requests.
+    changeOrigin: false,
     headers: env.IAC_API_TOKEN ? { Authorization: `Bearer ${env.IAC_API_TOKEN}` } : undefined,
   };
   return {

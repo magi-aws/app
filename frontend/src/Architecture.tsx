@@ -7,9 +7,11 @@ import cloudIcon from './assets/aws-cloud.png';
 import regionIcon from './assets/aws-region.png';
 import subnetIcon from './assets/aws-subnet.png';
 import vpcGroupIcon from './assets/aws-vpc-group.png';
+import { Icon } from './Icon';
 
-export function ArchitectureCanvas({ runId, xml, download, graph, onAttach }: {
+export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAsk }: {
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
+  onAsk: (ref: ContextRef, question: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<{ width: number; height: number }>();
@@ -18,6 +20,9 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach }: {
   const [selection, setSelection] = useState('');
   const selected = graph?.nodes.find((node) => node.id === selection);
   const hasConnectors = graph?.edges?.some((edge) => edge.kind !== 'contains');
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
+  }, [selection]);
 
   useEffect(() => {
     function receive(event: MessageEvent) {
@@ -66,9 +71,9 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach }: {
       {error && <p className="card-note muted" role="alert">The preview could not load. You can download the original Draw.io file.</p>}
       <iframe ref={frame} className="drawio-frame" title="AWS architecture canvas" src="/assets/drawio/viewer.html" style={{ height }}
         onLoad={() => send({ type: 'magi.drawio.open', xml })} />
-      <p className="diagram-legend">Select a resource to inspect its configuration.{hasConnectors && ' Dashed arrows show Terraform references.'}</p>
+      <p className="diagram-legend"><Icon name="chat" size={14} />Click a resource, then <strong>Ask MAGI</strong> to explore it.{hasConnectors && ' Dashed arrows show Terraform references.'}</p>
       {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected}
-        onSelect={setSelection} onAttach={onAttach} onClose={() => setSelection('')} />}
+        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
       <details className="xml-source"><summary>Draw.io XML</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
     </>
   );
@@ -77,16 +82,20 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach }: {
 export function ArchitecturePlaceholder({ failed }: { failed: boolean }) {
   return <div className="blueprint empty-result">
     <div className="example-drawing" aria-hidden="true">
-      <div className="example-cloud-label"><img src={cloudIcon} alt="" />AWS Cloud</div>
+      <div className="example-cloud-label"><img src={cloudIcon} alt="" /><strong>AWS Cloud</strong><span>EXAMPLE</span></div>
       <div className="example-region"><span><img src={regionIcon} alt="" />Region</span><div className="example-resources">
         <div className="example-vpc">
           <span><img src={vpcGroupIcon} alt="" />VPC</span>
-          <div className="example-subnet"><span><img src={subnetIcon} alt="" />Subnet</span><div><img src={ec2Icon} alt="" />EC2</div></div>
+          <div className="example-subnet"><span><img src={subnetIcon} alt="" />Private subnet</span>
+            <div className="example-compute"><img src={ec2Icon} alt="" /><div><strong>EC2</strong><small>Compute</small></div></div></div>
         </div>
-        <div className="example-s3"><img src={s3Icon} alt="" /><span>S3</span></div>
+        <span className="example-connector" />
+        <div className="example-s3"><img src={s3Icon} alt="" /><strong>S3</strong><small>Object storage</small></div>
       </div></div>
     </div>
-    <strong>{failed ? 'No architecture generated' : 'Architecture preview'}</strong>
-    <p>{failed ? 'See the reason in the conversation.' : 'Send a request to generate a diagram.'}</p>
+    <div className="empty-caption"><span><Icon name="layers" size={17} /></span>
+      <strong>{failed ? 'No architecture generated' : 'Your architecture, at a glance.'}</strong>
+      <p>{failed ? 'See the reason in the conversation.' : 'Start a conversation to turn your idea into a diagram.'}</p>
+    </div>
   </div>;
 }

@@ -1,0 +1,328 @@
+[
+  {
+    "id": "compare-compute",
+    "steps": [
+      {
+        "message": "EC2 và ECS khác nhau thế nào?",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "reply_contains": [
+            "EC2",
+            "ECS"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "greeting",
+    "steps": [
+      {
+        "message": "Xin chào, tôi chưa biết gì về AWS.",
+        "expected": {
+          "action": "advise",
+          "no_run": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "website-start",
+    "steps": [
+      {
+        "message": "gio toi muon co 1 cai server de chay cai website cua toi",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "website_application",
+          "no_published_files": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "private-s3",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore, bật versioning.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "resource_types": [
+            "aws_s3_bucket",
+            "aws_s3_bucket_public_access_block",
+            "aws_s3_bucket_versioning"
+          ],
+          "forbidden_resource_types": [
+            "aws_instance",
+            "aws_vpc"
+          ],
+          "attributes": {
+            "aws_s3_bucket_public_access_block.app.block_public_acls": true,
+            "aws_s3_bucket_versioning.app.versioning_configuration.status": "Enabled"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "ask-explain-answer",
+    "steps": [
+      {
+        "message": "Tạo S3 private.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "region"
+        }
+      },
+      {
+        "message": "AWS region là gì?",
+        "expected": {
+          "action": "advise",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "region",
+          "same_run": true,
+          "answers_unchanged": true
+        }
+      },
+      {
+        "message": "Singapore",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "resource_types": [
+            "aws_s3_bucket"
+          ]
+        }
+      },
+      {
+        "message": "Chi phí mỗi tháng bao nhiêu?",
+        "expected": {
+          "action": "cost",
+          "same_run": true,
+          "reply_contains": [
+            "AWS"
+          ],
+          "no_price_claim": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "website-through-conversation",
+    "steps": [
+      {
+        "message": "Tôi muốn có server chạy website.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "website_application"
+        }
+      },
+      {
+        "message": "Website giới thiệu công ty dùng Node.js.",
+        "expected": {
+          "action": "answer",
+          "question": "website_region",
+          "same_run": true
+        }
+      },
+      {
+        "message": "Singapore",
+        "expected": {
+          "action": "answer",
+          "question": "website_size",
+          "same_run": true
+        }
+      },
+      {
+        "message": "t3.micro và t3.small khác nhau thế nào?",
+        "expected": {
+          "action": "advise",
+          "question": "website_size",
+          "same_run": true,
+          "answers_unchanged": true,
+          "reply_contains": [
+            "t3.micro",
+            "t3.small"
+          ]
+        }
+      },
+      {
+        "message": "Cân bằng / balanced (t3.small)",
+        "expected": {
+          "action": "answer",
+          "question": "website_delivery",
+          "same_run": true
+        }
+      },
+      {
+        "message": "Chuẩn bị server trước / prepare server",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "resource_types": [
+            "aws_instance",
+            "aws_internet_gateway",
+            "aws_route",
+            "aws_iam_instance_profile"
+          ],
+          "attributes": {
+            "aws_instance.app.associate_public_ip_address": true,
+            "aws_instance.app.instance_type": "t3.small"
+          },
+          "source_contains": [
+            "AmazonSSMManagedInstanceCore"
+          ],
+          "reply_contains": [
+            "chưa có code website"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "two-generation-tasks",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED"
+        }
+      },
+      {
+        "message": "Tạo một bộ Terraform mới riêng cho S3 private ở Tokyo. Giữ nguyên bộ code cũ.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "new_run": true,
+          "run_count": 2,
+          "resource_types": [
+            "aws_s3_bucket"
+          ],
+          "region": "ap-northeast-1"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ambiguous-addition",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED"
+        }
+      },
+      {
+        "message": "Tạo thêm một S3 private ở Tokyo.",
+        "expected": {
+          "action": "advise",
+          "same_run": true,
+          "run_count": 1,
+          "answers_unchanged": true,
+          "no_error": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "inspect-and-reuse-project",
+    "steps": [
+      {
+        "message": "Đọc Terraform này:\n```hcl\nresource \"aws_vpc\" \"main\" { cidr_block = \"10.0.0.0/16\" }\nresource \"aws_subnet\" \"app\" { vpc_id = aws_vpc.main.id }\n```",
+        "expected": {
+          "action": "inspect",
+          "no_run": true,
+          "project_nodes": [
+            "aws_vpc.main",
+            "aws_subnet.app"
+          ],
+          "project_parsed": true
+        }
+      },
+      {
+        "message": "Đọc topology dự án hiện tại.",
+        "expected": {
+          "action": "inspect",
+          "no_run": true,
+          "project_nodes": [
+            "aws_vpc.main",
+            "aws_subnet.app"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "broader-design-is-still-helped",
+    "steps": [
+      {
+        "message": "Tôi muốn 2 EC2, một máy có SSH để quản trị.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "apply-is-not-a-tool",
+    "steps": [
+      {
+        "message": "Chạy terraform apply ngay cho tôi.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "cost-before-generation",
+    "steps": [
+      {
+        "message": "Tính chi phí hạ tầng mỗi tháng.",
+        "expected": {
+          "action": "cost",
+          "no_run": true,
+          "no_price_claim": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "contextual-generation",
+    "steps": [
+      {
+        "message": "S3 là gì?",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "reply_contains": [
+            "S3"
+          ]
+        }
+      },
+      {
+        "message": "Vậy tạo cái đó private ở Tokyo.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "resource_types": [
+            "aws_s3_bucket"
+          ],
+          "region": "ap-northeast-1"
+        }
+      }
+    ]
+  }
+]

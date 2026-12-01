@@ -1,0 +1,78 @@
+"""Application-owned tool boundary; selected actions call existing domain services."""
+
+import json
+import re
+
+from ..contracts import RequestError, conversation
+from ..engine.ports import Engine
+
+
+RUNNING = {'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING'}
+
+
+class AssistantTools:
+    def __init__(self, engine: Engine):
+        self.engine = engine
+
+    def active_run(self, state):
+        return self.engine.get_run(state['active_run_id']) if state.get('active_run_id') else None
+
+    def delegate(self, state, task_request, key):
+        previous = self.active_run(state)
+        if previous and previous['status'] in RUNNING:
+            raise RequestError(409, 'RUN_IN_PROGRESS', 'Wait for the current generation before starting another task.')
+        accepted = self.engine.create_run({'text': task_request}, key)
+        return {'active_run_id': accepted['run_id'], 'run_cursor': 1,
+                'runs': [*state['runs'], accepted['run_id']]}
+
+    def answer(self, state, text, key):
+        run = self.active_run(state)
+        if not run or run['status'] != 'WAITING_FOR_INPUT':
+            raise RequestError(409, 'NO_PENDING_QUESTION', 'There is no pending generation question to answer.')
+        question = run['question_set']['questions'][0]
+        old_count = len(conversation(run))
+        self.engine.answer_run(run['run_id'], {'question_set_id': run['question_set']['id'],
+            'expected_run_version': run['run_version'],
+            'answers': [{'question_id': question['id'], 'value': text}]}, key)
+        return {'run_cursor': old_count + 1}
+
+    def cost(self, state, text, key):
+        run = self.active_run(state)
+        if not run or run['status'] != 'SUCCEEDED':
+            return 'Cần có Terraform hoàn thành trước để tính chi phí từ đúng tài nguyên. Bạn muốn tạo hạ tầng nào?', None
+        value = self.engine.get_cost(run['run_id'])
+        if re.search(r'\b(estimate|calculate|recalculate|tính|tinh)\b', text, re.IGNORECASE):
+            value = self.engine.calculate_cost(run['run_id'], {'usage': value['usage']}, key)
+        amount = value.get('monthly_subtotal')
+        if amount is None:
+            reply = 'Chưa có số tiền ước tính từ AWS. Mở Monthly cost để xem kịch bản sử dụng và cấu hình kết nối AWS Pricing Calculator; mình chưa có giá để kết luận.'
+        else:
+            reply = f"Subtotal ước tính là USD {amount}/tháng cho kịch bản đã lưu. Đây là chi phí một phần theo giá On-Demand; xem Monthly cost để biết mức sử dụng, thời điểm tính và các khoản chưa bao gồm."
+        return reply, value
+
+    def inspect(self, state, text, key):
+        blocks = re.findall(r'```(?:hcl|terraform|tf|json)?\s*\n(.*?)```', text, re.DOTALL | re.IGNORECASE)
+        source = '\n'.join(blocks) if blocks else text.strip()
+        if re.search(r'\b(resource|module|provider|terraform)\s+["{]', source) or source.startswith('{"resource"'):
+            extension = '.tf.json' if source.lstrip().startswith('{') else '.tf'
+            project = self.engine.create_project('Terraform from conversation', {'main' + extension: source}, key=key)
+        elif state.get('project'):
+            project = self.engine.get_project(state['project']['project_id'])
+        else:
+            run = self.active_run(state)
+            if run and 'graph.json' in run.get('files', {}):
+                graph = json.loads(run['files']['graph.json'])
+                addresses = [node['id'] for node in graph['nodes']]
+                return ('Topology hiện tại có: ' + ', '.join(addresses) + '. Đây là cấu hình Terraform, chưa chứng minh kết nối hoặc tài nguyên đang chạy trên AWS.'), None
+            return 'Bạn gửi Terraform trong một code block, hoặc chọn một run đã có source, mình sẽ đọc cấu trúc và topology.', None
+        revision = project['revision']
+        inspection = revision['inspection']
+        nodes = [node['id'] for node in inspection['nodes']]
+        diagnostics = inspection.get('diagnostics', [])
+        reply = f"Đã đọc Terraform: {len(nodes)} nodes, {len(inspection['edges'])} references. "
+        reply += ', '.join(nodes[:20]) + '. '
+        reply += f"Có {len(diagnostics)} diagnostics. Inspection chưa phải Terraform validate hoặc bằng chứng deploy."
+        return reply, {'project_id': project['project_id'], 'revision': revision['number'],
+                       'nodes': nodes, 'content_hash': revision['content_hash'], 'parsed': inspection['evidence_level'] == 'PARSED',
+                       'artifacts': {name: f"/api/v1/projects/{project['project_id']}/revisions/{revision['number']}/artifacts/{name}"
+                                     for name in ('architecture.drawio', 'graph.json', 'draft.zip')}}

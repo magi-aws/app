@@ -1,7 +1,7 @@
 import type { ChatMessage, ContextRef, RunError } from './api';
 
 const questions: Record<string, [string, string]> = {
-  workload: ['What would you like to create?', 'I can build an isolated VPC, an EC2 instance, or a private S3 bucket.'],
+  workload: ['What would you like to build or run on AWS?', 'For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.'],
   region: ['Which AWS region should I use?', 'You can enter a region code or a location, such as Singapore.'],
   ec2_access: ['Does the EC2 instance need any inbound or outbound access?', 'The isolated template works for an instance that does not need internet access or incoming connections.'],
   public_ip_conflict: ['Should the EC2 instance be directly accessible or stay isolated?', 'Direct access using its public IPv4 address conflicts with the request to keep it isolated.'],
@@ -19,10 +19,17 @@ const errors: Record<string, string> = {
   RUN_IN_PROGRESS: 'Wait for the current run to finish before asking about its output.',
   CONTEXT_NOT_FOUND: 'That attachment is not available in this run.',
   RUN_NOT_FOUND: 'This request was not found in the local database.',
+  CONVERSATION_NOT_FOUND: 'This conversation was not found. Start a new chat or select another conversation.',
+  TURN_IN_PROGRESS: 'The assistant is still processing your previous message. Reload to check its progress.',
+  TURN_INTERRUPTED: 'The previous turn was interrupted. Start a new conversation to continue.',
+  ORCHESTRATION_ERROR: 'The assistant could not complete this action. Your earlier results are still available.',
   INVALID_INPUT: 'The message is empty or longer than the API allows.',
   INVALID_ANSWER: 'This answer could not be accepted. Refresh the question and try again.',
   ANSWER_LIMIT: 'This request has reached its answer limit. Please start a new chat with the full request.',
   MODEL_UNAVAILABLE: 'The model provider is unavailable. Please try again.',
+  ENGINE_NOT_CONFIGURED: 'Connect a generation engine to create or inspect Terraform. You can continue discussing your AWS design here.',
+  ENGINE_UNAVAILABLE: 'The generation engine is unavailable. Your conversation is saved; try again when it is connected.',
+  ENGINE_RESPONSE_INVALID: 'The generation engine returned an incomplete response. Please try again.',
   MODEL_OUTPUT_INVALID: 'The model returned incomplete information. Please rephrase the request and try again.',
   RENDERER_ERROR: 'The generated Terraform did not pass the structure check.',
   REPAIR_LIMIT: 'The configuration still missed one or more requirements after two repair attempts.',
@@ -55,14 +62,14 @@ export function messageCopy(message: ChatMessage) {
   if (message.role === 'user' || message.kind === 'text') return message.text;
   if (message.kind === 'question') {
     const wording = questions[message.question.id];
-    return wording ? wording.join('\n\n') : 'I need one more detail before I can build the configuration.';
+    return wording ? wording.join('\n\n') : [message.question.prompt, message.question.reason].filter(Boolean).join('\n\n');
   }
   if (message.kind === 'error') return errorCopy(message.error);
   const resources = message.workloads.map((type) => workloadLabels[type] ?? type);
   const description = resources.length ? new Intl.ListFormat('en').format(resources) : 'your infrastructure';
   const location = message.region ? ` in ${message.region}` : '';
   const verified = message.required ? `${message.passed} of ${message.required} required checks passed. ` : '';
-  return `I generated Terraform for ${description}${location}.\n\n${verified}You can inspect the architecture, review the checklist, or download the Terraform package.`;
+  return `I generated Terraform for ${description}${location}.\n\n${verified}You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.`;
 }
 
 export const checklistLabels: Record<string, string> = {
