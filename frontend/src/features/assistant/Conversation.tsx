@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../../lib/i18n';
 import type { ChatMessage, ContextRef, Snapshot, Status } from '../../lib/api';
 import { attachmentLabel, messageCopy } from '../../lib/copy';
@@ -64,6 +64,18 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
 }) {
   const { t, locale } = useI18n();
   const input = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    function resize() {
+      const element = input.current;
+      if (!element) return;
+      element.style.height = 'auto';
+      const maximum = parseFloat(getComputedStyle(element).maxHeight) || 140;
+      element.style.height = `${Math.min(element.scrollHeight, maximum)}px`;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [text]);
   useEffect(() => { if (text) input.current?.focus({ preventScroll: true }); }, [focusVersion]);
   const disabled = busy || processing || unavailable;
   const valid = text.trim().length > 0;
@@ -78,8 +90,8 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
           {attachments.map((reference, index) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference}
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
         </div>}
-        <textarea ref={input} id="message" rows={2} maxLength={8000} value={text} disabled={busy}
-          placeholder={processing ? t("Write your next message while this run finishes…") : waiting ? t("Answer or ask about your options…") : followUp ? t("Ask a follow-up or describe another task…") : t("Describe infrastructure or ask an AWS question…")}
+        <textarea ref={input} id="message" rows={1} maxLength={8000} value={text} disabled={busy}
+          placeholder={busy ? t('Preparing a reply…') : processing ? t("Write your next message while this run finishes…") : waiting ? t("Answer or ask about your options…") : followUp ? t("Ask a follow-up or describe another task…") : t("Describe infrastructure or ask an AWS question…")}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -88,32 +100,32 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
             }
           }} />
         <footer className="composer-footer">
-          <span className="composer-label"><Icon name="sparkles" size={14} />{t(" Ask MAGI")}</span>
-          <small><kbd>↵</kbd>{t(" to send")}</small>
+          <small><kbd>↵</kbd>{t(" to send")}<span> · <kbd>{t('Shift')}</kbd> + <kbd>{t('Enter')}</kbd>{t(' for a new line')}</span></small>
           <button type="submit" className="button primary send-button" disabled={!valid || disabled}>{busy ? t("Sending…") : t("Send")}<Icon name="send" size={17} /></button>
         </footer>
       </div>
-      <p className="composer-hint">{t("Review generated files before deployment.")}<span><kbd>{t("Shift")}</kbd> + <kbd>{t("Enter")}</kbd>{t(" for a new line")}</span></p>
     </form>
   );
 }
 
-export function Turn({ message, onReply }: { message: ChatMessage; onReply?: (text: string) => void }) {
+export function Turn({ message, onReply, pending = false }: { message: ChatMessage; onReply?: (text: string) => void; pending?: boolean }) {
   const { t, locale } = useI18n();
   const assistant = message.role === 'assistant';
   return (
-    <article className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'}>
+    <article className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
       {assistant && <span className="assistant-avatar"><Icon name="logo" size={18} /></span>}
       <div className="turn-content">
-        <strong className="speaker">{assistant ? 'MAGI-AWS' : t("You")}</strong>
+        <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI-AWS' : t("You")}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
         <MessageBody text={messageCopy(message, t, locale)} />
+        {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
-          <div className="actions question-options" aria-label={t("Suggested answers")}>
+          <div className={`actions question-options${message.question.options.some(option => option.description) ? ' has-details' : ''}`} aria-label={t("Suggested answers")}>
             {message.question.options.map((option) => <button key={option.value} className="button secondary" type="button"
-              onClick={() => onReply(option.value)}>{t(option.label)}</button>)}
+              aria-label={t(option.label)} aria-description={option.description ? t(option.description) : undefined}
+              onClick={() => onReply(option.value)}><span>{t(option.label)}</span>{option.description && <small>{t(option.description)}</small>}</button>)}
           </div>}
         {assistant && message.kind === 'error' && <code className="error-code">{message.error.code}</code>}
       </div>

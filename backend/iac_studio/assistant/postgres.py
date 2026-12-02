@@ -146,6 +146,7 @@ class PostgresConversationRepository(ConversationRepository):
             "source",
             "elapsed_ms",
             "run_id",
+            "trace_id",
             "error_code",
             "warning_code",
         )

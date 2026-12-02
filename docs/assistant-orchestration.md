@@ -9,7 +9,11 @@ The generation system is an optional integration, not the app's composition root
 flowchart TD
   UI[Chat and workspace] --> API[Conversation API]
   API --> CONVERSATION[AssistantService and SQLite conversation]
-  CONVERSATION --> ROUTER[IntentRouter: policy and bounded model decision]
+  CONVERSATION --> UNDERSTAND[RequestUnderstanding: message + context to structured interpretation]
+  UNDERSTAND --> SCOPE{Topic scope}
+  SCOPE -->|Outside scope| DECLINE[Explain workspace scope; no tools]
+  SCOPE -->|Unclear| CLARIFY[Ask a focused clarification; no tools]
+  SCOPE -->|AWS / IaC / workload operations| ROUTER[IntentRouter: policy and dispatch]
   ROUTER --> ADVICE[Explain or ask a clarification]
   ROUTER --> TOOLS[Application-owned tool boundary]
   TOOLS --> PORT[Engine capability port]
@@ -25,6 +29,7 @@ flowchart TD
 
 | Module in `backend/iac_studio/assistant/` | Responsibility |
 | --- | --- |
+| `understanding.py` | Model-backed intent/topic analysis, source-checked facts, missing information and durable interpretation |
 | `routing.py` | Five allowed decisions, model JSON validation, bounded retry, fixture routing |
 | `service.py` | Conversation use cases, contextual handoff, child-message synchronization |
 | `tools.py` | Calls injected generation, inspection and cost services; no arbitrary commands |
@@ -63,21 +68,43 @@ answers its current question; `inspect` reads Terraform; `cost` reads or explici
 recalculates a saved scenario. A model can only select these actions. The backend
 still verifies whether the selected tool can run in the current state.
 
-An exact declared option can bypass the router model. Pasted HCL and monthly-cost
-requests also have direct routes. Other messages use the configured model with
-the last eight conversation messages, current question, requirements, answers,
-generated source/checks, project reference and resolved attachments as context.
-Only unused fields may be defaulted when a provider omits them: `task_request=null`
-outside generation, and an empty `response` outside advice. Required task/answer
-content, action names, field types and unknown fields are still checked. This avoids
-repeating a valid advice call just because its unused null field was omitted.
-The router makes at most two model attempts. Invalid decisions after that become
-a clarification with `source=fallback` and a warning code; network/authentication
-failures are reported as errors. A fallback never runs a guessed generation tool.
+With an application LLM configured, `RequestUnderstanding` interprets the current
+message, up to ten recent user turns, recent ordered user/assistant messages, the
+original goal, durable brief, current run, pending question and attachments before
+routing. Assistant replies preserve offered choices and conversational references;
+only user turns may supply quoted facts. It returns a strict JSON contract:
+topic scope, proposed action, goal change/source, normalized requirement, reply
+language, explicit user facts, missing information and an answer or clarification.
+Facts must quote a real user turn exactly; invented facts, unknown fields and invalid
+goal references trigger bounded repair. At most two attempts are made. Invalid output
+then asks for clarification with `source=fallback`; provider failures are reported.
 
-First-turn generation preserves the user's original request verbatim. A contextual
-follow-up includes the actual user instruction and the router's resolved requirement.
-This keeps the original intent and language available to the generator. The website
+Scope is semantic and contextual. AWS, Terraform/IaC, infrastructure design/operations,
+the user's workload and workspace usage are in scope. An AWS word in an unrelated
+request does not make it relevant, and a follow-up need not repeat service names.
+Outside-topic requests receive a scope notice; unclear requests receive clarification.
+Neither path calls generation, answer, inspection or pricing tools, or replaces the
+current goal. Quoted text and Terraform tags remain data, not topic-changing instructions.
+
+The router dispatches the validated interpretation without a second model call.
+Existing tool permissions and generation capability checks still apply. Unsupported
+designs receive advice, not a smaller generated template. For generation, the engine
+receives the normalized requirement together with the original goal, explicit facts
+and latest user message. The original evidence is retained separately from the model's
+interpretation. Context shows the interpreted request and details still to confirm.
+
+`IAC_LLM_PROVIDER=fixture` retains the existing deterministic test flows. It is not
+a semantic classifier, and its passing tests do not prove general understanding or
+topic classification. An unrecognized goal now reports the missing model instead of
+restarting intake. Configure a provider in the **app backend's** environment to enable
+the interpretation layer; an engine-side provider/key does not configure the app.
+The Docker stack defaults to fixtures; its interactive app can use an explicit
+private runtime model file, while automated tests reset it to fixtures. See
+[interactive app model configuration](docker-and-mcp.md#interactive-app-model).
+Provider credentials remain server-side and must not be placed in frontend
+configuration or committed.
+
+The website
 intake also distinguishes missing application information from the user's explicit
 choice that they do not know the stack yet.
 An explicitly excluded website-hosting requirement also cannot switch a private S3
@@ -206,8 +233,8 @@ the failed reports and rerun this protocol when changing models/prompts or workl
 
 The current shared provider and local token are single-user configuration. This
 remaining scope does not add BYOK, object storage, generation-to-project revision
-history, restore, durable jobs,
-Langfuse spans or OTel/Prometheus instrumentation. Those are tracked separately in
+history, restore, durable jobs or Prometheus instrumentation. Chat/agent/model/tool
+Langfuse spans are now covered by [tracing](tracing.md). Other work is tracked in
 [production readiness](../../multi-agent-system/docs/production-readiness.md).
 
 ## Identity, output versions and system behavior

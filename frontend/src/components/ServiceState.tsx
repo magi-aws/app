@@ -3,9 +3,10 @@ import { ApiError } from '../lib/api';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../lib/i18n';
 
-export type FailureKind = 'connecting' | 'offline' | 'unavailable' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render';
+export type FailureKind = 'connecting' | 'offline' | 'unavailable' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render' | 'pricing';
 export function failureKind(problem: unknown): FailureKind {
   if (problem instanceof ApiError) {
+    if (problem.code === 'COST_UNAVAILABLE') return 'pricing';
     if (problem.code === 'BROWSER_OFFLINE') return 'offline';
     if (problem.code === 'REQUEST_TIMEOUT' || problem.status === 504 || problem.status === 408) return 'timeout';
     if (problem.code === 'MAINTENANCE_MODE') return 'maintenance';
@@ -20,6 +21,7 @@ export function failureKind(problem: unknown): FailureKind {
 }
 
 const copy: Record<FailureKind, { icon: IconName; title: string; description: string }> = {
+  pricing: { icon: 'refresh', title: 'Price lookup unavailable', description: 'Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.' },
   connecting: { icon: 'server', title: 'Connecting to your workspace', description: 'Checking the application service before loading your conversations.' },
   offline: { icon: 'cloud', title: 'You are offline', description: 'Check your internet connection. Your unsent message stays in this tab.' },
   unavailable: { icon: 'server', title: 'Workspace temporarily unavailable', description: 'The application service cannot be reached right now. We will check the connection again shortly.' },

@@ -94,6 +94,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await page.locator('.drawio-frame').screenshot({ path: join(output, file('diagram.png')) });
 
     // Mouse selection must point to the exact Terraform address, not a label guess.
+    if (example.expected.selected.startsWith('aws_security_group.')) {
+      await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
+    }
     await frame.getByText(example.expected.click_label, { exact: true }).nth(example.expected.click_index || 0).click();
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
     await inspector.locator('header code').getByText(example.expected.selected, { exact: true }).waitFor();

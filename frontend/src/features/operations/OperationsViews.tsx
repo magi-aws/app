@@ -151,8 +151,25 @@ function Connections({ data }: { data?: OperationsSnapshot }) {
 export function OperationsViews({ view, data, preview, onPreview }: {
   view: Exclude<OperationsView, 'overview'>; data?: OperationsSnapshot; preview: boolean; onPreview: () => void;
 }) {
+  if (view === 'traces' && !preview && data?.dashboards.langfuse) return <LiveTraceLinks data={data} />;
   if (view === 'traces') return <Traces preview={preview} onPreview={onPreview} />;
   if (view === 'metrics') return <Metrics preview={preview} onPreview={onPreview} />;
   if (view === 'logs') return <Logs preview={preview} onPreview={onPreview} />;
   return <Connections data={data} />;
+}
+
+function LiveTraceLinks({ data }: { data: OperationsSnapshot }) {
+  const { t } = useI18n();
+  const url = data.dashboards.langfuse!;
+  const events = data.events.filter(event => /^[a-f0-9]{32}$/.test(event.trace_id ?? ''));
+  return <section className="telemetry-screen" aria-label={t('Trace explorer')}>
+    <div className="operations-section-head"><div><h2>{t('Langfuse traces')}</h2><p>{t('Open a recorded turn to inspect agents, model calls, tools and decisions.')}</p></div>
+      <a className="button secondary" href={url} target="_blank" rel="noopener noreferrer">{t('Open Langfuse')}</a></div>
+    <p className="card-note">{t('Trace links identify exported turns. Delivery and detailed spans are verified in Langfuse.')}</p>
+    <div className="trace-list">{events.map(event => <a className="trace-row" key={event.trace_id} href={`${url.replace(/\/$/, '')}/traces/${event.trace_id}`} target="_blank" rel="noopener noreferrer">
+      <Icon name="traces" size={20} /><span><strong>{event.action} · {event.error_code ?? event.warning_code ?? event.source}</strong><small>{event.conversation_id}</small></span>
+      <span><small>{event.trace_id}</small><small>{event.at}</small></span>
+    </a>)}</div>
+    {!events.length && <p className="card-note">{t('Send a new chat message, then refresh to see its trace link.')}</p>}
+  </section>;
 }

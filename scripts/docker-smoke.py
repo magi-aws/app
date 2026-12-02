@@ -47,7 +47,11 @@ def settled(value):
 
 
 assert call("/api/v1/ready")["status"] == "ready"
-assert call("/api/v1/operations")["app"]["storage"] == "PostgreSQL"
+operations = call("/api/v1/operations")
+assert operations["app"]["storage"] == "PostgreSQL"
+# A standalone invocation must also refuse a live provider before sending test prompts.
+assert operations["app"]["provider"] == "fixture", "Smoke tests require the fixture app provider."
+assert operations["engine"]["report"]["provider"] == "fixture", "Smoke tests require the fixture engine provider."
 checks = call("/api/v1/integrations/mcp")["checks"]
 assert len(checks) == 3 and all(item["status"] == "up" for item in checks), checks
 value = settled(

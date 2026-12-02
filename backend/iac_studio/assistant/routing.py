@@ -6,6 +6,7 @@ from .text import normal
 from .brief import CONTINUE, planning_reply, feedback, goal_request
 
 from ..contracts import AgentError
+from ..tracing import observe
 
 
 ACTIONS = {"advise", "generate", "answer", "cost", "inspect"}
@@ -124,7 +125,18 @@ class IntentRouter:
     def __init__(self, model=None):
         self.model = model
 
+    @observe('router.decision', 'agent')
     def decide(self, text, context):
+        understanding = context.get("understanding")
+        if understanding and understanding["scope"] != "in_scope":
+            if understanding["scope"] == "out_of_scope":
+                return Decision("advise", (
+                    "Mình hỗ trợ AWS, Terraform và thiết kế/vận hành hạ tầng cloud. Yêu cầu này nằm ngoài phạm vi của workspace."
+                    if understanding["language"] == "vi" else
+                    "I can help with AWS, Terraform and cloud infrastructure design and operations. This request is outside this workspace's scope."
+                ), source="policy", diagnostic="OUT_OF_SCOPE")
+            return Decision("advise", understanding["response"], source=understanding["source"],
+                            diagnostic="INTENT_UNCLEAR")
         question = context.get("pending_question")
         clean = normal(text).strip()
         if re.search(r'\b(resource|module|terraform|provider)\s+["{]', text):
@@ -141,7 +153,7 @@ class IntentRouter:
                 or re.search(r"tiep tuc", clean)
                 else "No saved project context is available to resume. Open Context → Saved for you to inspect or save a goal; I will not invent the missing project.",
             )
-        if brief.get("mode") == "design_only":
+        if brief.get("mode") == "design_only" and not understanding:
             # This policy runs before option answers and before any model. It cannot
             # be bypassed by a generated 'generate' decision or by a terse follow-up.
             if not self.model or feedback(text):
@@ -158,6 +170,14 @@ class IntentRouter:
                 "advise",
                 "Mình có thể chuẩn bị và kiểm tra Terraform; hệ thống hiện không chạy apply/destroy trong tài khoản AWS của bạn.",
             )
+        if understanding:
+            # Dispatch the validated interpretation. No second model call or raw
+            # keyword classification is needed once semantic analysis succeeds.
+            decision = parse({"action": understanding["intent"],
+                              "response": understanding["response"],
+                              "task_request": understanding["normalized_request"]
+                              if understanding["intent"] == "generate" else None})
+            return decision
         if not goal_request(text) and re.search(
             r"\b(cost|monthly price|chi phi|bao nhieu tien)\b", clean
         ):
@@ -319,7 +339,15 @@ class IntentRouter:
             if context.get("run") and re.search(r"\b(change|doi|thay)\b", clean):
                 task = context["run"]["request"] + "\nLatest explicit change: " + text
             return Decision("generate", task_request=task)
+        if context.get("brief", {}).get("objective"):
+            return Decision("advise", (
+                "Mình đã giữ mục tiêu trong hội thoại. Workspace thử nghiệm chưa kết nối model AI; cần cấu hình model để hiểu và hỏi tiếp các mô tả công việc tổng quát."
+                if context["brief"].get("language") == "vi" else
+                "I have kept your goal in this conversation. This test workspace has no connected AI model; general workload interpretation needs a configured model."
+            ))
         return Decision(
             "advise",
-            "Bạn muốn xây dựng hoặc thay đổi điều gì trên AWS? Có thể mô tả ứng dụng và người dùng của nó, mình sẽ hỏi thêm khi cần.",
+            "Bạn muốn xây dựng hoặc thay đổi điều gì trên AWS? Có thể mô tả ứng dụng và người dùng của nó, mình sẽ hỏi thêm khi cần."
+            if context.get("brief", {}).get("language") == "vi"
+            else "What would you like to build or change on AWS? Describe the application and its users; I can ask for more details as needed.",
         )

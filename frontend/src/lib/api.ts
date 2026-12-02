@@ -21,7 +21,7 @@ export interface OperationsSnapshot {
   dashboards: { langfuse: string | null; metrics: string | null; logs: string | null };
   summary: { conversations: number; decisions: number; errors: number; average_route_ms: number | null };
   events: { conversation_id: string; at: string; action: string; source: string; elapsed_ms: number;
-    run_id?: string; error_code?: string; warning_code?: string }[];
+    run_id?: string; trace_id?: string; error_code?: string; warning_code?: string }[];
 }
 
 export async function getOperations(signal: AbortSignal): Promise<OperationsSnapshot> {
@@ -42,7 +42,7 @@ export interface Question {
   id: string;
   prompt: string;
   reason: string;
-  options: { label: string; value: string }[];
+  options: { label: string; value: string; description?: string }[];
 }
 
 export interface Answer {
@@ -116,6 +116,7 @@ export interface ProjectInspection {
 
 export interface ConversationBrief {
   objective?: string; objective_source?: 'conversation' | 'saved_preference';
+  interpreted_request?: string; missing_information?: string[];
   mode?: 'design_only' | 'supported_generation'; regions?: string[]; unsupported?: string[];
   updates?: string[]; decisions?: Record<string, { value: string; source_turn: number }>;
 }
@@ -186,13 +187,14 @@ export interface MonthlyCost {
 }
 
 export async function getMonthlyCost(runId: string, signal: AbortSignal): Promise<MonthlyCost> {
-  return (await request(`/api/v1/runs/${runId}/cost`, { signal })).json();
+  return (await request(`/api/v1/runs/${runId}/cost`, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) })).json();
 }
 
-export async function estimateMonthlyCost(runId: string, usage: MonthlyUsage, key: string): Promise<MonthlyCost> {
+export async function estimateMonthlyCost(runId: string, usage: MonthlyUsage, key: string, signal?: AbortSignal): Promise<MonthlyCost> {
   return (await request(`/api/v1/runs/${runId}/cost`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
     body: JSON.stringify({ usage }),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
   })).json();
 }
 
@@ -233,8 +235,10 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   try { response = await fetch(path, { cache: 'no-store', redirect: 'error', ...options, headers }); }
   catch (problem) {
     if (problem instanceof DOMException && problem.name === 'AbortError') throw problem;
-    const error = new ApiError(0, problem instanceof DOMException && problem.name === 'TimeoutError' ? 'REQUEST_TIMEOUT' : 'NETWORK_UNAVAILABLE', '');
-    if (path !== '/api/v1/ready') window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: error }));
+    const timeout = problem instanceof DOMException && problem.name === 'TimeoutError';
+    const priceTimeout = timeout && /\/cost$/.test(path);
+    const error = new ApiError(0, priceTimeout ? 'COST_UNAVAILABLE' : timeout ? 'REQUEST_TIMEOUT' : 'NETWORK_UNAVAILABLE', '');
+    if (path !== '/api/v1/ready' && !priceTimeout) window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: error }));
     throw error;
   }
   if (response.ok) return response;

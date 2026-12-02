@@ -3,6 +3,59 @@ const container = document.getElementById('diagram');
 const origin = window.location.origin;
 let viewer;
 let highlight;
+let pendingXml;
+let viewportWidth = 0;
+let viewportHeight = 0;
+
+function fitDiagram() {
+  const graph = viewer.graph;
+  graph.maxFitScale = 1;
+  try {
+    graph.fit(null, null, null, null, null, true);
+    viewer.centerGraph(true, true);
+    graph.initialViewState = { translate: graph.view.translate.clone(), scale: graph.view.scale };
+  } finally { graph.maxFitScale = null; }
+}
+
+function detailCells() {
+  const configuration = (cell) => /^aws_(?:route_table|security_group)\./.test(cell?.id || '');
+  return Object.values(viewer.graph.getModel().cells).filter((cell) =>
+    /(?:^|;)magiDetail=1(?:;|$)/.test(cell.style || '') || configuration(cell)
+      || cell.edge && (configuration(cell.source) || configuration(cell.target)));
+}
+
+function setDetails(visible) {
+  const model = viewer.graph.getModel();
+  model.beginUpdate();
+  try { for (const cell of detailCells()) model.setVisible(cell, visible); }
+  finally { model.endUpdate(); }
+  fitDiagram();
+}
+
+async function exportImage(format) {
+  // Draw.io exports the model, independent of preview zoom and selection highlights.
+  const svg = viewer.graph.getSvg('#ffffff', 1, 16);
+  const source = new XMLSerializer().serializeToString(svg);
+  if (format === 'svg') return new Blob([source], { type: 'image/svg+xml' });
+  const width = parseFloat(svg.getAttribute('width'));
+  const height = parseFloat(svg.getAttribute('height'));
+  if (!(width > 0 && height > 0)) throw new Error('Invalid image dimensions');
+  const scale = Math.min(2, 4096 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(width * scale));
+  canvas.height = Math.max(1, Math.ceil(height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas unavailable');
+  const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => canvas.toBlob(
+      (blob) => blob ? resolve(blob) : reject(new Error('PNG export failed')), 'image/png'));
+  } finally { URL.revokeObjectURL(url); }
+}
 
 function highlightCell(id) {
   const cell = viewer?.graph.getModel().getCell(id);
@@ -13,53 +66,104 @@ function send(type, data = {}) {
   window.parent.postMessage({ type, ...data }, origin);
 }
 
-window.addEventListener('message', (event) => {
+function openDiagram(xml) {
+  if (!container.clientWidth || !container.clientHeight) { pendingXml = xml; return; }
+  pendingXml = undefined;
+  try {
+    highlight?.destroy();
+    if (viewer) viewer.graph.destroy();
+    container.replaceChildren();
+    const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
+    if (root.localName !== 'mxfile') throw new Error('Invalid Draw.io file');
+    // viewer-static already bundles JavaScript shapes. Load the retained AWS stencil set only.
+    mxStencilRegistry.filesLoaded[`${window.SHAPES_PATH}/mxAWS4.js`] = true;
+    mxStencilRegistry.allowEval = false;
+    // The bridge owns resizing. Draw.io's observer also fits on tab visibility
+    // changes, which would overwrite the saved zoom even at the same size.
+    GraphViewer.useResizeSensor = false;
+    // Draw.io checks inline dimensions, not computed CSS. Without these it
+    // writes a fixed pixel width that survives shrinking to a phone viewport.
+    container.style.width = '100%';
+    container.style.height = '100%';
+    viewer = new GraphViewer(container, root, {
+      'auto-fit': true,
+      'dark-mode': 'light',
+      responsive: false,
+      resize: false,
+      center: true,
+      border: 18,
+      lightbox: false,
+    });
+    setDetails(false);
+    highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
+    viewer.graph.addMouseListener({
+      mouseDown() {},
+      mouseMove() {},
+      mouseUp(_sender, mouse) {
+        const cell = mouse.getCell();
+        if (cell && cell.vertex && cell.id) {
+          highlightCell(cell.id);
+          send('magi.drawio.cell', { id: cell.id });
+        }
+      },
+    });
+    const bounds = viewer.graph.getGraphBounds();
+    const scale = viewer.graph.view.scale || 1;
+    viewportWidth = container.clientWidth;
+    viewportHeight = container.clientHeight;
+    send('magi.drawio.rendered', { width: bounds.width / scale, height: bounds.height / scale });
+  } catch {
+    send('magi.drawio.error');
+  }
+}
+
+window.addEventListener('message', async (event) => {
   if (event.origin !== origin || event.source !== window.parent || !event.data) return;
   const { type, xml, action } = event.data;
   if (type === 'magi.drawio.open' && typeof xml === 'string') {
-    try {
-      highlight?.destroy();
-      if (viewer) viewer.graph.destroy();
-      container.replaceChildren();
-      const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
-      if (root.localName !== 'mxfile') throw new Error('Invalid Draw.io file');
-      // viewer-static already bundles JavaScript shapes. Load the retained AWS stencil set only.
-      mxStencilRegistry.filesLoaded[`${window.SHAPES_PATH}/mxAWS4.js`] = true;
-      mxStencilRegistry.allowEval = false;
-      viewer = new GraphViewer(container, root, {
-        'auto-fit': true,
-        'dark-mode': 'light',
-        responsive: false,
-        resize: false,
-        center: true,
-        border: 18,
-        lightbox: false,
-      });
-      highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
-      viewer.graph.addMouseListener({
-        mouseDown() {},
-        mouseMove() {},
-        mouseUp(_sender, mouse) {
-          const cell = mouse.getCell();
-          if (cell && cell.vertex && cell.id) {
-            highlightCell(cell.id);
-            send('magi.drawio.cell', { id: cell.id });
-          }
-        },
-      });
-      const bounds = viewer.graph.getGraphBounds();
-      const scale = viewer.graph.view.scale || 1;
-      send('magi.drawio.rendered', { width: bounds.width / scale, height: bounds.height / scale });
-    } catch {
-      send('magi.drawio.error');
-    }
+    openDiagram(xml);
   } else if (type === 'magi.drawio.select' && viewer && typeof event.data.id === 'string') {
+    const cell = viewer.graph.getModel().getCell(event.data.id);
+    if (cell && !cell.visible) {
+      setDetails(true);
+      send('magi.drawio.details', { visible: true });
+    }
     highlightCell(event.data.id);
+  } else if (type === 'magi.drawio.details' && viewer) {
+    setDetails(event.data.visible === true);
+    highlightCell(event.data.id);
+  } else if (type === 'magi.drawio.export' && viewer && ['png', 'svg'].includes(event.data.format)
+      && typeof event.data.requestId === 'string') {
+    try {
+      const blob = await exportImage(event.data.format);
+      send('magi.drawio.exported', { requestId: event.data.requestId, blob });
+    } catch {
+      send('magi.drawio.exported', { requestId: event.data.requestId, error: true });
+    }
   } else if (type === 'magi.drawio.zoom' && viewer) {
     if (action === 'in') viewer.graph.zoomIn();
     if (action === 'out') viewer.graph.zoomOut();
-    if (action === 'fit') viewer.fitGraph();
+    if (action === 'fit') fitDiagram();
   }
 });
-window.addEventListener('resize', () => viewer?.fitGraph());
+let resize;
+function resizeDiagram() {
+  cancelAnimationFrame(resize);
+  resize = requestAnimationFrame(() => {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (width && height) {
+      if (pendingXml) openDiagram(pendingXml);
+      else if (viewer && (width !== viewportWidth || height !== viewportHeight)) {
+        // Hiding/showing a tab emits resize events too. Only a real change in
+        // available space should reset the user's zoom to fit the diagram.
+        viewportWidth = width;
+        viewportHeight = height;
+        fitDiagram();
+      }
+    }
+  });
+}
+window.addEventListener('resize', resizeDiagram);
+new ResizeObserver(resizeDiagram).observe(container);
 })();

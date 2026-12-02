@@ -19,6 +19,7 @@ from .resources import add_resource_route
 from .integrations.routes import add_integration_routes
 from .operations import OperationsService, add_operations_routes
 from .versions import CodeVersions, LocalGitVersionStore, add_version_routes
+from .tracing import client as trace_client, flush as flush_traces
 
 
 def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> FastAPI:
@@ -27,11 +28,13 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
 
     # Provider configuration is local to this backend, never fetched from an engine.
     model, _guardrail = configured_providers()
+    trace_client()  # Validate optional tracing configuration without a network request.
     engine = engine if engine is not None else configured_engine(database)
     from .assistant.repository import ConversationRepository
     from .assistant.routing import IntentRouter
     from .assistant.service import AssistantService
     from .assistant.tools import AssistantTools
+    from .assistant.understanding import RequestUnderstanding
     from .assistant.routes import add_assistant_routes
 
     @asynccontextmanager
@@ -40,6 +43,7 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
             yield
         finally:
             await run_in_threadpool(engine.close)
+            await run_in_threadpool(flush_traces)
 
     app = create_api(lifespan=lifespan, origin=os.getenv('IAC_ALLOWED_ORIGIN'), token=os.getenv('IAC_API_TOKEN'))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host.strip() for host in os.getenv('IAC_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',') if host.strip()])
@@ -58,7 +62,8 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
     from .memory import UserMemory, add_memory_routes
     app.state.user_memory = UserMemory(repository)
     add_memory_routes(app, app.state.user_memory)
-    app.state.assistant = AssistantService(repository, AssistantTools(engine), IntentRouter(model), memory=app.state.user_memory)
+    app.state.assistant = AssistantService(repository, AssistantTools(engine), IntentRouter(model),
+        memory=app.state.user_memory, understanding=RequestUnderstanding(model))
     add_assistant_routes(app, app.state.assistant)
     app.state.code_versions = CodeVersions(app.state.assistant, engine,
         LocalGitVersionStore(Path(os.getenv('IAC_VERSION_DIRECTORY', str(database.parent / 'code-versions')))))

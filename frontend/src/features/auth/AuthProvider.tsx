@@ -4,6 +4,7 @@ import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { ApiError, setAccessToken } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { ServiceState } from '../../components/ServiceState';
+import { WorkspaceLoading } from '../../components/WorkspaceLoading';
 
 interface AuthState { client: SupabaseClient | null; user: User | null; }
 const AuthContext = createContext<AuthState>({ client: null, user: null });
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [client]);
   return <AuthContext.Provider value={{ client, user: session?.user ?? null }}>
     {problem ? <main className="auth-shell"><ServiceState variant="page" problem={problem} onRetry={() => setRetry((value) => value + 1)} /></main>
-      : !ready ? <main className="auth-shell"><ServiceState variant="page" kind="connecting" busy /></main>
+      : !ready ? <WorkspaceLoading chrome />
       : client && (!session || recovery) ? <AuthForm client={client} recovery={recovery} expired={expired} invalidLink={invalidLink}
         onRecovered={() => { setRecovery(false); setExpired(false); }} /> : children}
   </AuthContext.Provider>;

@@ -16,13 +16,15 @@ from ..contracts import (
 from ..chat import _normalize, _resolve
 from .routing import IntentRouter
 from .brief import from_messages, capabilities, planning_reply
+from ..tracing import observe, span, current_update, trace_id
 
 
 class AssistantService:
-    def __init__(self, repository, tools, router: IntentRouter, *, memory=None):
+    def __init__(self, repository, tools, router: IntentRouter, *, memory=None, understanding=None):
         self.repository, self.tools, self.router = repository, tools, router
         self.on_completed = None
         self.memory = memory
+        self.understanding = understanding
 
     def _synchronized(self, identifier):
         for _ in range(3):
@@ -84,6 +86,7 @@ class AssistantService:
             "project": state.get("project"),
             "routes": state["routes"][-20:],
             "brief": from_messages(state["messages"], state.get("brief")),
+            "understanding": state.get("understanding"),
             "output_scope_mismatch": bool(
                 run
                 and from_messages(state["messages"], state.get("brief")).get("mode")
@@ -144,6 +147,7 @@ class AssistantService:
             "initial",
         )
 
+    @observe('assistant.turn', 'agent', session_arg=1)
     def message(self, identifier, body, key=None):
         if not isinstance(body, dict) or set(body) != {
             "text",
@@ -187,16 +191,36 @@ class AssistantService:
             if self.memory
             else {"available": False, "preferences": {}}
         )
+        previous_brief = state.get("brief", {})
         brief = from_messages(
-            state["messages"], state.get("brief"), profile.get("preferences")
+            state["messages"], previous_brief, profile.get("preferences")
         )
         state = {**state, "brief": brief}
         changes, replies = {"brief": brief}, []
         try:
+            understanding = None
+            if self.understanding:
+                from .understanding import reconcile
+
+                previous = previous_brief
+                context = {**self._context({**state, "brief": previous}, run, attachments), "user_memory": profile}
+                understanding = self.understanding.analyze(body["text"], state["messages"], previous, context)
+                if understanding:
+                    brief = reconcile(previous, understanding, state["messages"])
+                    state = {**state, "brief": brief}
+                    changes.update(brief=brief, understanding=understanding)
+                    route.update(understanding_source=understanding["source"], scope=understanding["scope"])
+            with span('state.update', input=previous_brief) as state_span:
+                state_span.update(output=brief, metadata={
+                    'changed_fields': [name for name in set(previous_brief) | set(brief) if previous_brief.get(name) != brief.get(name)],
+                    'pending_question': self._context(state, run, attachments).get('pending_question'),
+                    'goal_change': understanding['goal_change'] if understanding else None})
             decision = self.router.decide(
                 body["text"],
-                {**self._context(state, run, attachments), "user_memory": profile},
+                {**self._context(state, run, attachments), "user_memory": profile,
+                 "understanding": understanding},
             )
+            route['proposed_action'] = decision.action
             if brief.get("mode") == "design_only" and decision.action in {
                 "generate",
                 "answer",
@@ -204,9 +228,17 @@ class AssistantService:
             }:
                 from .routing import Decision
 
+                if understanding:
+                    reply = (
+                        "Mình đã giữ yêu cầu trong ngữ cảnh. Phạm vi này chưa được hỗ trợ sinh Terraform; cần tiếp tục thiết kế và làm rõ thông tin còn thiếu."
+                        if brief.get("language") == "vi" else
+                        "Your requirements are retained. This scope does not support Terraform generation yet; continue design planning and clarify the missing information."
+                    )
+                else:
+                    reply = planning_reply(brief, body["text"])
                 decision = Decision(
                     "advise",
-                    planning_reply(brief, body["text"]),
+                    reply,
                     diagnostic="SCOPE_NOT_SUPPORTED",
                 )
             route.update(action=decision.action, source=decision.source)
@@ -214,15 +246,14 @@ class AssistantService:
                 route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
             if decision.action == "generate":
-                # First-turn intent needs no model rewrite. In follow-ups preserve the
-                # actual instruction alongside the context-resolved task, never only a summary.
-                task = (
-                    body["text"]
-                    if len(state["messages"]) == 1
-                    else body["text"]
-                    + "\n\nConversation-resolved requirement:\n"
-                    + decision.task_request
-                )
+                if understanding:
+                    task = (decision.task_request + "\n\nOriginal user goal:\n" + brief.get("objective", body["text"])
+                            + "\n\nExplicit user facts:\n" + "\n".join(item["value"] for item in brief.get("decisions", {}).values())
+                            + "\n\nLatest user message:\n" + body["text"])
+                elif len(state["messages"]) == 1:
+                    task = body["text"]
+                else:
+                    task = body["text"] + "\n\nConversation-resolved requirement:\n" + decision.task_request
                 # Keep the durable goal alongside model-resolved text, and refuse any
                 # unsupported narrowing even if a custom router returned generate.
                 if brief.get("mode") == "design_only" or capabilities(task):
@@ -275,6 +306,11 @@ class AssistantService:
                 }
             ]
         route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
+        if identifier_trace := trace_id():
+            route['trace_id'] = identifier_trace
+        current_update(metadata={'conversation_id': identifier, 'decision': route,
+                                 'run_id': changes.get('active_run_id') or state.get('active_run_id')},
+                       **({'level': 'ERROR', 'status_message': route['error_code']} if route.get('error_code') else {}))
         self.repository.finish(identifier, token, changes, replies, route)
         return self.get(identifier)
 

@@ -6,3 +6,5 @@ __pycache__/
 .iac-agent/
 .env
 .env.local
+.env.*
+!.env.example

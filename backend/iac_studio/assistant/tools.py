@@ -5,6 +5,7 @@ import re
 
 from ..contracts import RequestError, conversation
 from ..engine.ports import Engine
+from ..tracing import observe
 
 
 RUNNING = {'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING'}
@@ -17,6 +18,7 @@ class AssistantTools:
     def active_run(self, state):
         return self.engine.get_run(state['active_run_id']) if state.get('active_run_id') else None
 
+    @observe('tool.engine.generate', 'tool')
     def delegate(self, state, task_request, key):
         previous = self.active_run(state)
         if previous and previous['status'] in RUNNING:
@@ -25,6 +27,7 @@ class AssistantTools:
         return {'active_run_id': accepted['run_id'], 'run_cursor': 1,
                 'runs': [*state['runs'], accepted['run_id']]}
 
+    @observe('tool.engine.answer', 'tool')
     def answer(self, state, text, key):
         run = self.active_run(state)
         if not run or run['status'] != 'WAITING_FOR_INPUT':
@@ -36,6 +39,7 @@ class AssistantTools:
             'answers': [{'question_id': question['id'], 'value': text}]}, key)
         return {'run_cursor': old_count + 1}
 
+    @observe('tool.engine.cost', 'tool')
     def cost(self, state, text, key):
         run = self.active_run(state)
         if not run or run['status'] != 'SUCCEEDED':
@@ -50,6 +54,7 @@ class AssistantTools:
             reply = f"Subtotal ước tính là USD {amount}/tháng cho kịch bản đã lưu. Đây là chi phí một phần theo giá On-Demand; xem Monthly cost để biết mức sử dụng, thời điểm tính và các khoản chưa bao gồm."
         return reply, value
 
+    @observe('tool.engine.inspect', 'tool')
     def inspect(self, state, text, key):
         blocks = re.findall(r'```(?:hcl|terraform|tf|json)?\s*\n(.*?)```', text, re.DOTALL | re.IGNORECASE)
         source = '\n'.join(blocks) if blocks else text.strip()

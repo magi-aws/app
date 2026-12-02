@@ -4,7 +4,7 @@ import { useI18n } from '../../lib/i18n';
 import { Icon } from '../../components/Icon';
 import { getUserMemory, saveUserMemory, clearUserMemory, type ConversationBrief, type UserMemory } from '../../lib/api';
 
-export function MemoryDialog({ brief, view, onClose }: { brief?: ConversationBrief; view: 'conversation' | 'account'; onClose: () => void }) {
+export function MemoryDialog({ brief, conversationId, view, onClose }: { brief?: ConversationBrief; conversationId?: string; view: 'conversation' | 'account'; onClose: () => void }) {
   const { t } = useI18n();
   const { user } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,6 +19,12 @@ export function MemoryDialog({ brief, view, onClose }: { brief?: ConversationBri
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  async function copySessionId() {
+    if (!conversationId) return;
+    try { await navigator.clipboard.writeText(conversationId); setCopyState('copied'); }
+    catch { setCopyState('failed'); }
+  }
   function accept(value: UserMemory) {
     setProfile(value); setEnabled(value.enabled);
     setLanguage(value.preferences.preferred_language ?? ''); setStyle(value.preferences.communication_style ?? '');
@@ -54,12 +60,20 @@ export function MemoryDialog({ brief, view, onClose }: { brief?: ConversationBri
       <button aria-current={tab === 'conversation'} onClick={() => setTab('conversation')}>{t('This conversation')}</button>
       <button aria-current={tab === 'account'} onClick={() => setTab('account')}>{t('Saved for you')}</button></nav>
     {tab === 'conversation' ? <section className="memory-content">
+      {conversationId ? <div className="conversation-session">
+        <span>{t('Chat session ID')}</span>
+        <code>{conversationId}</code>
+        <button type="button" className="button secondary" onClick={() => void copySessionId()}>{t('Copy session ID')}</button>
+        <p role="status">{copyState === 'copied' ? t('Session ID copied.') : copyState === 'failed' ? t('Could not copy. Select the ID above to copy it manually.') : t('Use this ID to find this conversation in the API and logs.')}</p>
+      </div> : <p>{t('A chat session ID is created when you send the first message.')}</p>}
       <p>{t('This brief stays with the conversation after reloads and restarts. It is separate from saved account preferences.')}</p>
       {brief?.objective ? <><dl className="memory-facts"><div><dt>{t('Current goal')}</dt><dd className="memory-goal">{brief.objective}</dd></div>
+        {brief.interpreted_request && <div><dt>{t('Interpreted request')}</dt><dd>{brief.interpreted_request}</dd></div>}
         <div><dt>{t('Work mode')}</dt><dd>{t(brief.mode === 'design_only' ? 'Design planning · full code generation is not supported for this scope' : 'Supported generation')}</dd></div>
         {!!brief.regions?.length && <div><dt>{t('Regions')}</dt><dd>{brief.regions.join(', ')}</dd></div>}
-        {Object.entries(brief.decisions ?? {}).map(([name, decision]) => <div key={name}><dt>{t(({audience:'Audience',dr_mode:'DR mode',network_ranges:'Network ranges',rto:'RTO target',rpo:'RPO target'} as Record<string,string>)[name] ?? name)}</dt><dd>{decision.value}</dd></div>)}
+        {Object.entries(brief.decisions ?? {}).map(([name, decision]) => <div key={name}><dt>{t(({audience:'Audience',dr_mode:'DR mode',network_ranges:'Network ranges',rto:'RTO target',rpo:'RPO target'} as Record<string,string>)[name] ?? name.replaceAll('_', ' '))}</dt><dd>{decision.value}</dd></div>)}
       </dl>
+        {!!brief.missing_information?.length && <details><summary>{t('Details to confirm')}</summary><ul>{brief.missing_information.map((value, index) => <li key={index}>{value}</li>)}</ul></details>}
         {!!brief.updates?.length && <details><summary>{t('Requested corrections')}</summary><ul>{brief.updates.map((value,index) => <li key={index}>{value}</li>)}</ul></details>}
         <button type="button" className="button secondary" disabled={!user || !profile} onClick={() => { setProject(brief.objective!); setSaved(false); setTab('account'); }}>{t('Use this goal in saved preferences')}</button>
       </> : <p className="memory-empty">{t('Your goal and explicit decisions will appear here as the conversation develops.')}</p>}

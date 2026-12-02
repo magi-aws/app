@@ -70,12 +70,12 @@ def goal_request(text):
     clean = normal(text)
     if re.search(r'\b(resource|module|terraform|provider)\s+["{]', text):
         return False
-    if re.search(r"\b(?:don.t|do not|khong)\s+(?:create|generate|tao|sinh)\b", clean):
+    if re.search(r"\b(?:don.t|do not|khong)\s+(?:create|generate|deploy|host|publish|tao|sinh|trien khai)\b", clean):
         return False
     return bool(
         re.search(
-            r"\b(?:objective|requirements|create|generate|build|design and deploy|"
-            r"yeu cau|tao|sinh|xay dung|dung ha tang|muon co|muon dung)\b",
+            r"\b(?:objective|requirements|create|generate|build|deploy|host|publish|i want|i need|"
+            r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung)\b",
             clean,
         )
     )

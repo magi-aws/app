@@ -8,6 +8,11 @@
 .memory-tabs button { padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: .875rem; }
 .memory-tabs button[aria-current='true'] { border-color: var(--primary); color: var(--primary); }
 .memory-content { padding: 22px 24px 24px; }
+.conversation-session { display: grid; gap: 10px; margin-bottom: 20px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; font-size: .8125rem; }
+.conversation-session > span { color: var(--muted); }
+.conversation-session code { overflow-wrap: anywhere; user-select: all; }
+.conversation-session button { justify-self: start; }
+.conversation-session p { color: var(--muted); font-size: .75rem; line-height: 1.6; }
 .memory-facts { margin: 20px 0; font-size: .8125rem; }
 .memory-facts > div { padding: 12px 0; border-bottom: 1px solid var(--light-line); }
 .memory-facts dt { color: var(--muted); margin-bottom: 6px; }

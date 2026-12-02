@@ -1,5 +1,10 @@
 # Optional Supabase Auth
 
+The backend verifies access tokens and enforces ownership/roles. It currently has no
+login/refresh endpoint or HttpOnly-cookie session store: refresh-token lifecycle is
+owned by the frontend Supabase SDK. Chat `conversation_id` and login sessions are
+separate identifiers. See [local stack verification](local-stack-verification.md).
+
 ## Enable or disable
 
 Auth defaults to `IAC_AUTH_PROVIDER=disabled`. This keeps local development and the

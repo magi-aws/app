@@ -66,6 +66,59 @@ test('registration, validation, forgot password, login, session headers and logo
   } finally { await page.close(); }
 });
 
+test('the SDK restores an expired session, rotates its refresh token and sends only the new access token to the backend', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    const expired = { ...session, expires_at: Math.floor(Date.now()/1000)-120 };
+    const newToken = token.slice(0, -'test-signature'.length) + 'rotated-signature';
+    const rotated = { ...session, access_token: newToken, refresh_token: 'rotated-refresh', expires_at: Math.floor(Date.now()/1000)+3600 };
+    let refreshes = 0;
+    await page.addInitScript(value => {
+      if (!localStorage.getItem('sb-project-auth-token')) localStorage.setItem('sb-project-auth-token', JSON.stringify(value));
+    }, expired);
+    await mockAuth(page, async request => {
+      if (request.url().includes('grant_type=refresh_token')) {
+        refreshes++;
+        assert.equal(request.postDataJSON().refresh_token, 'test-refresh');
+        return { json: rotated };
+      }
+      return { json: user };
+    });
+    const authorized = page.waitForRequest(request => request.url().endsWith('/api/v1/ready') && request.headers().authorization === 'Bearer '+newToken);
+    await page.goto(fixture.baseURL);
+    await authorized;
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    assert.equal(refreshes, 1);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sb-project-auth-token')));
+    assert.equal(stored.refresh_token, rotated.refresh_token);
+    assert.equal(stored.access_token, newToken);
+    await page.reload();
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    assert.equal(refreshes, 1);
+  } finally { await page.close(); }
+});
+
+test('a rejected refresh token clears the persisted session and returns to sign in', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.addInitScript(value => localStorage.setItem('sb-project-auth-token', JSON.stringify(value)),
+      { ...session, expires_at: Math.floor(Date.now()/1000)-120 });
+    let refreshes = 0;
+    const protectedCalls = [];
+    page.on('request', request => { if (request.url().includes('/api/v1/') && !request.url().endsWith('/auth/config')) protectedCalls.push(request.url()); });
+    await mockAuth(page, async request => {
+      assert.ok(request.url().includes('grant_type=refresh_token'));
+      refreshes++;
+      return { status: 400, json: { code: 'refresh_token_not_found', msg: 'Refresh token is invalid' } };
+    });
+    await page.goto(fixture.baseURL);
+    await page.getByRole('heading', { name: 'Sign in to MAGI-AWS' }).waitFor();
+    assert.equal(refreshes, 1);
+    assert.equal(await page.evaluate(() => localStorage.getItem('sb-project-auth-token')), null);
+    assert.deepEqual(protectedCalls, []);
+  } finally { await page.close(); }
+});
+
 test('real SDK password recovery exchanges a PKCE code before updating the password', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {

@@ -31,6 +31,7 @@ const errors: Record<string, string> = {
   ENGINE_NOT_CONFIGURED: 'Connect a generation engine to create or inspect Terraform. You can continue discussing your AWS design here.',
   ENGINE_UNAVAILABLE: 'The generation engine is unavailable. Your conversation is saved; try again when it is connected.',
   ENGINE_RESPONSE_INVALID: 'The generation engine returned an incomplete response. Please try again.',
+  COST_UNAVAILABLE: 'Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.',
   MODEL_OUTPUT_INVALID: 'The model returned incomplete information. Please rephrase the request and try again.',
   RENDERER_ERROR: 'The generated Terraform did not pass the structure check.',
   REPAIR_LIMIT: 'The configuration still missed one or more requirements after two repair attempts.',

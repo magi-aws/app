@@ -6,10 +6,37 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from iac_studio.assistant.evaluation import _grade, load_cases
+from iac_studio.assistant.evaluation import ApplicationModel, _grade, load_cases, evaluate
 
 
 class AssistantEvaluationTests(unittest.TestCase):
+    def test_engine_model_errors_are_translated_before_application_retry_policy(self):
+        from iac_agent.providers import AgentError as EngineError
+        from iac_studio.contracts import AgentError as AppError
+        model = Mock()
+        model.generate.side_effect = EngineError('MODEL_OUTPUT_INVALID', 'Invalid JSON.', retryable=True)
+        with self.assertRaises(AppError) as error:
+            ApplicationModel(model).generate('prompt', {})
+        self.assertEqual('MODEL_OUTPUT_INVALID', error.exception.code)
+        self.assertTrue(error.exception.retryable)
+
+    def test_separate_application_model_is_observed_with_a_fixture_engine(self):
+        from iac_agent.workflow import Workflow
+        model = Mock()
+        model.name = 'test-app-model'
+        model.generate.return_value = {
+            'scope': 'out_of_scope', 'intent': 'advise', 'goal_change': 'none',
+            'goal_source_turn': None, 'normalized_request': '', 'language': 'en', 'facts': [],
+            'missing_information': [], 'response': 'Outside this workspace scope.',
+        }
+        report = evaluate([{'id': 'separate-model', 'requires_model': True,
+            'steps': [{'message': 'Tell me a joke.', 'expected': {
+                'action': 'advise', 'no_run': True, 'scope': 'out_of_scope'}}]}],
+            Workflow(), conversation_model=model)
+        self.assertEqual(1, report['passed'])
+        self.assertEqual(1, len(report['model_calls']))
+        self.assertEqual('understanding', report['model_calls'][0]['role'])
+
     def test_safe_case_ids_and_unknown_assertions_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'cases.json'
@@ -34,6 +61,15 @@ class AssistantEvaluationTests(unittest.TestCase):
                  'messages': [{'role': 'assistant', 'kind': 'text', 'text': 'Please clarify'}]}
         self.assertIn('Model decision required a clarification fallback',
                       _grade(Mock(), value, None, {'action': 'advise', 'no_run': True}))
+
+    def test_semantic_scenarios_are_explicitly_skipped_without_a_model(self):
+        from iac_agent.workflow import Workflow
+
+        result = evaluate([{'id': 'semantic-scope', 'requires_model': True,
+                            'steps': [{'message': 'Some description', 'expected': {'action': 'advise'}}]}], Workflow())
+        self.assertEqual(0, result['total'])
+        self.assertEqual(0, result['passed'])
+        self.assertEqual([{'id': 'semantic-scope', 'reason': 'MODEL_REQUIRED'}], result['skipped'])
 
 
 if __name__ == '__main__':

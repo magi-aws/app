@@ -7,6 +7,8 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from ..contracts import RequestError
+from ..tracing import headers as trace_headers
+from ..tracing import observe
 
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
@@ -34,6 +36,7 @@ class HttpEngine:
 
     def _request(self, method, path, body=None, key=None, *, raw=False, timeout=None, limit=MAX_RESPONSE_BYTES):
         headers = {'Accept': 'application/json'}
+        headers.update(trace_headers())
         if self.token:
             headers['Authorization'] = f'Bearer {self.token}'
         if key:
@@ -82,7 +85,8 @@ class HttpEngine:
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid status metadata.')
         # Only expose documented operational fields, never arbitrary upstream data.
         return {**{field: report[field] for field in fields},
-                'langfuse': {'configured': report['langfuse']['configured'], 'coverage': 'run-summary',
+                'langfuse': {'configured': report['langfuse']['configured'], 'coverage': report['langfuse'].get('coverage', 'run-summary')
+                             if report['langfuse'].get('coverage') in {'run-summary', 'agents-models-tools'} else 'run-summary',
                              'delivery_verified': False},
                 'metrics': {'configured': report['metrics']['configured']}}
 
@@ -127,8 +131,14 @@ class HttpEngine:
     def get_cost(self, identifier):
         return self._request('GET', f'/api/v1/runs/{identifier}/cost')
 
+    @observe('tool.cost.estimate', 'tool')
     def calculate_cost(self, identifier, body, key=None):
-        return self._request('POST', f'/api/v1/runs/{identifier}/cost', body, key)
+        try:
+            return self._request('POST', f'/api/v1/runs/{identifier}/cost', body, key, timeout=min(self.timeout, 10))
+        except RequestError as error:
+            if error.code == 'ENGINE_UNAVAILABLE':
+                raise RequestError(503, 'COST_UNAVAILABLE', 'Price lookup is temporarily unavailable; the saved infrastructure is unchanged.') from None
+            raise
 
     def create_project(self, name, files, key=None):
         return self._request('POST', '/api/v1/projects', {'name': name, 'files': files}, key)

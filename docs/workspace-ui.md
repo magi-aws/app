@@ -1,5 +1,12 @@
 # Workspace UI and service states
 
+Chat sends display the outgoing user message immediately and clear the composer
+before waiting for the backend. A pending indicator and reply status distinguish
+submission from the confirmed transcript. Server refreshes do not duplicate the
+optimistic message; failed sends restore their text and attachments, retaining the
+existing idempotency key for a manual retry. The compact composer grows with text,
+and user bubbles omit the redundant visible speaker label.
+
 ## Design and navigation
 
 The UI uses the requested Facebook blue (`--primary: #0866ff`, hover `#0758d9`)
@@ -109,6 +116,65 @@ chat each own their scrolling, with no blank document region beneath the app.
 The Studio layout adaptation uses compact breadcrumb chrome, content-specific
 widths, fewer nested frames and progressive disclosure for cost assumptions.
 
+## Output navigation, diagrams and cost
+
+Visited output tabs stay mounted for the current run. Switching between Architecture,
+Terraform, Checklist and Monthly cost preserves each tab's scroll position, the
+diagram selection and zoom, and unsaved usage fields. Selecting a different run
+creates a new output workspace so artifacts and drafts cannot leak between runs.
+Reload still discards unsaved usage; calculated scenarios remain on the server.
+All output tabs use the same chat/results column proportions, including above
+1250px. Selecting a tab changes its underline and color without changing the label
+width. The diagram bridge handles resizing once: returning to a tab at the same
+size preserves zoom; changing the available size fits the diagram again. The Fit
+control explicitly resets zoom even when the container dimensions have not changed.
+The viewer receives percentage dimensions explicitly so its own initialization
+cannot replace the responsive canvas with a fixed desktop width. Fit is checked
+against visible resources inside the iframe after shrinking from desktop to mobile.
+
+The local Draw.io preview initially shows the cloud, VPC, subnets, compute, storage
+and gateways. **Show configuration** reveals route tables, security groups and their
+Terraform-reference arrows. All resources remain in the selector and inspector;
+selecting a hidden configuration resource reveals it. The original `.drawio` download
+retains the full editable hierarchy. New diagrams put container cells before
+connectors and foreground resources so larger boundaries sit behind smaller shapes.
+
+Choose PNG, SVG or Draw.io in **Export format**. PNG/SVG exports render the current
+overview/configuration view locally, independent of preview zoom and highlights.
+PNG uses up to 2× resolution with a 4096-pixel maximum side and a white background.
+**Copy image** writes PNG through the browser clipboard API; a secure context and
+browser permission are required. If copying is unavailable or denied, the interface
+offers PNG download. No diagram is sent to an external conversion service.
+
+Monthly cost uses a resource list instead of a horizontally scrolling spreadsheet.
+Usage fields align within each row; narrow layouts stack prices under their resource.
+**Refresh estimate** recalculates the current usage scenario. Price requests have
+bounded waits and a local retry state; a pricing outage does not mark the whole
+workspace disconnected. Retrying an uncertain request retains its idempotency key
+and entered usage. Changing runs aborts the browser request and ignores stale replies.
+The public provider caches catalogs for six hours and shares a catalog fetch across
+resource lines, including failed fetches within one calculation. Partial estimates
+explicitly point to excluded charges rather than presenting a complete bill.
+Price availability notices are localized and leave backend configuration to the
+administrator. Public AWS pricing does not require an AWS account login; the optional
+Calculator provider has its own server-side account requirements.
+
+Choice cards contain catalog facts such as region IDs and CPU/RAM. With an engine
+model configured, clarification wording is generated from the actual request,
+ordered answers, extracted facts and those choices. The model can change only
+the prompt and explanation; field IDs, schemas, labels and answer values stay under
+workflow control. This applies to website and generic infrastructure questions.
+Fixture mode and model failures retain generic wording and expose
+`presentation_source` as `fixture` or `fallback`. No workload-specific example or
+fixed user count is inserted into all sizing questions.
+
+The Inter font is preloaded. Identity/readiness checks reserve the workspace layout
+without exposing saved conversation content before authentication. The canvas has a
+stable responsive height, defers its first render while hidden, and coalesces resize
+updates into animation frames. Output/chat scrolling reserves scrollbar space.
+These changes reduce layout movement; they do not remove the network work required
+on a full reload.
+
 ## Context and memory
 
 The Assistant header opens Context. Users can inspect the owned conversation's
@@ -117,3 +183,9 @@ you when signed in. It never shows internal reasoning. Input remains limited to
 8,000 characters even while a generation question is pending, so a complete new
 requirement is not silently cut to a short answer. See
 [conversation and account memory](conversation-memory.md).
+
+When an app model is connected, Context also shows the interpreted requirement and
+details still to confirm. The original goal remains visible separately. Extracted
+facts quote user messages, and the model's interpretation does not grant tool access.
+Outside-topic messages receive a scope notice and preserve the existing project.
+The offline fixture does not provide general semantic topic classification.

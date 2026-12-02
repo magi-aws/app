@@ -1,5 +1,9 @@
 # Docker, PostgreSQL and MCP
 
+See [local stack verification](local-stack-verification.md) for the observed runtime,
+chat session IDs, auth responsibilities and remaining end-to-end setup.
+For the full local Langfuse stack and agent/model/MCP tracing, see [tracing](tracing.md).
+
 Run from `app/` with Python 3.12+ and Docker Compose. The helper automatically uses
 local Docker, or Docker in Ubuntu WSL when `wsl.exe` is available. Use `--wsl Ubuntu`
 to select that daemon explicitly. It streams an allowlisted source archive, excluding
@@ -39,6 +43,34 @@ Terraform CLI validation benchmark. Real MCP documentation calls require interne
 No Terraform apply or AWS resource modification is performed. The engine enables
 `IAC_COST_PROVIDER=aws-public` for real, credential-free public price retrieval;
 ordinary unit/browser tests keep pricing disabled or inject controlled responses.
+
+## Interactive app model
+
+The app backend's model configuration is independent of the engine. For interactive
+semantic chat, create a private `backend/.env.docker.json` file, for example:
+
+```json
+{
+  "IAC_LLM_PROVIDER": "deepseek",
+  "IAC_MODEL_ID": "deepseek-flash",
+  "DEEPSEEK_API_KEY": "set-your-key-locally",
+  "IAC_MODEL_MAX_TOKENS": "4096"
+}
+```
+
+Keep permissions at `0600`. This file is ignored by Git and excluded from the build
+archive. `docker-stack.py up` reuses it when present; `--app-env <private-json-path>`
+selects another explicit runtime file. Only allowlisted model settings are accepted.
+An app-only Compose override is streamed to a private temporary directory on the
+Docker host and removed after Compose completes. Secrets are not command arguments,
+are not printed by the helper, and are not baked into the image. This keeps database,
+authentication and engine configuration unchanged.
+
+`docker-stack.py test` deliberately starts the fixture configuration first so an
+automated smoke flow cannot inherit an interactive live provider. Run `up` again
+after automated tests to restore the saved app provider. `--app-env` is not accepted
+for build/test. Normal requests with a live provider are sent to that provider;
+the fixture mode cannot provide general semantic understanding.
 
 ## PostgreSQL adapter
 

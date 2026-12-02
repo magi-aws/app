@@ -90,7 +90,7 @@ test('clear previous source and architecture while another run loads', async () 
     const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await frame.getByText('EC2', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
-    await page.locator('.code').filter({ hasText: 'aws_instance' }).waitFor();
+    await page.locator('.code:visible').filter({ hasText: 'aws_instance' }).waitFor();
     const artifactPaths = Object.values(runs[1].artifacts);
     await page.route('**/api/**', async (route) => {
       if (artifactPaths.includes(new URL(route.request().url()).pathname)) await held;
@@ -107,8 +107,8 @@ test('clear previous source and architecture while another run loads', async () 
     await frame.getByText('AWS Cloud · ap-northeast-1', { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Select resource').locator('option').count(), 2);
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
-    await page.locator('.code').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
-    assert.doesNotMatch(await page.locator('.code').innerText(), /resource "aws_instance"/);
+    await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
+    assert.doesNotMatch(await page.locator('.code:visible').innerText(), /resource "aws_instance"/);
   } finally { release(); await page.close(); }
 });
 
@@ -149,6 +149,8 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
 
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await canvas.getByText('AWS Cloud · ap-southeast-1', { exact: true }).waitFor();
+    assert.equal(await canvas.getByText('Route table', { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
     await canvas.getByText('Route table', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
@@ -181,7 +183,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
 
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
-    assert.match(await page.locator('.code').innerText(), /aws_s3_bucket_versioning/);
+    assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
     await page.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
@@ -207,9 +209,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     const recalculated = page.waitForResponse((response) => response.url().endsWith('/cost') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
     assert.equal((await recalculated).status(), 200);
-    await page.getByRole('cell', { name: '500 GB-Mo', exact: true }).waitFor();
-    await page.getByText('AWS Pricing Calculator is not connected.', { exact: false }).waitFor();
-    assert.match(await page.locator('.cost-table').innerText(), /500 GB-Mo/);
+    await page.getByText('500 GB-Mo', { exact: true }).waitFor();
+    await page.getByText('Price lookup is not configured.', { exact: false }).waitFor();
+    assert.match(await page.locator('.cost-breakdown').innerText(), /500 GB-Mo/);
     assert.equal(await page.getByRole('link', { name: 'Open AWS Calculator' }).getAttribute('href'), 'https://calculator.aws/#/');
     await page.reload();
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
@@ -232,6 +234,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     });
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Refresh estimate', exact: true }).click();
     await page.getByText('$0.00 / month', { exact: true }).waitFor();
     assert.ok(await page.getByText('Not priced', { exact: true }).count() > 0);
 
@@ -241,6 +244,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
     await canvas.getByText('Security group', { exact: true }).click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     assert.ok(await inspector.evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
@@ -344,7 +348,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
-    const source = await page.locator('.code').innerText();
+    const source = await page.locator('.code:visible').innerText();
     assert.match(source, /aws_internet_gateway/);
     assert.match(source, /associate_public_ip_address\s*= true/);
     assert.match(source, /AmazonSSMManagedInstanceCore/);

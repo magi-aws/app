@@ -59,6 +59,8 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
   const [source, setSource] = useState<Load<string>>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [reload, setReload] = useState(0);
+  const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
+  useEffect(() => { setVisited((current) => current.has(view) ? current : new Set([...current, view])); }, [view]);
   const graphPath = run?.artifacts?.['graph.json'];
   const xmlPath = run?.artifacts?.['architecture.drawio'];
   const sourcePath = run?.artifacts?.['main.tf'] ?? run?.artifacts?.['main.tf.json'];
@@ -102,14 +104,14 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
           aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
       </nav>
       <div className="workspace-view">
-      {view === 'architecture' && <section className="card" aria-label={t("AWS architecture")}>
+      {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
         {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph} onAttach={onAttach} onAsk={onAsk} /> : <>
           <header className="card-head"><h3><Icon name="layers" size={16} />{t("AWS Architecture")}</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : t("Not generated")}</span><Download href={xmlPath}>{t("Download .drawio")}</Download></header>
           {xmlPath ? xml && 'error' in xml ? <ServiceState problem={xml.error} onRetry={() => setReload((value) => value + 1)} />
             : <LoadingState label={t("Loading architecture…")} /> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} onStart={onStart} />}
         </>}
-      </section>}
-      {view === 'terraform' && <section className="card" aria-label={t("Terraform source")}>
+      </section></div>}
+      {(visited.has('terraform') || view === 'terraform') && <div className="output-panel" hidden={view !== 'terraform'}><section className="card" aria-label={t("Terraform source")}>
         <header className="card-head">
           <h3><Icon name="code" size={16} />{showHistory ? t("Generated code versions") : run?.artifacts?.['main.tf'] ? 'main.tf' : 'Terraform'}</h3>
           <div className="actions">
@@ -127,9 +129,9 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
           !sourcePath ? <p className="card-note muted">{t("Terraform source appears here after verification.")}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
-      </section>}
-      {view === 'checklist' && <Checklist run={run} onAttach={onAttach} />}
-      {view === 'cost' && <MonthlyCost run={run} />}
+      </section></div>}
+      {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost run={run} /></div>}
       </div>
     </>
   );

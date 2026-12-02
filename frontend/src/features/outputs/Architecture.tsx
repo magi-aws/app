@@ -4,19 +4,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { ContextRef, DiagramGraph } from '../../lib/api';
 import { ResourceInspector } from './ResourceInspector';
 import { Icon } from '../../components/Icon';
+import { useDiagramExport } from './diagram-export';
 
 export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAsk }: {
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const frame = useRef<HTMLIFrameElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number }>();
-  const [viewportWidth, setViewportWidth] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [format, setFormat] = useState<'drawio' | 'png' | 'svg'>('png');
+  const [details, setDetails] = useState(false);
+  const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
   const [selection, setSelection] = useState('');
   const selected = graph?.nodes.find((node) => node.id === selection);
-  const hasConnectors = graph?.edges?.some((edge) => edge.kind !== 'contains');
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
   }, [selection]);
@@ -25,8 +27,9 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
     function receive(event: MessageEvent) {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || !event.data) return;
       if (event.data.type === 'magi.drawio.rendered' && event.data.width > 0 && event.data.height > 0) {
-        setSize({ width: event.data.width, height: event.data.height });
+        setReady(true);
       }
+      if (event.data.type === 'magi.drawio.details') setDetails(event.data.visible === true);
       if (event.data.type === 'magi.drawio.error') setError(true);
       if (event.data.type === 'magi.drawio.cell' && typeof event.data.id === 'string') {
         setSelection(event.data.id === 'vpc-icon' ? 'aws_vpc.app' : event.data.id.replace(/:cidr$/, ''));
@@ -36,20 +39,9 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
     return () => window.removeEventListener('message', receive);
   }, []);
 
-  useEffect(() => {
-    if (!frame.current) return;
-    const observer = new ResizeObserver(([entry]) => setViewportWidth(entry.contentRect.width));
-    observer.observe(frame.current);
-    return () => observer.disconnect();
-  }, []);
-
   function send(data: object) {
     frame.current?.contentWindow?.postMessage(data, location.origin);
   }
-
-  const height = size && viewportWidth
-    ? Math.max(184, Math.ceil(size.height * Math.min(1, (viewportWidth - 36) / size.width) + 48))
-    : undefined;
 
   return (
     <>
@@ -59,16 +51,29 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
           {graph.nodes.map((node) => <option key={node.id} value={node.id}>{node.id}</option>)}
         </select> : null}
         <div className="zoom-controls">
-          <button type="button" aria-label={t("Zoom out")} disabled={!size} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
-          <button type="button" aria-label={t("Zoom in")} disabled={!size} onClick={() => send({ type: 'magi.drawio.zoom', action: 'in' })}>+</button>
-          <button type="button" disabled={!size} onClick={() => send({ type: 'magi.drawio.zoom', action: 'fit' })}>{t("Fit")}</button>
+          <button type="button" aria-label={t("Zoom out")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
+          <button type="button" aria-label={t("Zoom in")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'in' })}>+</button>
+          <button type="button" disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'fit' })}>{t("Fit")}</button>
         </div>
-        <Download href={download} className="diagram-download">{t("Download .drawio")}</Download>
       </div>
+      <div className="diagram-actions">
+        <button type="button" className="button secondary" disabled={!ready || exports.busy} aria-pressed={details} onClick={() => {
+          setDetails(!details); send({ type: 'magi.drawio.details', visible: !details, id: selection });
+        }}>{t("Show configuration")}</button>
+        <div className="diagram-export">
+          <select aria-label={t("Export format")} value={format} disabled={exports.busy} onChange={(event) => setFormat(event.target.value as typeof format)}>
+            <option value="png">PNG</option><option value="svg">SVG</option><option value="drawio">Draw.io</option>
+          </select>
+          {format === 'drawio' ? <Download href={download} className="diagram-download">{t("Download .drawio")}</Download>
+            : <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.download(format)}>{t(exports.busy ? 'Exporting…' : 'Download image')}</button>}
+          <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.copy()}>{t("Copy image")}</button>
+        </div>
+      </div>
+      {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
-      <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html" style={{ height }}
+      <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => send({ type: 'magi.drawio.open', xml })} />
-      <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasConnectors && t(' Dashed arrows show Terraform references.')}</p>
+      <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{details && t(' Dashed arrows show Terraform references.')}</p>
       {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected}
         onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>

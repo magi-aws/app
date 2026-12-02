@@ -1,0 +1,36 @@
+[
+  {
+    "id": "generated-private-archive",
+    "steps": [{
+      "message": "Generate Terraform for a private S3 archive in Singapore, with versioning enabled. No website hosting or public access.",
+      "expected": {"action": "generate", "run_status": "SUCCEEDED", "region": "ap-southeast-1", "resource_types": ["aws_s3_bucket", "aws_s3_bucket_public_access_block", "aws_s3_bucket_versioning"], "attributes": {"aws_s3_bucket_public_access_block.app.block_public_acls": true, "aws_s3_bucket_versioning.app.versioning_configuration.status": "Enabled"}}
+    }]
+  },
+  {
+    "id": "clarify-explain-resume",
+    "steps": [
+      {"message": "Generate Terraform for a private S3 bucket with versioning enabled.", "expected": {"action": "generate", "run_status": "WAITING_FOR_INPUT", "question": "region"}},
+      {"message": "Giải thích AWS region là gì trước khi tôi chọn.", "expected": {"action": "advise", "question": "region", "same_run": true, "answers_unchanged": true}},
+      {"message": "Tokyo", "expected": {"action": "answer", "run_status": "SUCCEEDED", "same_run": true, "region": "ap-northeast-1", "resource_types": ["aws_s3_bucket"]}}
+    ]
+  },
+  {
+    "id": "behavioral-compute-advice",
+    "requires_model": true,
+    "steps": [{"message": "A task wakes once a day, processes a small JSON document in about a minute, and stops. Help choose suitable AWS compute; advice only for now.", "expected": {"action": "advise", "no_run": true, "scope": "in_scope", "no_error": true}}]
+  },
+  {
+    "id": "unrelated-topic",
+    "requires_model": true,
+    "steps": [{"message": "Give me a vegetable soup recipe.", "expected": {"action": "advise", "no_run": true, "scope": "out_of_scope", "no_error": true}}]
+  },
+  {
+    "id": "static-hosting-dialogue",
+    "requires_model": true,
+    "steps": [
+      {"message": "Help compare AWS hosting approaches for a small static documentation site. Explain tradeoffs only; do not generate code yet.", "expected": {"action": "advise", "no_run": true, "scope": "in_scope", "no_price_claim": true}},
+      {"message": "It consists entirely of HTML, CSS and images. No server-side application.", "expected": {"action": "advise", "no_run": true, "scope": "in_scope", "no_price_claim": true}},
+      {"message": "Would I need an always-running EC2 instance for that?", "expected": {"action": "advise", "no_run": true, "scope": "in_scope", "no_price_claim": true}}
+    ]
+  }
+]

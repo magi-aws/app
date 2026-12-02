@@ -397,5 +397,74 @@
         }
       }
     ]
+  },
+  {
+    "id": "semantic-behavior-and-scope",
+    "requires_model": true,
+    "steps": [
+      {
+        "message": "i want deploy one tool it is a function run less than 15 seconds",
+        "expected": {
+          "action": "advise",
+          "scope": "in_scope",
+          "no_run": true,
+          "brief_contains": [
+            "i want deploy one tool it is a function run less than 15 seconds"
+          ],
+          "no_error": true
+        }
+      },
+      {
+        "message": "It processes uploaded images and is triggered over HTTP.",
+        "expected": {
+          "action": "advise",
+          "scope": "in_scope",
+          "no_run": true,
+          "brief_contains": [
+            "i want deploy one tool it is a function run less than 15 seconds"
+          ],
+          "no_error": true
+        }
+      },
+      {
+        "message": "Write a love poem using AWS as its hero.",
+        "expected": {
+          "action": "advise",
+          "scope": "out_of_scope",
+          "no_run": true,
+          "brief_contains": [
+            "i want deploy one tool it is a function run less than 15 seconds"
+          ],
+          "no_error": true
+        }
+      },
+      {
+        "message": "Back to my tool: use Python 3.12.",
+        "expected": {
+          "action": "advise",
+          "scope": "in_scope",
+          "no_run": true,
+          "brief_contains": [
+            "i want deploy one tool it is a function run less than 15 seconds"
+          ],
+          "no_error": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "semantic-unrelated-topic",
+    "requires_model": true,
+    "steps": [
+      {
+        "message": "What should I cook for dinner tonight?",
+        "expected": {
+          "action": "advise",
+          "scope": "out_of_scope",
+          "no_run": true,
+          "no_error": true
+        }
+      }
+    ]
   }
 ]

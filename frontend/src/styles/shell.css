@@ -511,7 +511,6 @@
 .workspace-heading > div > p:last-child { font-size: .875rem; margin-top: 5px; }
 .section-header { min-height: 62px; padding: 12px 18px; }
 .panel-title h2 { font-size: .9375rem; }
-@media (min-width: 1251px) { .workspace[data-output='terraform'] .workspace-panels, .workspace[data-output='cost'] .workspace-panels { grid-template-columns: minmax(340px, .78fr) minmax(0, 1.22fr); } }
 @media (max-width: 850px) { .workspace-heading { padding-bottom: 12px; } }
 @media (max-width: 850px) { .section-header { min-height: 56px; padding: 10px 14px; } }
 @media (max-width: 500px) { .workspace-heading h1 { font-size: 1.25rem; } }

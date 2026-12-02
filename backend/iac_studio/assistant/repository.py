@@ -127,7 +127,7 @@ class ConversationRepository:
                     json_each(saved.payload, '$.routes') AS event
                 ORDER BY json_extract(event.value, '$.at') DESC, event.key DESC LIMIT ?
             ''', (limit,)).fetchall()
-        allowed = ('at', 'action', 'source', 'elapsed_ms', 'run_id', 'error_code', 'warning_code')
+        allowed = ('at', 'action', 'source', 'elapsed_ms', 'run_id', 'error_code', 'warning_code', 'trace_id')
         events = []
         for identifier, value in rows:
             route = json.loads(value)

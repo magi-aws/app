@@ -19,7 +19,7 @@ def language(text, previous="en"):
     ):
         return "vi"
     if re.search(
-        r"\b(?:create|build|requirements|objective|what|please|design|explain)\b", clean
+        r"\b(?:create|build|deploy|host|publish|i want|i need|requirements|objective|what|please|design|explain)\b", clean
     ):
         return "en"
     return previous

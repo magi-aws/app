@@ -57,7 +57,7 @@ class OperationsTests(unittest.TestCase):
                     self.assertIsNone(value['engine']['error'])
                     self.assertEqual('fixture', value['engine']['report']['provider'])
                     self.assertEqual('up', next(check for check in value['health']['checks'] if check['id'] == 'engine')['status'])
-                    self.assertEqual({'configured': False, 'coverage': 'run-summary', 'delivery_verified': False},
+                    self.assertEqual({'configured': False, 'coverage': 'agents-models-tools', 'delivery_verified': False},
                                      value['engine']['report']['langfuse'])
                     self.assertNotIn('engine-test-token', json.dumps(value))
 

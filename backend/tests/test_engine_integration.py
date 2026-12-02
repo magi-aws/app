@@ -227,6 +227,24 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
             self.assertEqual('ENGINE_UNAVAILABLE', latest['messages'][-1]['error']['code'])
             self.assertFalse(latest['busy'])
 
+    def test_price_timeout_is_local_to_cost_and_preserves_client_validation(self):
+        engine = HttpEngine('http://127.0.0.1:1', timeout=30)
+        with patch.object(engine.opener, 'open', side_effect=TimeoutError('private upstream detail')) as request:
+            with self.assertRaises(RequestError) as error:
+                engine.calculate_cost('0' * 32, {'usage': {}}, 'retry-key')
+            self.assertEqual('COST_UNAVAILABLE', error.exception.code)
+            self.assertEqual(503, error.exception.status)
+            self.assertNotIn('private upstream', str(error.exception))
+            self.assertEqual(10, request.call_args.kwargs['timeout'])
+            with self.assertRaises(RequestError) as error:
+                engine.get_run('0' * 32)
+            self.assertEqual('ENGINE_UNAVAILABLE', error.exception.code)
+            self.assertEqual(30, request.call_args.kwargs['timeout'])
+        with patch.object(engine, '_request', side_effect=RequestError(422, 'INVALID_USAGE', 'Invalid usage.')):
+            with self.assertRaises(RequestError) as error:
+                engine.calculate_cost('0' * 32, {'usage': {}})
+            self.assertEqual('INVALID_USAGE', error.exception.code)
+
     def test_remote_errors_and_redirects_never_expose_service_credentials(self):
         upstream = FastAPI()
         @upstream.get('/api/v1/runs/{identifier}')

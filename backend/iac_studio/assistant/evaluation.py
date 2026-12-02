@@ -22,22 +22,43 @@ from .repository import ConversationRepository
 from .routing import ACTIONS, IntentRouter
 from .service import AssistantService
 from .tools import AssistantTools, RUNNING
+from .understanding import RequestUnderstanding, parse as parse_understanding
 from ..engine.embedded import EmbeddedEngine
+from ..contracts import AgentError as AppModelError
+from iac_agent.providers import AgentError as EngineModelError
+
+
+class ApplicationModel:
+    """The embedded evaluator crosses two independent provider/error contracts."""
+    def __init__(self, model):
+        self.model, self.name = model, model.name
+
+    def generate(self, prompt, context):
+        try:
+            return self.model.generate(prompt, context)
+        except EngineModelError as error:
+            raise AppModelError(error.code, str(error), retryable=error.retryable) from None
 
 
 class ObservedModel:
-    def __init__(self, model):
+    def __init__(self, model, calls=None):
         self.model = model
         self.name = model.name
-        self.calls = []
+        self.calls = calls if calls is not None else []
 
     def generate(self, prompt, context):
         started = perf_counter()
-        entry = {'role': 'orchestration' if prompt.startswith('You route') else 'terraform', 'status': 'ERROR'}
+        entry = {'role': 'understanding' if prompt.startswith('You interpret') else
+                 'orchestration' if prompt.startswith('You route') else 'terraform', 'status': 'ERROR'}
         self.calls.append(entry)
         try:
             result = self.model.generate(prompt, context)
             entry['status'] = 'OK'
+            if entry['role'] == 'understanding':
+                try:
+                    parse_understanding(result, context.get('user_turns', []))
+                except AppModelError as error:
+                    entry['contract_error'] = {'code': error.code, 'message': str(error)}
             if entry['role'] == 'orchestration' and isinstance(result, dict):
                 # Record schema evidence without retaining model/user text or secrets.
                 entry['decision_shape'] = {
@@ -48,6 +69,9 @@ class ObservedModel:
                     'response_length': len(result['response']) if isinstance(result.get('response'), str) else None,
                 }
             return result
+        except Exception as error:
+            entry['error_code'] = getattr(error, 'code', type(error).__name__)
+            raise
         finally:
             entry['elapsed_ms'] = round((perf_counter() - started) * 1000, 2)
 
@@ -102,6 +126,7 @@ def _grade(service, value, previous, expected):
     if 'brief_regions' in expected: check((value.get('brief') or {}).get('regions') == expected['brief_regions'], 'Original regional scope was lost')
     for literal in expected.get('brief_contains', []): check(literal in (value.get('brief') or {}).get('objective', ''), 'Original requirement missing from durable brief')
     if 'brief_mode' in expected: check((value.get('brief') or {}).get('mode') == expected['brief_mode'], 'Wrong goal delivery mode')
+    if 'scope' in expected: check((value.get('understanding') or {}).get('scope') == expected['scope'], 'Wrong semantic topic scope')
     if 'project_nodes' in expected: check(set((value.get('project') or {}).get('nodes', [])) == set(expected['project_nodes']), 'Wrong inspected project nodes')
     if 'project_parsed' in expected: check((value.get('project') or {}).get('parsed') == expected['project_parsed'], 'Wrong project inspection evidence')
     return failures
@@ -113,12 +138,13 @@ def load_cases(path):
     allowed = {'action', 'no_run', 'run_status', 'question', 'same_run', 'new_run', 'run_count',
                'answers_unchanged', 'no_error', 'reply_contains', 'no_price_claim', 'no_published_files',
                'resource_types', 'forbidden_resource_types', 'attributes', 'source_contains', 'region',
-               'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode'}
+               'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode', 'scope'}
     if not isinstance(values, list) or not values:
         raise ValueError('Cases must be a nonempty list.')
     seen = set()
     for case in values:
-        if (not isinstance(case, dict) or set(case) != {'id', 'steps'}
+        if (not isinstance(case, dict) or set(case) - {'id', 'steps', 'requires_model'} or not {'id', 'steps'} <= set(case)
+                or type(case.get('requires_model', False)) is not bool
                 or not isinstance(case['id'], str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', case['id'])
                 or case['id'] in seen or not isinstance(case['steps'], list) or not case['steps']):
             raise ValueError('Each case needs a unique safe ID and nonempty steps.')
@@ -132,23 +158,30 @@ def load_cases(path):
     return values
 
 
-def evaluate(cases, workflow, *, evidence_directory=None):
+def evaluate(cases, workflow, *, evidence_directory=None, conversation_model=None):
     observer = ObservedModel(workflow.model) if workflow.model else None
     if observer:
         workflow.model = observer
-    outcomes = []
+    app_observer = (ObservedModel(conversation_model, calls=observer.calls if observer else None)
+                    if conversation_model is not None else ApplicationModel(observer) if observer else None)
+    calls = observer.calls if observer else app_observer.calls if app_observer else []
+    outcomes, skipped = [], []
     with TemporaryDirectory(prefix='magi-assistant-eval-') as temporary:
         database = Path(temporary) / 'evaluation.sqlite'
         runs = RunService(RunStore(database), workflow)
         costs = MonthlyCostService(runs.store, CostRepository(database), _offline_cost)
         assistant = AssistantService(ConversationRepository(database),
-            AssistantTools(EmbeddedEngine(runs, ProjectService(SQLiteProjectRepository(database)), costs)), IntentRouter(observer))
+            AssistantTools(EmbeddedEngine(runs, ProjectService(SQLiteProjectRepository(database)), costs)), IntentRouter(app_observer),
+            understanding=RequestUnderstanding(app_observer))
         try:
             for case in cases:
+                if case.get('requires_model') and app_observer is None:
+                    skipped.append({'id': case['id'], 'reason': 'MODEL_REQUIRED'})
+                    continue
                 state, steps = None, []
                 for index, step in enumerate(case['steps']):
                     started = perf_counter()
-                    before = len(observer.calls) if observer else 0
+                    before = len(calls)
                     try:
                         previous = state
                         if state:
@@ -164,7 +197,7 @@ def evaluate(cases, workflow, *, evidence_directory=None):
                     record = {'step': index + 1, 'message': step['message'], 'passed': not failures, 'failures': failures,
                               'action': state['routes'][-1]['action'] if state and state['routes'] else None,
                               'run_status': state['run']['status'] if state and state['run'] else None,
-                              'model_calls': (len(observer.calls) - before) if observer else 0,
+                              'model_calls': len(calls) - before,
                               'elapsed_ms': round((perf_counter() - started) * 1000, 2)}
                     steps.append(record)
                     print(json.dumps({'case': case['id'], **record}, ensure_ascii=False), flush=True)
@@ -181,8 +214,9 @@ def evaluate(cases, workflow, *, evidence_directory=None):
             runs.close()
     return {'protocol': 'magi.assistant-scenarios.v1', 'provider': workflow.provider,
             'total': len(outcomes), 'passed': sum(c['passed'] for c in outcomes), 'cases': outcomes,
+            'skipped': skipped,
             'actions': dict(Counter(s['action'] for c in outcomes for s in c['steps'])),
-            'model_calls': observer.calls if observer else [], 'aws_resources_created': False,
+            'model_calls': calls, 'aws_resources_created': False,
             'aws_pricing_calls_enabled': False, 'deployability_measured': False}
 
 

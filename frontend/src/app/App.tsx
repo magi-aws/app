@@ -18,6 +18,7 @@ import { navigateViewKeys, operationViews, outputViews, useNavigation } from './
 import { useBackendConnection } from './connection';
 import { LoadingState, ServiceState } from '../components/ServiceState';
 import { LanguagePicker } from '../lib/i18n';
+import { WorkspaceLoading } from '../components/WorkspaceLoading';
 
 export default function App() {
   const { t, locale } = useI18n();
@@ -27,6 +28,7 @@ export default function App() {
   const [message, setMessage] = useState<string | ApiError>('');
   const connection = useBackendConnection();
   const [busy, setBusy] = useState(false);
+  const [outgoing, setOutgoing] = useState<{ scope: string; before: number; draft: Draft } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [focusVersion, setFocusVersion] = useState(0);
   const draftKey = history.active ?? 'new';
@@ -57,6 +59,8 @@ export default function App() {
   const status = snapshot?.status;
   const questionSet = status === 'WAITING_FOR_INPUT' ? snapshot?.question_set : undefined;
   const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
+  const outgoingVisible = outgoing?.scope === draftKey && !turns.slice(outgoing.before).some(turn =>
+    turn.role === 'user' && turn.text === outgoing.draft.text);
   const questionId = questionSet?.questions[0]?.id;
   const activeQuestionIndex = questionId ? turns.map((turn) =>
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
@@ -124,8 +128,8 @@ export default function App() {
   }, [entry?.id, status, conversation?.conversation_id]);
 
   useEffect(() => {
-    if (log.current) log.current.scrollTop = turns.length || processing ? log.current.scrollHeight : 0;
-  }, [history.active, turns.length, processing]);
+    if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
+  }, [history.active, turns.length, processing, busy, outgoingVisible]);
 
   function selectRun(id: string | null) {
     setPage('assistant');
@@ -169,27 +173,37 @@ export default function App() {
   }
 
   async function send(text: string) {
-    if (!connection.available) return;
-    if (conversation) {
-      const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, attachments]);
-      const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
-      if (result) {
-        updateDraft(() => emptyDraft);
-        assistant.accept(result);
-        assistant.reload();
+    if (!connection.available || activeMutation.current) return;
+    const scope = draftKey;
+    const sent: Draft = { text, attachments: [...attachments] };
+    setOutgoing({ scope, before: turns.length, draft: sent });
+    setDrafts(current => ({ ...current, [scope]: emptyDraft }));
+    let succeeded = false;
+    try {
+      if (conversation) {
+        const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, attachments]);
+        const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
+        if (result) {
+          succeeded = true;
+          assistant.accept(result);
+          assistant.reload();
+        }
+        return;
       }
-      return;
+      const result = await submit(JSON.stringify([text, snapshot?.run_id, attachments]),
+        (key) => createConversation(text, attachments, key, snapshot?.run_id));
+      if (!result) return;
+      succeeded = true;
+      setHistory((current) => ({
+        active: result.conversation_id,
+        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+          ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
+      }));
+      assistant.accept(result);
+    } finally {
+      setOutgoing(null);
+      if (!succeeded) setDrafts(current => ({ ...current, [scope]: sent }));
     }
-    const result = await submit(JSON.stringify([text, snapshot?.run_id, attachments]),
-      (key) => createConversation(text, attachments, key, snapshot?.run_id));
-    if (!result) return;
-    updateDraft(() => emptyDraft);
-    setHistory((current) => ({
-      active: result.conversation_id,
-      runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
-        ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
-    }));
-    assistant.accept(result);
   }
 
   function attach(reference: ContextRef) {
@@ -241,9 +255,9 @@ export default function App() {
           </div>
         </header>
 
-        {serviceGate && <main className="service-gate"><ServiceState variant="page" problem={connection.problem}
-          kind={connection.phase === 'checking' ? 'connecting' : undefined} busy={connection.checking} retryAt={connection.retryAt}
-          onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>}
+        {serviceGate && (connection.phase === 'checking' ? <WorkspaceLoading /> : <main className="service-gate"><ServiceState variant="page" problem={connection.problem}
+          busy={connection.checking} retryAt={connection.retryAt}
+          onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>)}
         {!serviceGate && page === 'observability' && !canObserve && <main className="service-gate"><ServiceState kind="forbidden" variant="page"
           onRetry={connection.retry} onSecondary={() => setPage('assistant')} secondaryLabel={t("Return to assistant")} /></main>}
         {!serviceGate && !connection.available && page === 'assistant' && <ServiceState variant="banner" problem={connection.problem}
@@ -264,17 +278,20 @@ export default function App() {
               <div><h2 id="assistant-title">{t("Assistant")}</h2></div></div>
               <button type="button" className="button secondary context-control" aria-label={t("Conversation context")} onClick={() => { assistant.reload(); setMemoryView('conversation'); }}><Icon name="book" size={15} />{t("Context")}</button></header>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
-              {!entry && <Welcome disabled={busy} onChoose={(text) => {
+              {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
               {turns.map((turn, index) => <Turn key={index} message={turn}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
+              {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {(processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><Icon name="logo" size={18} /></span>
-                <div className="working"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
-                  {busy && followUp ? t("Reading the context…") : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
+                <div className="turn-content"><strong className="speaker">MAGI-AWS</strong>
+                  <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                    {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
+                  </div>
                 </div>
               </div>}
             </div>
@@ -318,7 +335,7 @@ export default function App() {
         {page === 'observability' && !serviceGate && canObserve && <Observability onOpenConversation={openSavedConversation} onAssistant={() => setPage('assistant')}
           view={observabilityView} onView={(view) => navigate({ page: 'observability', view })} />}
       </div>
-      {memoryView && <MemoryDialog brief={conversation?.brief} view={memoryView} onClose={() => setMemoryView(null)} />}
+      {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
       <QuickGuide ref={guide} />
       <QuickSearch open={searchOpen} onClose={closeSearch} history={history} busy={busy}
         canObserve={canObserve}

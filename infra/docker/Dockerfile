@@ -1,5 +1,6 @@
 FROM node:22-alpine AS frontend
 WORKDIR /build/frontend
+ENV NODE_OPTIONS=--max-old-space-size=384
 COPY app/frontend/package.json app/frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY app/frontend/ ./
@@ -10,7 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY multi-agent-system/ /opt/engine/
 COPY app/backend/ /opt/app/backend/
-RUN pip install --no-cache-dir -r /opt/engine/requirements-costs.txt /opt/engine '/opt/app/backend[postgres,mcp,supabase]'
+RUN pip install --no-cache-dir -r /opt/engine/requirements-costs.txt /opt/engine '/opt/app/backend[postgres,mcp,supabase,observability]'
 COPY --from=frontend /build/frontend/dist /opt/frontend/
 COPY app/scripts/ /opt/app/scripts/
 RUN useradd --uid 10001 --create-home magi && mkdir -p /data && chown magi:magi /data

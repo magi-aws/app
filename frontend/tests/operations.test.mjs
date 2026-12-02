@@ -25,6 +25,31 @@ async function noOverflow(page) {
       .map((element) => ({ tag: element.tagName, class: element.className })).slice(0, 8))));
 }
 
+test('configured Langfuse shows real saved trace links and fits mobile without the disconnected banner', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  const traceId = 'a'.repeat(32), conversationId = 'b'.repeat(32);
+  try {
+    await page.route('**/api/v1/operations', async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.dashboards.langfuse = 'http://localhost:3000/project/magi-local';
+      data.events = [{ conversation_id: conversationId, trace_id: traceId, at: '2026-12-02T12:00:00Z', action: 'advise', source: 'model', elapsed_ms: 123 }];
+      await route.fulfill({ json: data });
+    });
+    await page.goto(fixture.baseURL);
+    await openOperations(page);
+    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Traces', exact: true }).click();
+    const region = page.getByRole('region', { name: 'Trace explorer' });
+    await region.getByRole('heading', { name: 'Langfuse traces', exact: true }).waitFor();
+    assert.equal(await region.getByRole('link', { name: 'Open Langfuse', exact: true }).getAttribute('href'), 'http://localhost:3000/project/magi-local');
+    assert.equal(await region.locator('.trace-row').getAttribute('href'), 'http://localhost:3000/project/magi-local/traces/'+traceId);
+    assert.equal(await page.getByText('Data source not connected', { exact: true }).count(), 0);
+    await noOverflow(page);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await noOverflow(page);
+  } finally { await page.close(); }
+});
+
 test('larger chat type, navigation and activity preserve the conversation draft', { timeout: 60_000 }, async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const errors = [];
