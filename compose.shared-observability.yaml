@@ -1,0 +1,14 @@
+# Apply after compose.system.yaml. Keys belong only in .env.compose at runtime.
+services:
+  backend:
+    environment:
+      IAC_LANGFUSE: '1'
+      IAC_TRACE_PROVIDER: langfuse
+      IAC_TRACING: '1'
+      IAC_LANGFUSE_DASHBOARD_URL: ${IAC_LANGFUSE_DASHBOARD_URL:-http://localhost:3000/project/magi-local}
+      IAC_LANGFUSE_HEALTH_URL: http://langfuse-web:3000/api/public/health
+    networks: [default, engine, shared-observability]
+networks:
+  shared-observability:
+    external: true
+    name: ${MAGI_OBSERVABILITY_NETWORK:-magi-infra_default}

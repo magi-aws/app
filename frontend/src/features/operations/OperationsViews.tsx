@@ -127,7 +127,7 @@ function Logs({ preview, onPreview }: { preview: boolean; onPreview: () => void 
 function Connections({ data }: { data?: OperationsSnapshot }) {
   const { t, locale } = useI18n();
   const connections = [
-    { id: 'langfuse', name: 'Langfuse', icon: 'traces' as const, description: 'Generation trace summaries' },
+    { id: 'langfuse', name: data?.engine.report?.tracing?.provider === 'langsmith' ? 'LangSmith' : 'Langfuse', icon: 'traces' as const, description: 'Generation trace summaries' },
     { id: 'metrics', name: 'Metrics dashboard', icon: 'activity' as const, description: 'Service metrics and performance' },
     { id: 'logs', name: 'Log viewer', icon: 'terminal' as const, description: 'Operational diagnostics' },
   ];
@@ -135,7 +135,8 @@ function Connections({ data }: { data?: OperationsSnapshot }) {
     <div className="operations-section-head"><div><h2>{t("Connections")}</h2><p>{t("Monitoring services linked to this workspace.")}</p></div><span className="source-label">{t("Server-managed settings")}</span></div>
     <div className="connection-preview-note"><Icon name="shield" size={19} /><p>{t("Connection settings are managed by your workspace administrator. Dashboard links and health checks are configured separately.")}</p></div>
     <div className="connection-form-grid">{connections.map((connection) => {
-      const href = data?.dashboards[connection.id as keyof OperationsSnapshot['dashboards']];
+      const href = connection.id === 'langfuse' && data?.engine.report?.tracing?.provider === 'langsmith'
+        ? data.dashboards.tracing : data?.dashboards[connection.id as keyof OperationsSnapshot['dashboards']];
       return <article className="connection-form" key={connection.id}>
         <header><span className="service-symbol"><Icon name={connection.icon} size={23} /></span><div><h3>{t(connection.name)}</h3><p>{t(connection.description)}</p></div></header>
         <p className="connection-address">{href ?? t("Dashboard not linked")}</p>
@@ -151,7 +152,7 @@ function Connections({ data }: { data?: OperationsSnapshot }) {
 export function OperationsViews({ view, data, preview, onPreview }: {
   view: Exclude<OperationsView, 'overview'>; data?: OperationsSnapshot; preview: boolean; onPreview: () => void;
 }) {
-  if (view === 'traces' && !preview && data?.dashboards.langfuse) return <LiveTraceLinks data={data} />;
+  if (view === 'traces' && !preview && (data?.dashboards.tracing || data?.dashboards.langfuse)) return <LiveTraceLinks data={data} />;
   if (view === 'traces') return <Traces preview={preview} onPreview={onPreview} />;
   if (view === 'metrics') return <Metrics preview={preview} onPreview={onPreview} />;
   if (view === 'logs') return <Logs preview={preview} onPreview={onPreview} />;
@@ -160,16 +161,19 @@ export function OperationsViews({ view, data, preview, onPreview }: {
 
 function LiveTraceLinks({ data }: { data: OperationsSnapshot }) {
   const { t } = useI18n();
-  const url = data.dashboards.langfuse!;
+  const langsmith = data.engine.report?.tracing?.provider === 'langsmith';
+  const url = (langsmith ? data.dashboards.tracing : data.dashboards.langfuse)!;
   const events = data.events.filter(event => /^[a-f0-9]{32}$/.test(event.trace_id ?? ''));
   return <section className="telemetry-screen" aria-label={t('Trace explorer')}>
-    <div className="operations-section-head"><div><h2>{t('Langfuse traces')}</h2><p>{t('Open a recorded turn to inspect agents, model calls, tools and decisions.')}</p></div>
-      <a className="button secondary" href={url} target="_blank" rel="noopener noreferrer">{t('Open Langfuse')}</a></div>
-    <p className="card-note">{t('Trace links identify exported turns. Delivery and detailed spans are verified in Langfuse.')}</p>
-    <div className="trace-list">{events.map(event => <a className="trace-row" key={event.trace_id} href={`${url.replace(/\/$/, '')}/traces/${event.trace_id}`} target="_blank" rel="noopener noreferrer">
-      <Icon name="traces" size={20} /><span><strong>{event.action} · {event.error_code ?? event.warning_code ?? event.source}</strong><small>{event.conversation_id}</small></span>
-      <span><small>{event.trace_id}</small><small>{event.at}</small></span>
-    </a>)}</div>
+    <div className="operations-section-head"><div><h2>{langsmith ? t('LangSmith traces') : t('Langfuse traces')}</h2><p>{t('Open a recorded turn to inspect agents, model calls, tools and decisions.')}</p></div>
+      <a className="button secondary" href={url} target="_blank" rel="noopener noreferrer">{langsmith ? t('Open LangSmith') : t('Open Langfuse')}</a></div>
+    <p className="card-note">{langsmith ? t('Find these trace IDs in your LangSmith project. Delivery is verified in the tracing workspace.') : t('Trace links identify exported turns. Delivery and detailed spans are verified in Langfuse.')}</p>
+    <div className="trace-list">{events.map(event => {
+      const content = <><Icon name="traces" size={20} /><span><strong>{event.action} · {event.error_code ?? event.warning_code ?? event.source}</strong><small>{event.conversation_id}</small></span>
+        <span><small>{event.trace_id}</small><small>{event.at}</small></span></>;
+      return langsmith ? <div className="trace-row saved-trace-row" key={event.trace_id}>{content}</div>
+        : <a className="trace-row saved-trace-row" key={event.trace_id} href={`${url.replace(/\/$/, '')}/traces/${event.trace_id}`} target="_blank" rel="noopener noreferrer">{content}</a>;
+    })}</div>
     {!events.length && <p className="card-note">{t('Send a new chat message, then refresh to see its trace link.')}</p>}
   </section>;
 }

@@ -1,0 +1,15 @@
+# Start ../multi-agent-system first. Only the backend joins its private service network.
+services:
+  backend:
+    environment:
+      IAC_ENGINE_MODE: http
+      IAC_ENGINE_URL: http://engine:8000
+      IAC_ENGINE_TOKEN: ${IAC_ENGINE_TOKEN:?Set the same engine token in both .env.compose files}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://langfuse-web:3000}
+    networks:
+      - default
+      - engine
+networks:
+  engine:
+    external: true
+    name: ${MAGI_SYSTEM_NETWORK:-magi-system}

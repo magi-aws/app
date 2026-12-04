@@ -5,6 +5,95 @@ is a tool for generation, rather than the entry point for every user message.
 The app has its own backend, composed in `iac_studio.web.create_web_app`.
 The generation system is an optional integration, not the app's composition root.
 
+## Assistant intake graph
+
+The assistant now executes an actual LangGraph `StateGraph` before crossing the
+engine tool boundary. This is independent of the engine's `IAC_WORKFLOW` setting.
+The model interprets the message and proposes a bounded assessment: workload,
+candidate supported profile, blocking questions, capability gaps and unconfirmed
+assumptions. Its proposal does not grant execution authority.
+
+```mermaid
+flowchart TD
+  A[New user message + saved conversation] --> I[interpret]
+  I --> U[update_spec: sourced facts + requirement revision]
+  U --> S[select_action: proposed intent]
+  S --> R{assess: service preconditions}
+  R -->|Missing input| Q[clarify: ask one question]
+  R -->|Unsupported requirement| D[design: explain capability gap]
+  R -->|Ready for generation / engine input| H[handoff: versioned requirement snapshot]
+  R -->|Advice / topic scope| P[respond]
+  H --> T[Existing service authorization + receipt + engine tool]
+  Q --> DB[Commit completed turn to conversation repository]
+  D --> DB
+  P --> DB
+  T --> DB
+  DB -->|Next user message| A
+```
+
+`intake.py` owns graph execution and conditional routing. It does not have tools
+that write to AWS or create engine runs. `AssistantService` retains leases,
+ownership, optimistic versions, idempotency and generation receipts.
+
+The public `intake` snapshot contains the real executed `path`, requirement
+revision/hash, sourced facts, unconfirmed assumptions, candidate profile,
+precondition checks, blockers and capability gaps. The same snapshot is available
+through `brief.intake` in **Context → This conversation**. Route metadata and the
+requirement ledger reference that revision/hash. These are observable application
+decisions, not internal model reasoning.
+
+For the new assessment schema, supported profiles declare required inputs. Missing
+or invalid values keep generation in the assistant. Region choices must be sourced
+from user facts or the original goal; a location invented in normalized text or an
+assumption cannot satisfy the region check. A server profile additionally needs
+application, size and delivery; container delivery needs image and port. The engine
+still performs its own schema/HCL checks after handoff. `READY` means ready for
+that handoff, not that every natural-language requirement or deployment is proven.
+
+Old model schemas and offline fixtures retain `ENGINE_INTAKE` compatibility: the
+engine can collect missing details, and this path is explicitly not called READY.
+Novel unsupported requirements can be declared by the model's capability-gap list;
+existing service capability guards still independently block known unsupported scope.
+
+The spec is versioned as its content changes. Facts update by name with exact
+user-turn quotations. Knowledge questions retain the active spec version. A new
+turn recomputes blockers and its handoff; a previous READY result is not reused as
+permission for a later turn. Existing conservative scope restrictions remain in
+effect; explicitly replacing a whole goal resets them through `goal_change=new`.
+Unselected alternatives with open architecture questions are tracked separately
+from committed restrictions. A known unsupported selected workload remains a
+capability gap even if the model asks optional domain/deployment questions; those
+questions are stored as `design_questions`, not blockers that could enable handoff.
+For a READY handoff, the engine receives the current resolved request and sourced
+facts. The original goal remains in the audited handoff snapshot instead of being
+reintroduced as potentially conflicting or superseded engine instructions.
+
+Persistence currently uses the existing conversation transaction, for both SQLite
+and PostgreSQL. There is **no native LangGraph checkpointer or `interrupt()` in
+this intake graph**. Waiting is represented by a completed clarify turn; the next
+message starts a new graph invocation from saved conversation state. Restart between
+turns is tested. Mid-node resume, time travel and graph-native durable execution
+are not claimed or implemented.
+
+The engine has its own optional planner → writer/checker → reviewer → publisher
+graph when `IAC_WORKFLOW=langgraph`. Its Python workflow runs those steps through a
+loop instead. The website-server profile currently bypasses that graph. Enabling
+the assistant intake graph does not silently change either engine behavior.
+
+Run the focused live experiment (real app model, offline control engine, isolated
+databases, no user-chat mutation):
+
+```bash
+app/backend/.venv/bin/python app/scripts/intake-eval.py --live \
+  --max-model-calls 24 --out app/.iac-agent/evaluations/intake-new-run
+```
+
+The five frozen scenarios are in `app/eval/intake.json`. They cover a static
+landing page, missing-region clarification followed by handoff, an ambiguous
+website, a changed workload and an unsupported capability. Expected actions and
+readiness states are not supplied to the model. Use `system50-cloud.py` on the
+resulting report to read back actual node spans from LangSmith.
+
 ```mermaid
 flowchart TD
   UI[Chat and workspace] --> API[Conversation API]
@@ -259,3 +348,37 @@ mode. See [conversation and account memory](conversation-memory.md).
 The 2026-12-01 fixture conversation evaluation now passes 14 scenarios / 29 steps,
 including the enterprise request followed by terse replies. This verifies context
 and scope preservation; it does not mean the enterprise Terraform was generated.
+
+
+## Execution reliability (2026-12-03)
+
+The conversation response now includes `requirement_ledger`, `execution_budget`
+and a safe `action_receipt` projection. The ledger retains a stable field ID,
+source user turn, exact quoted value and field version. `source_verified` only
+means the quote exists in that user message; implementation remains
+`NOT_EVALUATED`. Run/profile checks are attached separately as evidence, never
+used to mark every natural-language requirement complete.
+
+Before generation, the app commits a command identity and request hash, then sends
+that identity as the engine idempotency key. A lost response is `unverified`, not
+failed or successful. Read-only `GET /api/v1/run-commands/{key}` on the engine can
+prove the original accepted run. The app validates its hash and transactionally
+attaches it to the owned conversation. Recovery never re-sends generation. An
+expired pending turn with a prepared receipt can recover this way; an old turn
+without a receipt still reports `TURN_INTERRUPTED`. An unresolved receipt blocks
+another generation in that conversation. Advice remains available. This initial
+reconciliation contract covers generation; answer/import/cost recovery is unchanged.
+
+Each chat turn has configured model-call, tool-call and active-time limits through
+`IAC_TURN_MAX_MODEL_CALLS`, `IAC_TURN_MAX_TOOL_CALLS`, `IAC_TURN_MAX_SECONDS`.
+Reservations are stored before calling a model/tool and include failed attempts
+and schema repairs. The independently asynchronous engine has its own persistent
+run budget; these are not one shared billing account or a dollar/token spending cap.
+Timeouts are cooperative: HTTP transports clamp timeouts to the remaining budget;
+an already running Bedrock SDK request is bounded by its configured timeout.
+
+See engine `tests/test_execution.py` and app `test_execution_recovery.py` for lost
+responses/commits, receipt mismatch and owner isolation, shared budgets, fenced
+leases and candidate checkpoint recovery. The standalone Compose smoke script
+checks the real Nginx → app → HTTP engine → MCP → Terraform/ZIP/Git path and refuses
+live model providers.

@@ -42,7 +42,7 @@
     },
     "expected": {
       "region": "ap-southeast-1",
-      "nodes": ["aws_vpc.app", "aws_subnet.public", "aws_route_table.public", "aws_security_group.app", "aws_internet_gateway.app", "aws_instance.app"],
+      "nodes": ["aws_vpc.app", "aws_subnet.public", "aws_route_table.public", "aws_security_group.app", "aws_internet_gateway.app", "aws_instance.app", "internet"],
       "click_label": "Security group",
       "selected": "aws_security_group.app",
       "source_contains": ["nginx:stable", "AmazonSSMManagedInstanceCore", "aws_internet_gateway", "t3.small"],

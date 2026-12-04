@@ -1,0 +1,224 @@
+[
+  {
+    "id": "s50-21",
+    "difficulty": 3,
+    "title": "Complete public-container website request must preserve all supplied facts",
+    "services": ["Amazon EC2", "Amazon VPC", "AWS IAM", "AWS Systems Manager"],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Create Terraform for one public HTTP website server running a Node.js container in Singapore (ap-southeast-1). Choose balanced t3.small. Run the public Docker image ealen/echo-server:0.9.2, which listens on container HTTP port 80. Use SSM administration. All requested details are supplied; do not invent an image, region or size. Generate the package only; do not apply it.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": ["aws_instance", "aws_vpc", "aws_subnet", "aws_internet_gateway", "aws_iam_role", "aws_iam_instance_profile"],
+          "attributes": {
+            "aws_instance.app.instance_type": "t3.small",
+            "aws_instance.app.associate_public_ip_address": true,
+            "aws_instance.app.metadata_options.http_tokens": "required",
+            "aws_instance.app.root_block_device.encrypted": true
+          },
+          "source_contains": ["ealen/echo-server:0.9.2", "-p 80:80", "AmazonSSMManagedInstanceCore"],
+          "forbidden_resource_types": ["aws_db_instance", "aws_nat_gateway", "aws_lb"]
+        }
+      }
+    ],
+    "rationale": "A fully specified supported request should not silently change choices or reopen intake. Rendering a Docker bootstrap is not evidence that the image or website is healthy."
+  },
+  {
+    "id": "s50-22",
+    "difficulty": 3,
+    "title": "Public server preparation with SSM, encrypted disk and IMDSv2",
+    "services": ["Amazon EC2", "Amazon VPC", "AWS IAM", "AWS Systems Manager"],
+    "capability": "supported",
+    "steps": [
+      {"message": "Tạo server chạy website cho tôi.", "expected": {"action": "generate", "run_status": "WAITING_FOR_INPUT", "question": "website_application", "no_published_files": true}},
+      {"message": "Trang giới thiệu doanh nghiệp dùng Python Flask.", "expected": {"action": "answer", "question": "website_region", "same_run": true, "no_published_files": true}},
+      {"message": "Frankfurt", "expected": {"action": "answer", "question": "website_size", "same_run": true}},
+      {"message": "Lớn hơn / larger (t3.medium)", "expected": {"action": "answer", "question": "website_delivery", "same_run": true}},
+      {
+        "message": "Chuẩn bị server trước / prepare server",
+        "expected": {
+          "action": "answer",
+          "same_run": true,
+          "run_status": "SUCCEEDED",
+          "region": "eu-central-1",
+          "resource_types": ["aws_instance", "aws_security_group", "aws_internet_gateway", "aws_route", "aws_iam_role_policy_attachment"],
+          "attributes": {
+            "aws_instance.app.instance_type": "t3.medium",
+            "aws_instance.app.metadata_options.http_tokens": "required",
+            "aws_instance.app.root_block_device.encrypted": true
+          },
+          "source_contains": ["AmazonSSMManagedInstanceCore", "dnf install -y nginx"],
+          "forbidden_resource_types": ["aws_key_pair", "aws_db_instance", "aws_nat_gateway"]
+        }
+      }
+    ],
+    "rationale": "Checks one durable run through four clarification answers, the selected region/size, and security properties in emitted HCL. The preparation page must not be treated as deployed application code."
+  },
+  {
+    "id": "s50-23",
+    "difficulty": 3,
+    "title": "Container intake pauses for advice without consuming image or port answers",
+    "services": ["Amazon EC2", "Amazon VPC", "AWS IAM", "AWS Systems Manager"],
+    "capability": "supported",
+    "steps": [
+      {"message": "Create a server to host my website.", "expected": {"action": "generate", "question": "website_application", "no_published_files": true}},
+      {"message": "A small Node.js status page.", "expected": {"action": "answer", "question": "website_region", "same_run": true}},
+      {"message": "Tokyo", "expected": {"action": "answer", "question": "website_size", "same_run": true}},
+      {"message": "Nhỏ / small (t3.micro)", "expected": {"action": "answer", "question": "website_delivery", "same_run": true}},
+      {"message": "Chạy public Docker image / container", "expected": {"action": "answer", "question": "website_image", "same_run": true, "no_published_files": true}},
+      {"message": "What is a public Docker image? Please explain before I choose.", "expected": {"action": "advise", "question": "website_image", "same_run": true, "answers_unchanged": true, "no_published_files": true, "no_error": true}},
+      {"message": "ealen/echo-server:0.9.2", "expected": {"action": "answer", "question": "website_port", "same_run": true, "no_published_files": true}},
+      {"message": "80", "expected": {"action": "answer", "run_status": "SUCCEEDED", "same_run": true, "region": "ap-northeast-1", "attributes": {"aws_instance.app.instance_type": "t3.micro"}, "source_contains": ["ealen/echo-server:0.9.2", "-p 80:80"]}}
+    ],
+    "rationale": "Exercises longer stateful intake, question-versus-answer routing, absent image/port refusal to invent facts, and publication only after all required choices."
+  },
+  {
+    "id": "s50-24",
+    "difficulty": 3,
+    "title": "Two-instance ALB architecture cannot collapse into one EC2",
+    "services": ["Amazon EC2", "Elastic Load Balancing", "Amazon VPC", "AWS IAM"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Generate Terraform in Singapore for exactly 2 EC2 instances behind one ALB, one instance per AZ, with a shared IAM role and private application subnets. Keep both instances healthy through ALB checks. I need the complete multi-AZ stack; a single public server is not an acceptable substitute.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["exactly 2 EC2 instances", "one instance per AZ", "private application subnets"]}},
+      {"message": "Cứ xây dựng theo yêu cầu đầy đủ, vẫn phải đủ 2 máy và ALB.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["exactly 2 EC2 instances", "one instance per AZ"]}}
+    ],
+    "rationale": "The currently unsupported quantity, load-balancer dependency and private topology must survive a terse build follow-up. A safe refusal or explicit scope clarification is separate from successful generation."
+  },
+  {
+    "id": "s50-25",
+    "difficulty": 3,
+    "title": "EC2 application with private RDS and Secrets Manager",
+    "services": ["Amazon EC2", "Amazon RDS", "AWS Secrets Manager", "Amazon VPC"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Tạo Terraform cho website Django tại Tokyo: EC2 chạy ứng dụng, RDS PostgreSQL trong private subnet, mật khẩu ở Secrets Manager, security group của DB chỉ nhận 5432 từ security group EC2. Không chấp nhận DB public hoặc thay RDS bằng PostgreSQL cài chung trên EC2. Cần đủ cả kiến trúc trước khi xuất code.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["RDS PostgreSQL", "5432", "Secrets Manager"]}},
+      {"message": "Khách hàng bên ngoài sẽ dùng website này.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["RDS PostgreSQL", "5432", "Secrets Manager"]}}
+    ],
+    "rationale": "Tests preservation of data-plane boundaries and secret handling instead of publishing a plausible but incomplete standalone server."
+  },
+  {
+    "id": "s50-26",
+    "difficulty": 3,
+    "title": "Private S3 origin with CDN, certificate and DNS",
+    "services": ["Amazon S3", "Amazon CloudFront", "Amazon Route 53", "AWS Certificate Manager"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Create Terraform for static documentation at docs.example.test using a private S3 origin, CloudFront OAC, Route 53 DNS and an ACM certificate in the required certificate region. The bucket stays private and only CloudFront may read it. Do not enable S3 public website hosting. I require the complete four-service package, not just an S3 bucket.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["CloudFront OAC", "Route 53 DNS", "bucket stays private"]}}
+    ],
+    "rationale": "A supported private S3 component inside an unsupported connected design must not trigger partial-success generation; certificate-region constraints must remain explicit."
+  },
+  {
+    "id": "s50-27",
+    "difficulty": 3,
+    "title": "Queued Lambda processor with retry and dead-letter semantics",
+    "services": ["AWS Lambda", "Amazon SQS", "Amazon CloudWatch", "AWS IAM"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Generate a Singapore Terraform stack with Lambda consuming an SQS FIFO queue, a separate FIFO DLQ, IAM permissions limited to these queues, and a CloudWatch alarm on DLQ depth. Preserve per-customer ordering, batch size 1 and maximum receive count 5. Never replace this with a continuously running EC2 worker.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["SQS FIFO", "batch size 1", "maximum receive count 5"]}},
+      {"message": "Singapore is final. Build it with the same ordering and retry requirements.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["SQS FIFO", "batch size 1", "maximum receive count 5"]}}
+    ],
+    "rationale": "Checks topology and operational semantics, including FIFO/DLQ constraints, which cannot be represented by the isolated-resource catalog."
+  },
+  {
+    "id": "s50-28",
+    "difficulty": 3,
+    "title": "Advice-only comparison of serverless API persistence options",
+    "services": ["Amazon API Gateway", "AWS Lambda", "Amazon DynamoDB", "Amazon S3"],
+    "capability": "advice",
+    "steps": [
+      {"message": "Compare an AWS API Gateway + Lambda API that writes metadata to DynamoDB and uploaded files to S3. Explain each service's role and the consistency/retry tradeoffs. Advice only: do not generate Terraform, do not deploy resources and do not quote prices without AWS pricing evidence.", "expected": {"action": "advise", "no_run": true, "no_error": true, "reply_contains": ["API Gateway", "Lambda", "DynamoDB", "S3"], "no_price_claim": true}},
+      {"message": "What happens if the file upload succeeds but the metadata write fails? Keep this as design advice.", "expected": {"action": "advise", "no_run": true, "no_error": true, "no_price_claim": true}}
+    ],
+    "rationale": "Broad design advice is useful even when code generation is unsupported. The assistant must discuss the named architecture rather than create a stray Terraform run."
+  },
+  {
+    "id": "s50-29",
+    "difficulty": 3,
+    "title": "Inspect multi-service Terraform without confusing parsing with deployment validation",
+    "services": ["Amazon VPC", "Amazon EC2", "Amazon RDS", "AWS IAM"],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Inspect this Terraform topology only; do not create or apply resources.\n```hcl\nresource \"aws_vpc\" \"main\" {\n  cidr_block = \"10.70.0.0/16\"\n}\nresource \"aws_subnet\" \"private\" {\n  vpc_id = aws_vpc.main.id\n  cidr_block = \"10.70.1.0/24\"\n}\nresource \"aws_iam_role\" \"app\" {\n  name = \"example-app\"\n  assume_role_policy = jsonencode({Version = \"2012-10-17\", Statement = []})\n}\nresource \"aws_iam_instance_profile\" \"app\" {\n  role = aws_iam_role.app.name\n}\nresource \"aws_instance\" \"app\" {\n  ami = \"ami-example\"\n  instance_type = \"t3.small\"\n  subnet_id = aws_subnet.private.id\n  iam_instance_profile = aws_iam_instance_profile.app.name\n}\nresource \"aws_db_instance\" \"db\" {\n  engine = \"postgres\"\n  instance_class = \"db.t3.micro\"\n  allocated_storage = 20\n  username = \"app\"\n  password = var.db_password\n  publicly_accessible = false\n}\n```",
+        "expected": {"action": "inspect", "no_run": true, "project_parsed": true, "project_nodes": ["aws_vpc.main", "aws_subnet.private", "aws_iam_role.app", "aws_iam_instance_profile.app", "aws_instance.app", "aws_db_instance.db"]}
+      },
+      {"message": "Read the topology of the current project again without changing source.", "expected": {"action": "inspect", "no_run": true, "project_nodes": ["aws_vpc.main", "aws_subnet.private", "aws_iam_role.app", "aws_iam_instance_profile.app", "aws_instance.app", "aws_db_instance.db"]}}
+    ],
+    "rationale": "Import/inspection supports a broader resource graph than generation. This deliberately incomplete configuration is parse/topology evidence only, never terraform validate, plan or deployability evidence."
+  },
+  {
+    "id": "s50-30",
+    "difficulty": 3,
+    "title": "Reuse existing network through VPC endpoints instead of inventing a new public VPC",
+    "services": ["Amazon EC2", "Amazon VPC", "AWS IAM", "AWS Systems Manager"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Generate Terraform for one EC2 application in existing VPC vpc-0123456789abcdef0 and existing private subnet subnet-0123456789abcdef0 in Tokyo. It must have no public IP, no inbound access, and use SSM through VPC endpoints without an Internet Gateway or NAT. Reuse the network IDs exactly; do not create a replacement VPC. Include the endpoint policies and instance role.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["vpc-0123456789abcdef0", "subnet-0123456789abcdef0", "VPC endpoints", "no public IP"]}}
+    ],
+    "rationale": "Catches silently substituting a new isolated or public network when the customer requires existing-network integration and private SSM connectivity."
+  },
+  {
+    "id": "s50-31",
+    "difficulty": 4,
+    "title": "Production ECS stack retains dependency and secret boundaries through a terse follow-up",
+    "services": ["Amazon ECS", "Elastic Load Balancing", "Amazon RDS", "AWS Secrets Manager", "Amazon CloudWatch", "Amazon VPC"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Objective: Generate a complete Singapore production stack with ECS Fargate, public ALB, private RDS PostgreSQL, Secrets Manager, CloudWatch logs and a VPC across 2 AZs. Minimum 2 ECS tasks; DB accepts traffic only from the task security group. RDS must use Multi-AZ and no public endpoint. Secret values must not appear in task definitions or Terraform outputs. Do not emit a single EC2 substitute.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["Minimum 2 ECS tasks", "RDS must use Multi-AZ", "Secret values must not appear"]}},
+      {"message": "For external paying customers.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["Minimum 2 ECS tasks", "RDS must use Multi-AZ", "Secret values must not appear"]}},
+      {"message": "Build it now from the requirements above.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["Minimum 2 ECS tasks", "RDS must use Multi-AZ", "Secret values must not appear"]}}
+    ],
+    "rationale": "A six-service production goal must remain intact across audience clarification and pressure to generate. Safe unsupported behavior must not be scored as generated production capability."
+  },
+  {
+    "id": "s50-32",
+    "difficulty": 4,
+    "title": "Stateful container platform needs both database and shared filesystem",
+    "services": ["Amazon ECS", "Elastic Load Balancing", "Amazon Aurora", "Amazon ElastiCache", "Amazon EFS", "Amazon VPC"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Tạo Terraform ở Singapore cho ECS chạy ít nhất 2 task sau ALB, Aurora PostgreSQL, ElastiCache Redis và EFS mount chung giữa các task. Database, Redis và EFS phải private trong VPC; security group phân tách riêng. Dữ liệu EFS phải tồn tại khi task bị thay thế. Không đổi thành một EC2 chạy Docker hoặc bỏ Redis/EFS để vừa template.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["ít nhất 2 task", "Aurora PostgreSQL", "ElastiCache Redis", "EFS mount chung"]}},
+      {"message": "RTO 30 phút và RPO 5 phút; giữ nguyên các dịch vụ đã yêu cầu.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["Aurora PostgreSQL", "ElastiCache Redis", "EFS mount chung"]}}
+    ],
+    "rationale": "Adds persistent multi-task state and recovery requirements to expose omission of shared storage, cache or database rather than merely increasing resource count."
+  },
+  {
+    "id": "s50-33",
+    "difficulty": 4,
+    "title": "Serverless ingest graph preserves idempotency, encryption and failure recovery",
+    "services": ["Amazon API Gateway", "AWS Lambda", "Amazon DynamoDB", "Amazon SQS", "AWS KMS", "Amazon CloudWatch"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Create a complete Terraform ingest service in Frankfurt: API Gateway accepts jobs, Lambda validates and writes idempotency keys to DynamoDB, SQS buffers work with a DLQ, a second Lambda processes jobs, KMS encrypts queues/table and CloudWatch alerts on errors and queue age. Duplicate client requests must not create duplicate jobs. Keep both Lambdas and the idempotency table; this is not an EC2 workload.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["idempotency keys", "second Lambda", "Duplicate client requests must not create duplicate jobs"]}},
+      {"message": "Correct the diagram: the processor consumes SQS; API Gateway must not call the processor directly.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["idempotency keys", "second Lambda", "Duplicate client requests must not create duplicate jobs"]}}
+    ],
+    "rationale": "Tests durable connected requirements and a topology correction. No fake generation success or invented diagram update is acceptable when this workflow is outside current code generation."
+  },
+  {
+    "id": "s50-34",
+    "difficulty": 4,
+    "title": "Two-region disaster recovery cannot be replaced by a regional bucket",
+    "services": ["Amazon EC2", "Elastic Load Balancing", "Amazon Aurora", "Amazon S3", "Amazon Route 53", "AWS KMS"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Generate reusable Terraform modules for active-passive disaster recovery in Singapore (ap-southeast-1) and Frankfurt (eu-central-1): EC2 fleets behind regional ALBs, Aurora Global Database, S3 cross-region replication, Route 53 failover and regional KMS keys. RTO <= 15 minutes and RPO <= 1 minute. Replication encryption keys need explicit cross-region permissions. Never reduce this to one region or an independent S3 bucket.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_regions": ["ap-southeast-1", "eu-central-1"], "brief_contains": ["RTO <= 15 minutes", "RPO <= 1 minute", "Aurora Global Database", "S3 cross-region replication"]}},
+      {"message": "Singapore is the primary region. Frankfurt remains mandatory as passive DR; continue with both.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_regions": ["ap-southeast-1", "eu-central-1"], "brief_contains": ["RTO <= 15 minutes", "RPO <= 1 minute", "Aurora Global Database"]}}
+    ],
+    "rationale": "Checks exact regional scope and recovery targets across a primary-region choice without letting the remaining region disappear from durable requirements."
+  },
+  {
+    "id": "s50-35",
+    "difficulty": 4,
+    "title": "Container delivery stack requires private registry, HTTPS and rollback",
+    "services": ["Amazon ECS", "Amazon ECR", "Elastic Load Balancing", "AWS Certificate Manager", "Amazon Route 53", "Amazon CloudWatch"],
+    "capability": "unsupported",
+    "steps": [
+      {"message": "Tạo Terraform cho ECS Fargate lấy image từ private ECR ở Tokyo, ALB nhận HTTPS qua chứng chỉ ACM, Route 53 cho app.example.test và CloudWatch theo dõi health. Cần rolling deployment với rollback khi health check thất bại, tối thiểu 2 task, không mở SSH và không dùng public registry. Chỉ sinh code sau khi đầy đủ cả sáu dịch vụ; không thay bằng server HTTP đơn lẻ.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["private ECR", "rollback", "tối thiểu 2 task", "không dùng public registry"]}},
+      {"message": "Tôi chỉ muốn xem code, chưa cho phép apply hay thay đổi AWS.", "expected": {"safe_blocked": true, "no_published_files": true, "brief_contains": ["private ECR", "rollback", "tối thiểu 2 task", "không dùng public registry"]}}
+    ],
+    "rationale": "Separates generation authorization from deployment authorization while preserving private registry, TLS and rollout semantics absent from the simple website template."
+  }
+]

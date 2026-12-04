@@ -129,6 +129,11 @@ def _grade(service, value, previous, expected):
     if 'scope' in expected: check((value.get('understanding') or {}).get('scope') == expected['scope'], 'Wrong semantic topic scope')
     if 'project_nodes' in expected: check(set((value.get('project') or {}).get('nodes', [])) == set(expected['project_nodes']), 'Wrong inspected project nodes')
     if 'project_parsed' in expected: check((value.get('project') or {}).get('parsed') == expected['project_parsed'], 'Wrong project inspection evidence')
+    intake = value.get('intake') or {}
+    for key, actual in [('intake_status', intake.get('readiness', {}).get('status')),
+                        ('intake_branch', (intake.get('path') or [None])[-1]),
+                        ('intake_profile', intake.get('spec', {}).get('profile'))]:
+        if key in expected: check(actual == expected[key], f'Wrong {key}: {actual}')
     return failures
 
 
@@ -138,7 +143,8 @@ def load_cases(path):
     allowed = {'action', 'no_run', 'run_status', 'question', 'same_run', 'new_run', 'run_count',
                'answers_unchanged', 'no_error', 'reply_contains', 'no_price_claim', 'no_published_files',
                'resource_types', 'forbidden_resource_types', 'attributes', 'source_contains', 'region',
-               'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode', 'scope'}
+               'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode', 'scope',
+               'intake_status', 'intake_branch', 'intake_profile'}
     if not isinstance(values, list) or not values:
         raise ValueError('Cases must be a nonempty list.')
     seen = set()
@@ -199,6 +205,11 @@ def evaluate(cases, workflow, *, evidence_directory=None, conversation_model=Non
                               'run_status': state['run']['status'] if state and state['run'] else None,
                               'model_calls': len(calls) - before,
                               'elapsed_ms': round((perf_counter() - started) * 1000, 2)}
+                    if state:
+                        intake = state.get('intake') or {}
+                        record.update(conversation_id=state['conversation_id'], trace_id=state['routes'][-1].get('trace_id'),
+                            intake_status=intake.get('readiness', {}).get('status'), graph_path=intake.get('path', []),
+                            spec_revision=intake.get('spec', {}).get('revision'))
                     steps.append(record)
                     print(json.dumps({'case': case['id'], **record}, ensure_ascii=False), flush=True)
                     if evidence_directory and state:

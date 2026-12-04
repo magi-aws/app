@@ -20,6 +20,14 @@ export function MemoryDialog({ brief, conversationId, view, onClose }: { brief?:
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const intake = brief?.intake;
+  const statuses: Record<string, string> = { READY: 'Ready to hand off', NEEDS_INPUT: 'Waiting for an answer',
+    CAPABILITY_GAP: 'Design guidance · generator does not support this scope', RESPOND: 'Answering without running tools',
+    ENGINE_INTAKE: 'Engine will collect remaining inputs', ENGINE_INPUT: 'Sending an answer to the engine',
+    SCOPE_UNRESOLVED: 'Clarifying the topic or scope' };
+  const steps: Record<string, string> = { interpret: 'Understand the message', update_spec: 'Update sourced requirements',
+    select_action: 'Propose the next action', assess: 'Check handoff conditions', clarify: 'Ask for missing information',
+    design: 'Explain generation limits', handoff: 'Hand off to the engine', respond: 'Respond in the conversation' };
   async function copySessionId() {
     if (!conversationId) return;
     try { await navigator.clipboard.writeText(conversationId); setCopyState('copied'); }
@@ -67,6 +75,21 @@ export function MemoryDialog({ brief, conversationId, view, onClose }: { brief?:
         <p role="status">{copyState === 'copied' ? t('Session ID copied.') : copyState === 'failed' ? t('Could not copy. Select the ID above to copy it manually.') : t('Use this ID to find this conversation in the API and logs.')}</p>
       </div> : <p>{t('A chat session ID is created when you send the first message.')}</p>}
       <p>{t('This brief stays with the conversation after reloads and restarts. It is separate from saved account preferences.')}</p>
+      {intake && <section className="intake-readiness" aria-label={t('Request readiness')}>
+        <dl className="memory-facts">
+          <div><dt>{t('Next step')}</dt><dd>{t(statuses[intake.readiness.status] ?? intake.readiness.status)}</dd></div>
+          {intake.spec.workload && <div><dt>{t('Workload')}</dt><dd>{intake.spec.workload}</dd></div>}
+          <div><dt>{t('Requirement version')}</dt><dd>{intake.spec.revision}</dd></div>
+        </dl>
+        {!!intake.readiness.blocking_questions.length && <div><strong>{t('Blocking questions')}</strong><ul>{intake.readiness.blocking_questions.map((question, i) => <li key={i}>{question}</li>)}</ul></div>}
+        {!!intake.readiness.capability_gaps.length && <div><strong>{t('Generation limits')}</strong><ul>{intake.readiness.capability_gaps.map((gap, i) => <li key={i}>{gap}</li>)}</ul></div>}
+        {!!intake.readiness.design_questions?.length && <details><summary>{t('Questions for later design')}</summary><ul>{intake.readiness.design_questions.map((question, i) => <li key={i}>{question}</li>)}</ul></details>}
+        {!!intake.spec.assumptions.length && <details><summary>{t('Unconfirmed assumptions')}</summary><ul>{intake.spec.assumptions.map((value, i) => <li key={i}>{value}</li>)}</ul></details>}
+        <details><summary>{t('Processing steps')} · LangGraph</summary>
+          <ol>{intake.path.map((step, i) => <li key={i}>{t(steps[step] ?? step)}</li>)}</ol>
+          <p>{t('Requirements are saved with this conversation. An interrupted turn is not automatically resumed mid-step.')}</p>
+        </details>
+      </section>}
       {brief?.objective ? <><dl className="memory-facts"><div><dt>{t('Current goal')}</dt><dd className="memory-goal">{brief.objective}</dd></div>
         {brief.interpreted_request && <div><dt>{t('Interpreted request')}</dt><dd>{brief.interpreted_request}</dd></div>}
         <div><dt>{t('Work mode')}</dt><dd>{t(brief.mode === 'design_only' ? 'Design planning · full code generation is not supported for this scope' : 'Supported generation')}</dd></div>

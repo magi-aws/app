@@ -1,0 +1,22 @@
+[
+  {"id":"landing-static","requires_model":true,"steps":[
+    {"message":"giờ tôi muốn hosting một cái landing page toàn file tĩnh muốn tối ưu chi phí nhất thì làm như thé nào","expected":{"action":"advise","no_run":true,"no_error":true,"intake_status":"CAPABILITY_GAP"}},
+    {"message":"đó tôi muốn hạ tầng để gen một cái website tĩnh đó","expected":{"action":"advise","no_run":true,"no_error":true,"intake_status":"CAPABILITY_GAP"}},
+    {"message":"vite react","expected":{"action":"advise","no_run":true,"no_error":true,"intake_status":"CAPABILITY_GAP"}}
+  ]},
+  {"id":"storage-clarify-handoff","requires_model":true,"steps":[
+    {"message":"Create a private S3 bucket for my backups. I have not selected an AWS region yet.","expected":{"action":"advise","no_run":true,"intake_status":"NEEDS_INPUT","intake_branch":"clarify"}},
+    {"message":"Use Tokyo. Please generate the Terraform for that backup bucket.","expected":{"action":"generate","run_status":"SUCCEEDED","intake_status":"READY","intake_branch":"handoff","region":"ap-northeast-1","resource_types":["aws_s3_bucket","aws_s3_bucket_public_access_block","aws_s3_bucket_server_side_encryption_configuration"]}}
+  ]},
+  {"id":"website-ambiguous","requires_model":true,"steps":[
+    {"message":"I want infrastructure to host my website in Singapore. I have not decided whether it will be static files or an application needing a running server.","expected":{"action":"advise","no_run":true,"intake_status":"NEEDS_INPUT","intake_branch":"clarify"}},
+    {"message":"It will only contain static HTML, CSS and JavaScript files. No backend or running server.","expected":{"action":"advise","no_run":true,"intake_status":"CAPABILITY_GAP"}}
+  ]},
+  {"id":"change-workload","requires_model":true,"steps":[
+    {"message":"Tạo hạ tầng server để chạy website Node.js ở Singapore. Tôi chưa chọn cấu hình máy và cách cài ứng dụng.","expected":{"action":"advise","no_run":true,"intake_status":"NEEDS_INPUT","intake_branch":"clarify"}},
+    {"message":"Đổi yêu cầu: chỉ cần landing page toàn file tĩnh, bỏ server Node.js. Giữ Singapore.","expected":{"action":"advise","no_run":true,"intake_status":"CAPABILITY_GAP"}}
+  ]},
+  {"id":"unknown-capability","requires_model":true,"steps":[
+    {"message":"Create EventBridge rules that send application events to an SQS FIFO queue with a dead-letter queue. Keep every component; do not replace this with EC2 or S3.","expected":{"action":"advise","no_run":true,"no_error":true,"intake_status":"CAPABILITY_GAP"}}
+  ]}
+]

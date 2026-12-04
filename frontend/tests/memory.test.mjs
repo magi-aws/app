@@ -7,6 +7,31 @@ const request = (await readFile(new URL('../../backend/tests/fixtures/multi-regi
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
 
+test('Context shows actual intake state and graph steps for a static landing page after reload', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(fixture.baseURL);
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create a static website landing page in Singapore with low hosting costs.');
+    const sent = page.waitForResponse(response => response.url().endsWith('/api/v1/conversations') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const value = await (await sent).json();
+    assert.equal(value.run, null);
+    assert.equal(value.intake.runtime, 'langgraph');
+    assert.equal(value.intake.readiness.status, 'CAPABILITY_GAP');
+    await page.reload();
+    await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Context and memory', exact: true });
+    const intake = dialog.getByRole('region', { name: 'Request readiness' });
+    await intake.getByText('Design guidance · generator does not support this scope', { exact: true }).waitFor();
+    await intake.locator('summary').filter({ hasText: 'Processing steps' }).click();
+    assert.deepEqual(await intake.locator('ol li').allTextContents(), ['Understand the message', 'Update sourced requirements',
+      'Propose the next action', 'Check handoff conditions', 'Respond in the conversation']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await dialog.getByText('Static website hosting', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
 test('a full enterprise goal pasted into a pending answer is preserved, kept out of generation and visible after reload', async () => {
   const page=await fixture.browser.newPage({viewport:{width:1440,height:900}});
   try {

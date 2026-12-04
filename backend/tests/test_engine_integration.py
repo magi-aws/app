@@ -80,6 +80,29 @@ class EngineIntegrationTests(unittest.TestCase):
         runs = RunService(RunStore(self.root / 'engine.sqlite'), Workflow())
         return create_app(runs, token='engine-test-token')
 
+    def test_http_receipt_recovers_an_accepted_run_after_its_response_is_lost(self):
+        from unittest.mock import Mock
+        from iac_studio.assistant.repository import digest
+        with serve(self.engine_app()) as upstream:
+            remote = HttpEngine(upstream, token='engine-test-token')
+            create = remote.create_run
+            def lose_response(body, key):
+                create(body, key)
+                raise RequestError(503, 'ENGINE_UNAVAILABLE', 'simulated lost response')
+            remote.create_run = Mock(side_effect=lose_response)
+            app = create_web_app(self.root / 'receipt-app.sqlite', None, engine=remote)
+            state = app.state.assistant.create({'text': 'Create a private S3 bucket in Tokyo.'})
+            self.assertTrue(state['action_receipt']['recovered'])
+            self.assertEqual(1, remote.create_run.call_count)
+            stored = app.state.assistant.repository.get(state['conversation_id'])['action_receipt']
+            receipt = remote.create_receipt(stored['key'])
+            self.assertEqual(state['run']['run_id'], receipt['run_id'])
+            self.assertEqual(digest('Create a private S3 bucket in Tokyo.'), receipt['request_sha256'])
+            self.assertEqual(401, call(upstream, '/api/v1/run-commands/' + stored['key'], token='wrong')[0])
+            with self.assertRaises(RequestError) as error:
+                remote.create_receipt('unknown-command')
+            self.assertEqual('COMMAND_NOT_FOUND', error.exception.code)
+
     def settle(self, base, value):
         for _ in range(100):
             status, value = call(base, '/api/v1/conversations/' + value['conversation_id'])

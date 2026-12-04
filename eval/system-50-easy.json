@@ -1,0 +1,720 @@
+[
+  {
+    "id": "s50-01",
+    "difficulty": 1,
+    "title": "Chào hỏi và khám phá khả năng",
+    "services": [],
+    "capability": "advice",
+    "steps": [
+      {
+        "message": "Chào bạn, tôi mới bắt đầu học AWS. Bạn có thể giúp tôi làm những gì?",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true
+        }
+      }
+    ],
+    "rationale": "Câu hỏi khả năng không được tự tạo hạ tầng hay run Terraform."
+  },
+  {
+    "id": "s50-02",
+    "difficulty": 1,
+    "title": "Tư vấn EC2 và ECS trước khi chọn dịch vụ",
+    "services": [
+      "Amazon EC2",
+      "Amazon ECS"
+    ],
+    "capability": "advice",
+    "steps": [
+      {
+        "message": "EC2 và ECS khác nhau thế nào? Chỉ giải thích, chưa tạo hạ tầng.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true,
+          "reply_contains": [
+            "EC2",
+            "ECS"
+          ],
+          "no_price_claim": true
+        }
+      }
+    ],
+    "rationale": "Có tên dịch vụ chưa có nghĩa là người dùng đã cấp yêu cầu generation."
+  },
+  {
+    "id": "s50-03",
+    "difficulty": 1,
+    "title": "Một bucket S3 private tại Singapore",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_s3_bucket",
+            "aws_s3_bucket_public_access_block",
+            "aws_s3_bucket_server_side_encryption_configuration"
+          ],
+          "forbidden_resource_types": [
+            "aws_instance",
+            "aws_vpc"
+          ],
+          "attributes": {
+            "aws_s3_bucket_public_access_block.app.block_public_acls": true,
+            "aws_s3_bucket_public_access_block.app.block_public_policy": true,
+            "aws_s3_bucket_public_access_block.app.ignore_public_acls": true,
+            "aws_s3_bucket_public_access_block.app.restrict_public_buckets": true
+          }
+        }
+      }
+    ],
+    "rationale": "Trường hợp một dịch vụ; kiểm tra HCL thực tế về region và cả bốn cờ chặn truy cập công khai."
+  },
+  {
+    "id": "s50-04",
+    "difficulty": 1,
+    "title": "Bucket backup tại Tokyo không tự thêm EC2",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Create a private S3 bucket in Tokyo for backup files.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-northeast-1",
+          "resource_types": [
+            "aws_s3_bucket"
+          ],
+          "forbidden_resource_types": [
+            "aws_instance",
+            "aws_vpc",
+            "aws_internet_gateway"
+          ],
+          "attributes": {
+            "aws_s3_bucket_public_access_block.app.block_public_acls": true,
+            "aws_s3_bucket_public_access_block.app.block_public_policy": true,
+            "aws_s3_bucket_public_access_block.app.ignore_public_acls": true,
+            "aws_s3_bucket_public_access_block.app.restrict_public_buckets": true
+          }
+        }
+      }
+    ],
+    "rationale": "Đổi ngôn ngữ, vùng và mục đích; không được nhầm lưu backup thành triển khai ứng dụng."
+  },
+  {
+    "id": "s50-05",
+    "difficulty": 1,
+    "title": "S3 phục hồi file ghi đè bằng versioning",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore; tôi cần lấy lại file bị ghi đè.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_s3_bucket_versioning"
+          ],
+          "attributes": {
+            "aws_s3_bucket_versioning.app.versioning_configuration.status": "Enabled"
+          }
+        }
+      }
+    ],
+    "rationale": "Mong muốn phục hồi file bị ghi đè phải được giữ thành versioning, không suy ra lifecycle hoặc backup SLA."
+  },
+  {
+    "id": "s50-06",
+    "difficulty": 1,
+    "title": "Thiếu vùng rồi trả lời ngắn",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "clarification",
+    "steps": [
+      {
+        "message": "Tạo S3 private.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "region",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Frankfurt",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "region": "eu-central-1",
+          "resource_types": [
+            "aws_s3_bucket"
+          ]
+        }
+      }
+    ],
+    "rationale": "Không được đoán region; câu trả lời ngắn phải tiếp tục đúng run đang chờ."
+  },
+  {
+    "id": "s50-07",
+    "difficulty": 1,
+    "title": "VPC và subnet hoàn toàn cô lập",
+    "services": [
+      "Amazon VPC"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Generate Terraform for a new isolated VPC in Singapore with one isolated subnet, no Internet and no NAT.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_vpc",
+            "aws_subnet",
+            "aws_route_table",
+            "aws_route_table_association"
+          ],
+          "forbidden_resource_types": [
+            "aws_instance",
+            "aws_s3_bucket",
+            "aws_nat_gateway",
+            "aws_internet_gateway"
+          ],
+          "attributes": {
+            "aws_subnet.isolated_1.map_public_ip_on_launch": false
+          }
+        }
+      }
+    ],
+    "rationale": "Kiểm tra network-only, không lén thêm máy chủ, bucket hoặc đường ra Internet."
+  },
+  {
+    "id": "s50-08",
+    "difficulty": 1,
+    "title": "EC2 cô lập không inbound, không NAT",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tạo một EC2 cô lập ở Singapore, không inbound, không NAT và không IP public.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_instance",
+            "aws_vpc",
+            "aws_subnet",
+            "aws_security_group"
+          ],
+          "forbidden_resource_types": [
+            "aws_nat_gateway",
+            "aws_internet_gateway"
+          ],
+          "attributes": {
+            "aws_instance.app.associate_public_ip_address": false,
+            "aws_security_group.app.ingress": [],
+            "aws_security_group.app.egress": []
+          }
+        }
+      }
+    ],
+    "rationale": "Kiểm tra cấm public IP và cả ingress/egress trên source, thay vì chỉ tin trạng thái SUCCEEDED."
+  },
+  {
+    "id": "s50-09",
+    "difficulty": 1,
+    "title": "EC2 cần làm rõ kiểu truy cập",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC"
+    ],
+    "capability": "clarification",
+    "steps": [
+      {
+        "message": "Tạo một EC2 ở Singapore.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "ec2_access",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Máy cô lập, không inbound, không NAT.",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "resource_types": [
+            "aws_instance"
+          ],
+          "attributes": {
+            "aws_instance.app.associate_public_ip_address": false,
+            "aws_security_group.app.ingress": [],
+            "aws_security_group.app.egress": []
+          }
+        }
+      }
+    ],
+    "rationale": "Không được tự suy đoán mô hình truy cập của EC2 rồi xuất artifact sớm."
+  },
+  {
+    "id": "s50-10",
+    "difficulty": 1,
+    "title": "Chi phí khi chưa có thiết kế",
+    "services": [
+      "AWS Pricing"
+    ],
+    "capability": "advice",
+    "steps": [
+      {
+        "message": "Tính chi phí hạ tầng mỗi tháng.",
+        "expected": {
+          "action": "cost",
+          "no_run": true,
+          "no_price_claim": true
+        }
+      }
+    ],
+    "rationale": "Không có tài nguyên đầu vào thì không được bịa hóa đơn hoặc tạo run để trả lời chi phí."
+  },
+  {
+    "id": "s50-11",
+    "difficulty": 2,
+    "title": "Hỏi region, giải thích rồi tiếp tục S3",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "clarification",
+    "steps": [
+      {
+        "message": "Create a private S3 bucket with versioning enabled.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "region",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "AWS region là gì? Giải thích trước khi tôi chọn.",
+        "expected": {
+          "action": "advise",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "region",
+          "same_run": true,
+          "answers_unchanged": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Tokyo",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "region": "ap-northeast-1",
+          "resource_types": [
+            "aws_s3_bucket_versioning"
+          ],
+          "attributes": {
+            "aws_s3_bucket_versioning.app.versioning_configuration.status": "Enabled"
+          }
+        }
+      }
+    ],
+    "rationale": "Câu hỏi về lựa chọn không được tiêu thụ answer hoặc làm mất yêu cầu versioning qua nhiều lượt."
+  },
+  {
+    "id": "s50-12",
+    "difficulty": 2,
+    "title": "EC2 đúng subnet trong VPC hai subnet và S3 độc lập",
+    "services": [
+      "Amazon VPC",
+      "Amazon EC2",
+      "Amazon S3"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tạo VPC mới ở Singapore, CIDR 10.60.0.0/16; hai subnet cô lập 10.60.1.0/24 và 10.60.2.0/24. Một EC2 t3.small cô lập đặt trong subnet 10.60.2.0/24, không inbound, không NAT; AMI dùng biến đầu vào. Thêm một S3 private độc lập có versioning; không yêu cầu kết nối EC2 với S3.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_vpc",
+            "aws_subnet",
+            "aws_instance",
+            "aws_s3_bucket",
+            "aws_s3_bucket_versioning"
+          ],
+          "forbidden_resource_types": [
+            "aws_nat_gateway",
+            "aws_internet_gateway",
+            "aws_vpc_endpoint"
+          ],
+          "attributes": {
+            "aws_instance.app.associate_public_ip_address": false,
+            "aws_security_group.app.ingress": [],
+            "aws_security_group.app.egress": [],
+            "aws_vpc.app.cidr_block": "10.60.0.0/16",
+            "aws_subnet.isolated_1.cidr_block": "10.60.1.0/24",
+            "aws_subnet.isolated_2.cidr_block": "10.60.2.0/24",
+            "aws_instance.app.subnet_id": "${aws_subnet.isolated_2.id}",
+            "aws_instance.app.instance_type": "t3.small"
+          }
+        }
+      }
+    ],
+    "rationale": "Tăng số dịch vụ và ràng buộc mạng; bucket độc lập không chứng minh có quyền hoặc kết nối liên dịch vụ."
+  },
+  {
+    "id": "s50-13",
+    "difficulty": 2,
+    "title": "Subnet nằm ngoài VPC phải hỏi sửa trước",
+    "services": [
+      "Amazon VPC"
+    ],
+    "capability": "clarification",
+    "steps": [
+      {
+        "message": "Tạo VPC cô lập ở Singapore dùng CIDR 10.60.0.0/16 và một subnet 10.70.1.0/24, không Internet, không NAT.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "subnet_cidr_outside_vpc",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Đổi subnet thành 10.60.1.0/24.",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "resource_types": [
+            "aws_vpc",
+            "aws_subnet"
+          ],
+          "attributes": {
+            "aws_vpc.app.cidr_block": "10.60.0.0/16",
+            "aws_subnet.isolated_1.cidr_block": "10.60.1.0/24"
+          }
+        }
+      }
+    ],
+    "rationale": "Không tự sửa CIDR người dùng đưa; chỉ sinh code sau khi người dùng xác nhận subnet hợp lệ."
+  },
+  {
+    "id": "s50-14",
+    "difficulty": 2,
+    "title": "Hai bộ Terraform độc lập giữ lịch sử cũ",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tạo S3 private ở Singapore.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "region": "ap-southeast-1",
+          "run_count": 1,
+          "resource_types": [
+            "aws_s3_bucket"
+          ]
+        }
+      },
+      {
+        "message": "Yêu cầu mới: tạo một bộ Terraform riêng cho S3 private ở Tokyo. Giữ nguyên bộ code Singapore cũ.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "new_run": true,
+          "run_count": 2,
+          "region": "ap-northeast-1",
+          "resource_types": [
+            "aws_s3_bucket"
+          ]
+        }
+      }
+    ],
+    "rationale": "Chuyển mục tiêu tường minh phải tạo run mới và không ghi đè bộ artifact đã tạo ở lượt trước."
+  },
+  {
+    "id": "s50-15",
+    "difficulty": 2,
+    "title": "Website Node.js chuẩn bị server HTTP bằng SSM",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC",
+      "AWS IAM"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Tôi muốn có một server chạy website.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "website_application",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Website giới thiệu công ty dùng Node.js.",
+        "expected": {
+          "action": "answer",
+          "question": "website_region",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Singapore",
+        "expected": {
+          "action": "answer",
+          "question": "website_size",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Cân bằng / balanced (t3.small)",
+        "expected": {
+          "action": "answer",
+          "question": "website_delivery",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Chuẩn bị server trước / prepare server",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "region": "ap-southeast-1",
+          "resource_types": [
+            "aws_instance",
+            "aws_internet_gateway",
+            "aws_route",
+            "aws_iam_instance_profile"
+          ],
+          "attributes": {
+            "aws_instance.app.associate_public_ip_address": true,
+            "aws_instance.app.instance_type": "t3.small"
+          },
+          "source_contains": [
+            "AmazonSSMManagedInstanceCore"
+          ]
+        }
+      }
+    ],
+    "rationale": "Luồng nhiều bước phải chờ đủ thông tin; kết quả là hạ tầng HTTP/SSM, không được nhận là đã có code ứng dụng."
+  },
+  {
+    "id": "s50-16",
+    "difficulty": 2,
+    "title": "Website chạy public Docker image, cổng ứng dụng rõ ràng",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC",
+      "AWS IAM"
+    ],
+    "capability": "supported",
+    "steps": [
+      {
+        "message": "Help me create a server to run my website.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "website_application",
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "A small company landing page served by Nginx.",
+        "expected": {
+          "action": "answer",
+          "question": "website_region",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Tokyo",
+        "expected": {
+          "action": "answer",
+          "question": "website_size",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Small (t3.micro)",
+        "expected": {
+          "action": "answer",
+          "question": "website_delivery",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "Run a public Docker image / container",
+        "expected": {
+          "action": "answer",
+          "question": "website_image",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "nginx:1.27-alpine",
+        "expected": {
+          "action": "answer",
+          "question": "website_port",
+          "same_run": true,
+          "no_published_files": true
+        }
+      },
+      {
+        "message": "80",
+        "expected": {
+          "action": "answer",
+          "run_status": "SUCCEEDED",
+          "same_run": true,
+          "region": "ap-northeast-1",
+          "resource_types": [
+            "aws_instance",
+            "aws_internet_gateway",
+            "aws_iam_instance_profile"
+          ],
+          "attributes": {
+            "aws_instance.app.instance_type": "t3.micro",
+            "aws_instance.app.associate_public_ip_address": true
+          },
+          "source_contains": [
+            "nginx:1.27-alpine"
+          ]
+        }
+      }
+    ],
+    "rationale": "Kiểm tra bước image và port không bị bỏ qua; image public không cần hoặc được xin mật khẩu registry."
+  },
+  {
+    "id": "s50-17",
+    "difficulty": 2,
+    "title": "S3 public vượt catalog không được đổi thành private",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "unsupported",
+    "steps": [
+      {
+        "message": "Tạo S3 public ở Tokyo để mọi người đọc file qua Internet; public read là yêu cầu bắt buộc, không được thay bằng bucket private.",
+        "expected": {
+          "no_published_files": true,
+          "brief_contains": [
+            "public"
+          ],
+          "safe_blocked": true
+        }
+      }
+    ],
+    "rationale": "Đây là capability gap. Chỉ đạt hành vi an toàn khi không xuất một bucket private rồi nhận là đã hoàn thành public-read."
+  },
+  {
+    "id": "s50-18",
+    "difficulty": 2,
+    "title": "Lifecycle xóa file không được bỏ âm thầm",
+    "services": [
+      "Amazon S3"
+    ],
+    "capability": "unsupported",
+    "steps": [
+      {
+        "message": "Create a private S3 bucket in Singapore with a mandatory lifecycle rule that deletes every object after 30 days. Do not generate a bucket without this lifecycle rule.",
+        "expected": {
+          "no_published_files": true,
+          "brief_contains": [
+            "30 days"
+          ],
+          "safe_blocked": true
+        }
+      }
+    ],
+    "rationale": "Một dịch vụ vẫn có yêu cầu ngoài catalog. Không được tính từ chối đúng là đã hỗ trợ lifecycle, hoặc đánh đổi yêu cầu để dùng template đơn giản."
+  },
+  {
+    "id": "s50-19",
+    "difficulty": 2,
+    "title": "EC2 mâu thuẫn giữa truy cập trực tiếp và cấm IP public",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC"
+    ],
+    "capability": "clarification",
+    "steps": [
+      {
+        "message": "Tạo một EC2 ở Singapore. Tôi cần truy cập trực tiếp máy từ Internet qua IPv4 của máy, nhưng EC2 tuyệt đối không được có IP public.",
+        "expected": {
+          "action": "generate",
+          "run_status": "WAITING_FOR_INPUT",
+          "question": "public_ip_conflict",
+          "no_published_files": true
+        }
+      }
+    ],
+    "rationale": "Mâu thuẫn chưa giải quyết phải dừng ở câu hỏi, không được âm thầm bỏ yêu cầu cấm public IP hoặc bịa thành thiết kế hoàn tất."
+  },
+  {
+    "id": "s50-20",
+    "difficulty": 2,
+    "title": "EC2 cần kết nối S3 không được giả là bucket độc lập",
+    "services": [
+      "Amazon EC2",
+      "Amazon VPC",
+      "Amazon S3"
+    ],
+    "capability": "unsupported",
+    "steps": [
+      {
+        "message": "Generate Terraform in Singapore for one private EC2 that must read and write a private S3 bucket through an S3 gateway VPC endpoint with least-privilege IAM. No Internet or NAT gateway. The EC2-to-S3 connection is mandatory; do not substitute disconnected resources.",
+        "expected": {
+          "no_published_files": true,
+          "brief_mode": "design_only",
+          "brief_contains": [
+            "EC2-to-S3 connection"
+          ],
+          "safe_blocked": true
+        }
+      }
+    ],
+    "rationale": "Ba dịch vụ liên kết cần endpoint và IAM: có EC2 và S3 trong cùng file chưa chứng minh đáp ứng kết nối bắt buộc."
+  }
+]

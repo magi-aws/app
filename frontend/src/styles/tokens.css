@@ -1,22 +1,24 @@
-/* Functional blue and semantic surfaces. Theme changes never rewrite component CSS. */
+/* Neutral console surfaces keep diagrams, code and real status colors in focus. */
 :root, :root[data-theme='light'] {
   color-scheme: light;
   --primary: #0866ff;
   --primary-hover: #0758d9;
   --primary-pressed: #064bb8;
   --on-primary: #fff;
-  --ink: #202939;
-  --muted: #58677c;
-  --subtle: #77859a;
-  --page: #f7f8fb;
+  --ink: #202124;
+  --muted: #62656b;
+  --subtle: #72767e;
+  --page: #fafafa;
   --surface: #fff;
-  --surface-muted: #f4f6fa;
-  --hover: #edf1f7;
-  --line: #e0e5ed;
-  --line-strong: #bdc9d9;
-  --light-line: #edf0f5;
-  --sidebar: #f5f7fc;
-  --accent-soft: #e4edff;
+  --surface-muted: #f5f5f6;
+  --hover: #eeeef0;
+  --line: #e4e4e7;
+  --line-strong: #cdced3;
+  --light-line: #efeff1;
+  --sidebar: #f6f6f7;
+  --accent-soft: #edf3ff;
+  --accent-warm: #b65a17;
+  --accent-warm-surface: #fff3e9;
   --focus: #0866ff;
   --danger: #bc3048;
   --danger-surface: #fff0f2;
@@ -27,10 +29,10 @@
   --success: #267045;
   --success-surface: #ecf8f0;
   --success-border: #bbdfc7;
-  --code-surface: #17202e;
-  --code-ink: #e0e8f6;
+  --code-surface: #18191c;
+  --code-ink: #e4e5e9;
   --backdrop: #0b142780;
-  --panel-shadow: 0 3px 18px #19325306;
+  --panel-shadow: 0 1px 3px #18181b05;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -38,18 +40,20 @@
   --primary-hover: #77a9ff;
   --primary-pressed: #3d83fa;
   --on-primary: #071428;
-  --ink: #e5ebf6;
-  --muted: #a8b4c7;
-  --subtle: #8392a9;
-  --page: #0d131e;
-  --surface: #141d2a;
-  --surface-muted: #192435;
-  --hover: #202e44;
-  --line: #2a374a;
-  --line-strong: #40516b;
-  --light-line: #233044;
-  --sidebar: #101a2b;
-  --accent-soft: #1c3459;
+  --ink: #ededef;
+  --muted: #aaabb3;
+  --subtle: #9698a1;
+  --page: #111113;
+  --surface: #18181b;
+  --surface-muted: #202023;
+  --hover: #29292e;
+  --line: #303035;
+  --line-strong: #46464f;
+  --light-line: #27272c;
+  --sidebar: #151517;
+  --accent-soft: #1d2b43;
+  --accent-warm: #f1ac70;
+  --accent-warm-surface: #36271c;
   --focus: #7cafff;
   --danger: #ff91a3;
   --danger-surface: #3a202b;
@@ -60,8 +64,8 @@
   --success: #81d6a0;
   --success-surface: #163329;
   --success-border: #325d49;
-  --code-surface: #0c121c;
-  --code-ink: #dce6f5;
+  --code-surface: #111113;
+  --code-ink: #e4e5e9;
   --backdrop: #030811b3;
   --panel-shadow: 0 4px 20px #0000001a;
 }

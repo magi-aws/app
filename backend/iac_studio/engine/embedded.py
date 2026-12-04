@@ -1,8 +1,20 @@
 """Optional in-process adapter. Only this module knows the engine's Python services."""
 
 from functools import wraps
+from contextlib import contextmanager
 
 from ..contracts import RequestError
+
+
+@contextmanager
+def engine_trace(operation):
+    """Bridge the app and engine adapters' independent trace contexts."""
+    from ..tracing import headers
+    from iac_agent.tracing import incoming, span
+    parent, session = incoming(headers())
+    with span('engine.embedded.request', 'tool', parent=parent, session_id=session,
+              metadata={'operation': operation}):
+        yield
 
 
 def translate(operation):
@@ -57,7 +69,12 @@ class EmbeddedEngine:
 
     @translate
     def create_run(self, body, key=None):
-        return self.runs.create(body, key)
+        with engine_trace('create_run'):
+            return self.runs.create(body, key)
+
+    @translate
+    def create_receipt(self, key):
+        return self.runs.store.create_receipt(key)
 
     @translate
     def get_run(self, identifier):
@@ -65,7 +82,8 @@ class EmbeddedEngine:
 
     @translate
     def answer_run(self, identifier, body, key=None):
-        return self.runs.answer(identifier, body, key)
+        with engine_trace('answer_run'):
+            return self.runs.answer(identifier, body, key)
 
     @translate
     def artifact(self, identifier, name):

@@ -16,9 +16,10 @@ export interface OperationsSnapshot {
   engine: { mode: 'disabled' | 'http' | 'embedded'; error: { code: string } | null; report: {
     provider: string; validation: string; workflow: string; storage: string; jobs: string;
     langfuse: { configured: boolean; coverage: string; delivery_verified: boolean };
+    tracing?: { provider: 'disabled' | 'langfuse' | 'langsmith'; configured: boolean; coverage: string; delivery_verified: boolean };
     metrics: { configured: boolean };
   } | null };
-  dashboards: { langfuse: string | null; metrics: string | null; logs: string | null };
+  dashboards: { langfuse: string | null; metrics: string | null; logs: string | null; tracing?: string | null };
   summary: { conversations: number; decisions: number; errors: number; average_route_ms: number | null };
   events: { conversation_id: string; at: string; action: string; source: string; elapsed_ms: number;
     run_id?: string; trace_id?: string; error_code?: string; warning_code?: string }[];
@@ -114,7 +115,15 @@ export interface ProjectInspection {
   artifacts: Record<string, string>;
 }
 
+export interface IntakeSnapshot {
+  runtime: 'langgraph'; native_checkpointer: boolean; persistence: string; path: string[];
+  spec: { revision: number; sha256: string; goal: string; request: string; workload: string; profile: string | null;
+    facts: { name: string; quote: string; source_turn: number }[]; assumptions: string[]; changed_fields: string[] };
+  readiness: { status: string; branch: string; proposed_action: string; blocking_questions: string[];
+    design_questions?: string[]; capability_gaps: string[]; checks: { field: string; status: string }[] };
+}
 export interface ConversationBrief {
+  intake?: IntakeSnapshot;
   objective?: string; objective_source?: 'conversation' | 'saved_preference';
   interpreted_request?: string; missing_information?: string[];
   mode?: 'design_only' | 'supported_generation'; regions?: string[]; unsupported?: string[];
@@ -126,6 +135,7 @@ export interface UserMemory {
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
 export interface ConversationSnapshot {
+  intake?: IntakeSnapshot;
   brief?: ConversationBrief;
   output_scope_mismatch?: boolean;
   conversation_id: string;

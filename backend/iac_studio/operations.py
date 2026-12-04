@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 from .contracts import RequestError
 from .engine.remote import NoRedirect
+from .tracing import provider as trace_provider
 
 
 def safe_url(value):
@@ -52,6 +53,10 @@ class OperationsService:
         self.probes = {name: (os.getenv(f'IAC_{name.upper()}_HEALTH_URL', '').strip(),
                              os.getenv(f'IAC_{name.upper()}_HEALTH_TOKEN', '').strip())
                        for name in self.dashboards}
+        self.trace_provider = trace_provider()
+        if self.trace_provider == 'langsmith':
+            self.dashboards['tracing'] = dashboard_url('IAC_LANGSMITH_DASHBOARD_URL')
+            self.probes['langfuse'] = (os.getenv('IAC_LANGSMITH_HEALTH_URL', '').strip(), '')
 
     def _engine(self):
         started = perf_counter()
@@ -85,9 +90,12 @@ class OperationsService:
 
     def _probe(self, name):
         title = {'langfuse': 'Langfuse', 'metrics': 'Metrics service', 'logs': 'Log service'}[name]
+        if name == 'langfuse' and self.trace_provider == 'langsmith':
+            title = 'LangSmith'
         value, token = self.probes[name]
         if not value:
-            linked = bool(self.dashboards[name])
+            linked = bool(self.dashboards.get('tracing') if name == 'langfuse' and self.trace_provider == 'langsmith'
+                          else self.dashboards[name])
             return observation(name, title, 'unverified' if linked else 'not_configured',
                                'Dashboard linked; no health endpoint configured.' if linked else 'No health endpoint configured.')
         url = safe_url(value)
@@ -125,7 +133,9 @@ class OperationsService:
                       *(future.result() for future in services)]
         if report:
             for check in checks:
-                if (check['id'] in {'langfuse', 'metrics'} and report[check['id']]['configured']
+                configured = ((report.get('tracing') or report['langfuse'])['configured']
+                              if check['id'] == 'langfuse' else report['metrics']['configured'])
+                if (check['id'] in {'langfuse', 'metrics'} and configured
                         and check['status'] == 'not_configured'):
                     check.update(status='unverified', detail='Engine exporter configured; service health and trace delivery are not verified.')
         degraded = any(check['status'] == 'down' or (check['id'] == 'engine' and check['status'] == 'unverified') for check in checks)
@@ -158,7 +168,8 @@ class OperationsService:
                 if check['id'] == 'storage':
                     check.update(status='down', detail='Saved activity could not be read.', error_code='STORAGE_UNAVAILABLE')
         return {**result, 'observed_at': health['checked_at'], 'health': health,
-                'app': {'provider': self.model.name if self.model else 'fixture', 'storage': self.repository.storage_label},
+                'app': {'provider': self.model.name if self.model else 'fixture', 'storage': self.repository.storage_label,
+                        'intake_runtime': 'langgraph'},
                 'engine': {'mode': self.engine.mode, 'report': report, 'error': error},
                 'dashboards': self.dashboards}
 

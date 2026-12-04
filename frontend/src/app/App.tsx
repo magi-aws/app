@@ -266,7 +266,7 @@ export default function App() {
           <header className="workspace-heading"><div>
             <h1>{t("Infrastructure")}</h1>
             <p>{t("Describe requirements, review the architecture, and export Terraform.")}</p></div>
-            <span className="workspace-heading-note"><Icon name="cloud" size={15} />{t("AWS infrastructure")}</span>
+            <button type="button" className="button secondary workspace-guide" onClick={() => guide.current?.showModal()}><Icon name="book" size={16} />{t("Quick guide")}</button>
           </header>
           <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
@@ -275,7 +275,7 @@ export default function App() {
           <div className="workspace-panels">
           <section className="assistant" aria-labelledby="assistant-title">
             <header className="section-header"><div className="panel-title"><span className="panel-icon"><Icon name="sparkles" size={19} /></span>
-              <div><h2 id="assistant-title">{t("Assistant")}</h2></div></div>
+              <div><h2 id="assistant-title">{t("Assistant")}</h2><p>{t("Plan your next build")}</p></div></div>
               <button type="button" className="button secondary context-control" aria-label={t("Conversation context")} onClick={() => { assistant.reload(); setMemoryView('conversation'); }}><Icon name="book" size={15} />{t("Context")}</button></header>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
               {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
@@ -313,7 +313,7 @@ export default function App() {
           <section className="result" aria-labelledby="result-title">
             <header className="result-heading">
               <div className="panel-title"><span className="panel-icon neutral"><Icon name="layers" size={19} /></span>
-                <div><h2 id="result-title">{t("Results")}</h2></div></div>
+                <div><h2 id="result-title">{t("Results")}</h2><p>{t("Inspect before you deploy")}</p></div></div>
               {zip && <Download className="export-button" href={zip} label={t("Download Terraform ZIP")}><Icon name="download" size={15} /><span>{t("Download Terraform ZIP")}</span></Download>}
             </header>
             {snapshot && <Progress run={snapshot} />}

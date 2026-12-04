@@ -6,6 +6,7 @@ import re
 from ..contracts import RequestError, conversation
 from ..engine.ports import Engine
 from ..tracing import observe
+from ..budget import limited
 
 
 RUNNING = {'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING'}
@@ -19,6 +20,7 @@ class AssistantTools:
         return self.engine.get_run(state['active_run_id']) if state.get('active_run_id') else None
 
     @observe('tool.engine.generate', 'tool')
+    @limited('tool')
     def delegate(self, state, task_request, key):
         previous = self.active_run(state)
         if previous and previous['status'] in RUNNING:
@@ -28,6 +30,7 @@ class AssistantTools:
                 'runs': [*state['runs'], accepted['run_id']]}
 
     @observe('tool.engine.answer', 'tool')
+    @limited('tool')
     def answer(self, state, text, key):
         run = self.active_run(state)
         if not run or run['status'] != 'WAITING_FOR_INPUT':
@@ -40,6 +43,7 @@ class AssistantTools:
         return {'run_cursor': old_count + 1}
 
     @observe('tool.engine.cost', 'tool')
+    @limited('tool')
     def cost(self, state, text, key):
         run = self.active_run(state)
         if not run or run['status'] != 'SUCCEEDED':
@@ -55,6 +59,7 @@ class AssistantTools:
         return reply, value
 
     @observe('tool.engine.inspect', 'tool')
+    @limited('tool')
     def inspect(self, state, text, key):
         blocks = re.findall(r'```(?:hcl|terraform|tf|json)?\s*\n(.*?)```', text, re.DOTALL | re.IGNORECASE)
         source = '\n'.join(blocks) if blocks else text.strip()

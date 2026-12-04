@@ -4,7 +4,9 @@ from dataclasses import dataclass
 import re
 from .text import normal
 from .brief import CONTINUE, planning_reply, feedback, goal_request
+from .workloads import static_hosting
 
+from ..budget import run_model
 from ..contracts import AgentError
 from ..tracing import observe
 
@@ -202,7 +204,7 @@ class IntentRouter:
             for attempt in range(2):
                 try:
                     decision = parse(
-                        self.model.generate(prompt, {"message": text, **context})
+                        run_model(self.model, prompt, {"message": text, **context})
                     )
                     if brief.get("mode") == "design_only":
                         reply = normal(decision.response)
@@ -258,6 +260,9 @@ class IntentRouter:
 
     def _fixture(self, text, context):
         clean = normal(text)
+        if static_hosting(text):
+            brief = {**context.get('brief', {}), 'language': context.get('brief', {}).get('language', 'vi')}
+            return Decision('advise', planning_reply(brief, text), diagnostic='SCOPE_NOT_SUPPORTED')
         question = context.get("pending_question")
         asking = bool(
             re.search(

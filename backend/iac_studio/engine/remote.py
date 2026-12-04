@@ -84,7 +84,14 @@ class HttpEngine:
                        or type(report[field].get('configured')) is not bool for field in ('langfuse', 'metrics'))):
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid status metadata.')
         # Only expose documented operational fields, never arbitrary upstream data.
+        tracing = report.get('tracing')
+        if tracing is not None and (not isinstance(tracing, dict)
+                or tracing.get('provider') not in {'disabled', 'langfuse', 'langsmith'}
+                or type(tracing.get('configured')) is not bool):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid tracing metadata.')
         return {**{field: report[field] for field in fields},
+                **({'tracing': {'provider': tracing['provider'], 'configured': tracing['configured'],
+                              'coverage': 'agents-models-tools', 'delivery_verified': False}} if tracing else {}),
                 'langfuse': {'configured': report['langfuse']['configured'], 'coverage': report['langfuse'].get('coverage', 'run-summary')
                              if report['langfuse'].get('coverage') in {'run-summary', 'agents-models-tools'} else 'run-summary',
                              'delivery_verified': False},
@@ -101,6 +108,14 @@ class HttpEngine:
 
     def create_run(self, body, key=None):
         return self._request('POST', '/api/v1/runs', body, key)
+
+    def create_receipt(self, key):
+        value = self._request('GET', '/api/v1/run-commands/' + quote(key, safe=''))
+        if (value.get('action') != 'generate' or value.get('status') != 'accepted'
+                or not re.fullmatch('[0-9a-f]{32}', str(value.get('run_id', '')))
+                or not re.fullmatch('[0-9a-f]{64}', str(value.get('request_sha256', '')))):
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'Invalid generation receipt.')
+        return value
 
     def get_run(self, identifier):
         run = self._request('GET', f'/api/v1/runs/{identifier}')

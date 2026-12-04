@@ -38,7 +38,7 @@ def conversation(run: dict) -> list[dict]:
 def snapshot(run: dict) -> dict:
     """Expose engine results through app URLs; never leak engine internals or tokens."""
     fields = ('run_id', 'run_version', 'status', 'stage', 'requirements', 'question_set',
-              'assumptions', 'report', 'error')
+              'assumptions', 'report', 'error', 'execution')
     result = {key: run[key] for key in fields if key in run}
     result['messages'] = conversation(run)
     if run['status'] == 'SUCCEEDED':

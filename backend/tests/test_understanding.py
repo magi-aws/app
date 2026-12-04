@@ -137,6 +137,45 @@ class UnderstandingTests(unittest.TestCase):
         self.assertIn(original, task)
         self.assertEqual("SUCCEEDED", state["run"]["status"])
 
+    def test_cloudformation_requirement_cannot_be_normalized_into_a_terraform_run(self):
+        self.model(interpreted(intent='generate', normalized_request='Create private S3 in Tokyo.',
+                               response='', missing_information=[]))
+        self.tools.delegate = Mock(side_effect=AssertionError('Wrong output format reached the engine'))
+        original = 'Create a CloudFormation template for an S3 bucket in Tokyo.'
+        state = self.service.create({'text': original})
+        self.assertIsNone(state['run'])
+        self.assertEqual(original, state['brief']['objective'])
+        self.assertEqual('SCOPE_NOT_SUPPORTED', state['routes'][-1]['warning_code'])
+        self.assertIn('CloudFormation', state['messages'][-1]['text'])
+        self.tools.delegate.assert_not_called()
+
+    def test_static_landing_page_cannot_be_normalized_into_an_ec2_server(self):
+        self.model(interpreted(intent='generate', normalized_request='Create EC2 t3.medium to host a website in Singapore.',
+                               response='', missing_information=[]))
+        self.tools.delegate = Mock(side_effect=AssertionError('Static-only requirement was replaced'))
+        original = 'Create a static website in Singapore, no EC2.'
+        state = self.service.create({'text': original})
+        self.assertIsNone(state['run'])
+        self.assertEqual(original, state['brief']['objective'])
+        self.assertIn('S3', state['messages'][-1]['text'])
+        self.tools.delegate.assert_not_called()
+
+    def test_reported_fixture_cost_advice_does_not_call_cost_or_generation(self):
+        self.tools.cost = Mock(side_effect=AssertionError('Architecture advice was routed to cost'))
+        self.tools.delegate = Mock(side_effect=AssertionError('Landing page was routed to EC2'))
+        state = self.service.create({'text': 'giờ tôi muốn hosting một cái landing page toàn file tĩnh muốn tối ưu chi phí nhất thì làm như thé nào'})
+        self.assertIsNone(state['run'])
+        self.assertEqual('advise', state['routes'][-1]['action'])
+        self.assertIn('CloudFront', state['messages'][-1]['text'])
+        self.tools.cost.assert_not_called()
+        self.tools.delegate.assert_not_called()
+
+    def test_explicit_negative_cloudformation_mention_does_not_block_terraform(self):
+        self.model(interpreted(intent='generate', normalized_request='Create private S3 in Tokyo.',
+                               response='', missing_information=[]))
+        state = self.settle(self.service.create({'text': 'Create private S3 in Tokyo using Terraform, not CloudFormation templates.'}))
+        self.assertEqual('SUCCEEDED', state['run']['status'])
+
     def test_invented_or_assistant_sourced_facts_fail_closed_after_bounded_repair(self):
         bad = interpreted(facts=[{"name": "region", "value": "Tokyo", "source_turn": 1}])
         model = self.model(bad, bad)

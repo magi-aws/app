@@ -55,6 +55,7 @@ services:
     ports: ['127.0.0.1:3000:3000']
     environment:
       <<: *langfuse
+      HOSTNAME: 0.0.0.0
       NODE_OPTIONS: --max-old-space-size=768
       LANGFUSE_INIT_ORG_ID: magi-local
       LANGFUSE_INIT_ORG_NAME: MAGI Local

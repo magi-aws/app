@@ -9,14 +9,23 @@ and user bubbles omit the redundant visible speaker label.
 
 ## Design and navigation
 
-The UI uses the requested Facebook blue (`--primary: #0866ff`, hover `#0758d9`)
-with locally served Inter, softer corners, restrained surfaces and tactile control states. Dashboard interactions
-reference the public [Cloudflare Kumo sidebar](https://kumo-ui.com/components/sidebar/),
+The UI keeps MAGI blue (`--primary: #0866ff`, hover `#0758d9`) over neutral gray
+surfaces with locally served Inter, compact controls and shared semantic status colors.
+The console layout references [Langfuse's trace explorer](https://langfuse.com/docs/observability/overview),
+the public [Cloudflare Kumo sidebar](https://kumo-ui.com/components/sidebar/),
 [command palette](https://kumo-ui.com/components/command-palette/) and
 [Supabase layout](https://supabase.com/design-system/docs/ui-patterns/layout) /
 [empty states](https://supabase.com/design-system/docs/ui-patterns/empty-states).
 The live authenticated Cloudflare/Supabase dashboards were not available in this
 workspace; public design-system documentation and dashboard examples informed the UI.
+
+Conversation and Results share a bordered workspace with a single vertical divider
+on desktop, giving diagrams and code more width. Panel headers distinguish planning
+from reviewing outputs. Starter rows use small compute/storage/advice icons; choosing
+one still only fills the composer. The empty architecture shows a decorative cloud
+and two resource icons, with explicit not-generated copy and a focus action for chat.
+Observability uses compact status badges, divided metric cells and consistent table
+borders. Light/dark modes share geometry, and the mobile panel selector preserves drafts.
 
 Desktop navigation collapses to an icon rail and peeks on hover/focus without moving
 content. Mobile uses a navigation drawer and Conversation/Results selector. Hash
@@ -189,3 +198,23 @@ details still to confirm. The original goal remains visible separately. Extracte
 facts quote user messages, and the model's interpretation does not grant tool access.
 Outside-topic messages receive a scope notice and preserve the existing project.
 The offline fixture does not provide general semantic topic classification.
+
+## Configured traffic paths
+
+New public website diagrams show Internet/clients outside AWS, with blue arrows
+through the Internet Gateway to EC2. Labels identify the ingress protocol/port;
+arrowheads in both directions represent a request and its stateful reply.
+These paths remain visible with configuration details hidden and in SVG/PNG exports.
+Dashed configuration references still appear through Show configuration.
+
+The exporter requires an explicit public IPv4 address, subnet/route-table
+association, default route to an Internet Gateway in the same VPC, and an attached
+security group allowing public TCP ingress. Evidence references are included in
+`graph.json`. This is configuration inference, not a live connectivity check:
+custom network ACLs, host firewalls and application listeners are not evaluated.
+Isolated templates have no Internet traffic arrows. A co-located S3 bucket does
+not imply an EC2/S3 data path. Internet is a diagram context node, not an AWS
+resource that can be inspected through Resource details.
+
+Stored historical runs retain their immutable diagrams and manifest hashes;
+generate a new run to obtain the new traffic diagram.

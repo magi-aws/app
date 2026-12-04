@@ -61,7 +61,7 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setPeeking(false); }}
       role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
       <div className="brand"><span className="brand-mark"><Icon name="logo" size={25} /></span>
-        <div className="brand-copy"><strong>{t("MAGI")}<span>—</span>{t("AWS")}</strong><small>{t("AWS infrastructure")}</small></div>
+        <div className="brand-copy"><strong>{t("MAGI")}<span>/</span>{t("AWS")}</strong><small>{t("Infrastructure studio")}</small></div>
         <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={onClose}><Icon name="close" /></button>
       </div>
       <button type="button" className="sidebar-search" aria-label={t("Quick search")} onClick={onSearch} title={t("Quick search (/)")}>
@@ -81,12 +81,12 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
         </div>
         <nav className="sidebar-subnav" id="observability-sections" aria-label={t("Observability sections")} hidden={!menusOpen}>
           {operationViews.map((item) => <button key={item.id} type="button" aria-current={page === 'observability' && view === item.id ? 'page' : undefined}
-            onClick={() => onView(item.id)}>{t(item.label)}</button>)}
+            onClick={() => onView(item.id)}><Icon name={item.icon} size={15} />{t(item.label)}</button>)}
         </nav></>}
       </div>
       <nav aria-label={t("Chat history")} className="recent">
         <h2 className="sidebar-label">{t("Recent conversations ")}<span>{history.runs.length ? history.runs.length : ''}</span></h2>
-        {history.runs.length === 0 && <div className="history-empty"><Icon name="chat" size={24} />
+        {history.runs.length === 0 && <div className="history-empty"><Icon name="chat" size={18} />
           <p>{t("No conversations yet")}</p><small>{t("Your saved requests will appear here.")}</small></div>}
         {history.runs.map((run) => <button key={run.id} type="button" className="recent-run"
           aria-current={run.id === history.active ? 'page' : undefined} title={run.prompt}
@@ -106,14 +106,16 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
 }
 
 const starters: { icon: IconName; title: string; description: string; prompt: string; color: string }[] = [
-  { icon: 'server', title: 'Web server infrastructure', description: 'Plan compute, networking and access.', prompt: 'Create a server to run my website.', color: 'peach' },
-  { icon: 'bucket', title: 'Private S3 storage', description: 'Configure a private, versioned bucket.', prompt: 'Create a private S3 bucket with versioning.', color: 'mint' },
-  { icon: 'compass', title: 'Compare AWS services', description: 'Understand EC2 and ECS trade-offs.', prompt: 'What is the difference between EC2 and ECS?', color: 'lavender' },
+  { icon: 'server', title: 'Web server infrastructure', description: 'Plan compute, networking and access.', prompt: 'Create a server to run my website.', color: 'compute' },
+  { icon: 'bucket', title: 'Private S3 storage', description: 'Configure a private, versioned bucket.', prompt: 'Create a private S3 bucket with versioning.', color: 'storage' },
+  { icon: 'compass', title: 'Compare AWS services', description: 'Understand EC2 and ECS trade-offs.', prompt: 'What is the difference between EC2 and ECS?', color: 'advice' },
 ];
 
 export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => void; disabled: boolean }) {
   const { t, locale } = useI18n();
   return <div className="chat-empty">
+    <div className="welcome-mark" aria-hidden="true"><Icon name="logo" size={26} /></div>
+    <span className="welcome-label">{t("Build with MAGI")}</span>
     <h2>{t("What would you like to build?")}</h2>
     <p>{t("Describe your workload or ask about AWS. Review the generated Terraform before deploying.")}</p>
     <div className="starter-prompts" aria-label={t("Suggested starting points")}>
@@ -121,7 +123,6 @@ export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => vo
         onClick={() => onChoose(t(starter.prompt))}>
         <span className={`starter-icon ${starter.color}`}><Icon name={starter.icon} size={19} /></span>
         <span><strong>{t(starter.title)}</strong><small>{t(starter.description)}</small></span>
-        <span className="starter-arrow" aria-hidden="true"><Icon name="arrow" size={17} /></span>
       </button>)}
     </div>
     <p className="starter-hint">{t("Choose a starting point to edit your request.")}</p>

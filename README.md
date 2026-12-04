@@ -10,6 +10,54 @@ See the [module documentation](docs/README.md), [system flows](docs/system-flows
 [conversation and account memory](docs/conversation-memory.md),
 and [backend boundaries and scenario tests](docs/assistant-orchestration.md).
 
+## Compose riêng cho frontend và backend
+
+Chạy từ `app/` (Docker Compose v2.24+):
+
+```bash
+cp .env.compose.example .env.compose
+make up                  # frontend + backend, chat fixture offline
+make backend             # chạy/build riêng BE
+make frontend            # FE và BE cần cho reverse proxy
+make ps
+make logs SERVICE=backend
+make down                # giữ volume và lịch sử
+```
+
+Mở http://127.0.0.1:8088; API trực tiếp ở http://127.0.0.1:8000/docs.
+FE là bản React build phục vụ qua Nginx, `/api` proxy cùng origin tới BE.
+Hai Dockerfile chỉ cần checkout `app`; backend HTTP không cài hoặc khởi động engine.
+Các giá trị `.env` phát triển cũ không được tự dùng làm model cho Compose.
+
+Để sinh Terraform, trước tiên chạy `make up` hoặc `make all` ở
+`../multi-agent-system`, rồi:
+
+```bash
+make connected           # dùng thêm compose.system.yaml
+IAC_TEST_APP_URL=http://127.0.0.1:8088 python3 scripts/compose-smoke.py
+make down-connected
+```
+
+Đặt `IAC_ENGINE_TOKEN` trong `.env.compose` của app bằng `IAC_API_TOKEN` trong
+`.env.compose` của engine. Chỉ BE tham gia mạng `magi-system`; browser không gọi
+engine hoặc MCP trực tiếp. `MAGI_SYSTEM_NETWORK` đổi tên mạng nếu cần chạy nhiều
+stack. Mặc định SQLite và Git history nằm trong volume `app-data`; cấu hình
+`IAC_CONVERSATION_DATABASE_URL` nếu dùng PostgreSQL ngoài.
+
+`APP_LLM_PROVIDER` chọn model của app; cấu hình key/model tương ứng trong chính
+`.env.compose`. Engine có cấu hình riêng. Fixture không gọi LLM tính phí.
+Để trace cả app và engine, đặt `IAC_TRACE_PROVIDER=langsmith`, `IAC_TRACING=1`,
+`LANGSMITH_API_KEY` và `LANGSMITH_ENDPOINT` đúng region trong cả hai file
+`.env.compose`. Chọn `LANGSMITH_PROJECT` hoặc cặp `LANGSMITH_AGENT_ID` /
+`LANGSMITH_AGENT_ENVIRONMENT` đã đăng ký; không đặt cả hai cách.
+`IAC_LANGSMITH_DASHBOARD_URL` là URL dashboard dùng cho nút mở LangSmith.
+Compose dùng OTLP trực tiếp, không cần container observability local.
+Xem [tracing](docs/tracing.md) để cấu hình và kiểm tra; `infra/.env` không được
+tự động đưa toàn bộ vào container. Chỉ chép các biến LangSmith cần thiết.
+Các port, token và auth mặc định chỉ dành cho local; các cổng publish trên loopback.
+`make config` kiểm tra cả hai chế độ mà không in cấu hình chứa credential.
+Không dùng `down -v` nếu cần giữ dữ liệu. Stack test tích hợp cũ bên dưới vẫn được giữ.
+
 ## Docker test stack
 
 Run `python3 scripts/docker-stack.py build --wsl Ubuntu`, then
@@ -226,16 +274,17 @@ metric ranges and log search/level filters are interactive sample layouts. Conne
 show read-only server-managed configuration.
 Traces, charts and logs start with an empty state; **Preview sample data** switches
 to explicitly labelled synthetic design records. These screens are ready for a
-future data adapter; they do not ingest Langfuse, metrics or logs yet. Connection
+future data adapter for metrics, logs and full span timelines. A configured trace
+dashboard shows saved turn IDs and opens LangSmith or Langfuse. Connection
 settings are configured on the backend; the browser does not accept provider credentials.
 
 The Overview reads `GET /api/v1/operations`: saved decision counts, mean route
 latency, recent activity metadata and reported engine configuration. It does not
 return raw conversation text, source or provider keys. `GET /api/v1/observability`
-on the engine reports configuration only; Langfuse's current adapter exports run
-summaries, and exporter delivery is not verified by these endpoints. Old/offline
+on the engine reports configuration only; app and engine instrument agent/model/tool
+spans, and exporter delivery is not verified by these endpoints. Old/offline
 HTTP engines show an explicit missing-status state. Optional dashboard links can
-be set with `IAC_LANGFUSE_DASHBOARD_URL`, `IAC_METRICS_DASHBOARD_URL` and
+be set with `IAC_LANGSMITH_DASHBOARD_URL`, `IAC_LANGFUSE_DASHBOARD_URL`, `IAC_METRICS_DASHBOARD_URL` and
 `IAC_LOGS_DASHBOARD_URL`; URLs with credentials or query strings are excluded.
 PostgreSQL is available for app conversations through `IAC_CONVERSATION_DATABASE_URL`;
 the storage card reports the active adapter. Engine storage remains separate.

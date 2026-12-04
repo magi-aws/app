@@ -49,6 +49,22 @@ class PostgresTests(unittest.TestCase):
                 sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema))
             )
 
+    def test_prepared_generation_receipt_and_budget_recover_transactionally(self):
+        from iac_studio.assistant.repository import digest
+        state, _ = self.repository.create({'text': 'S3'}, 'receipt-create')
+        identifier = state['conversation_id']
+        body = {'text': 'S3', 'context': [], 'expected_version': state['version']}
+        state, token = self.repository.claim(identifier, state['version'], body, 'receipt-turn')
+        self.repository.save_turn_budget(identifier, token, {'used': {'model_calls': 1}})
+        receipt = self.repository.prepare_generation(identifier, token, 'private S3', 'engine-command')
+        accepted = {'run_id': 'a' * 32, 'request_sha256': digest('private S3')}
+        result = self.repository.recover_generation(identifier, receipt, accepted)
+        self.assertIsNone(result['pending'])
+        self.assertEqual(['a' * 32], result['runs'])
+        self.assertEqual(1, result['execution_budget']['used']['model_calls'])
+        self.assertEqual(result, self.repository.replay(identifier, 'receipt-turn', body))
+        self.assertEqual(result, self.repository.recover_generation(identifier, receipt, accepted))
+
     def test_owned_reads_writes_replay_and_parameterized_user_text(self):
         repo = self.repository
         state, created = repo.create({"text": "What's in S3?"}, "same-key")

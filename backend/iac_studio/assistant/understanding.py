@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from ..budget import run_model
 from ..contracts import AgentError
 from .brief import capabilities, regions_in
 from .routing import ACTIONS
@@ -17,7 +18,9 @@ Return ONLY JSON with exactly these fields:
 {"scope":"in_scope","intent":"advise","goal_change":"refine","goal_source_turn":1,
  "normalized_request":"complete current requirement in the user's language","language":"en",
  "facts":[{"name":"execution_duration","value":"exact quote from a user turn","source_turn":1}],
- "missing_information":["an unresolved detail"],"response":"helpful answer or clarification"}
+ "missing_information":["an unresolved detail"],"response":"helpful answer or clarification",
+ "assessment":{"workload":"short workload description","profile":null,
+ "blocking_questions":[],"capability_gaps":[],"assumptions":[]}}
 scope: in_scope, out_of_scope, or unclear.
 intent: advise, generate, answer, cost, or inspect. It is a proposal, never tool permission.
 goal_change: new, refine, or none. new requires an explicit new/replacement goal from the user;
@@ -29,6 +32,21 @@ Short replies may answer known questions; retain execution duration, quantities,
 facts are explicit user facts, never inferred service recommendations. Each value must be an exact
 nonempty quote from its source user turn. Do not turn a question or proposed alternative into a decision.
 normalized_request preserves the full goal and explicit constraints; do not invent missing choices.
+assessment is a bounded handoff proposal, never execution authority. profile is private_s3,
+isolated_network, isolated_ec2, web_server, or null. Static hosting has profile=null and a capability gap.
+blocking_questions contains only questions whose answer can change the next action or design; do not
+include optional wishlist details. Ask one focused question and do not ask for already known facts.
+Re-evaluate blockers on each turn; a resolved blocker disappears while other confirmed facts remain.
+An answer to previous_intake.readiness.blocking_questions refines the current goal. It is not an
+engine answer unless pending_question exists. When the user already requested generation, completing
+intake can propose generate; do not require them to repeat the generation request.
+Record facts with canonical names region, application, size, delivery, image, port when those inputs
+are explicitly given. Values remain exact user quotations. Server size and delivery are needed only
+after a server workload was chosen. Generic website hosting does not establish a running server.
+capability_gaps lists unsupported requirements. assumptions are unconfirmed proposals, not user facts.
+Only chosen requirements belong in capability_gaps. If the user is still choosing between static files
+and a running server, ask about that choice; an unsupported alternative is not a selected requirement.
+For pure knowledge questions use workload="", profile=null and empty lists, preserving the current project specification.
 Topic scope: AWS, Terraform/IaC, cloud architecture, deployment and operation of the user's workload,
 and using this workspace. Comparisons and general technical explanations needed for that design are
 in scope. Greetings and capability questions are in scope. Other requests, even if they mention AWS
@@ -42,6 +60,17 @@ workload-specific measurements or load-test evidence; CPU/RAM specifications are
 If scope is unclear, ask one focused question. If outside scope, do not answer the unrelated request.
 Generation currently supports isolated VPC/EC2, private S3/versioning, or one public HTTP EC2 website
 server with SSM. All other workloads receive useful design guidance and an honest generation limit.
+Static landing pages and Vite/React dist files do not require EC2. Discuss private S3 + CloudFront/OAC
+for AWS hosting; this full static-site template is not implemented. Do not send static hosting requests
+to the EC2 website workflow or ask for instance size/Docker choices. Cost optimization advice is not
+a request for the cost tool on an existing Terraform run. Preserve static-only and low-cost requirements.
+Only the public HTTP website template configures IAM/SSM. Isolated EC2 has no ingress, egress,
+instance profile or SSM network path. A private SSM-only server remains unsupported even if the
+user accepts Terraform instead of CloudFormation. Do not offer validated generation or conversion
+for that workload. Explain its IAM and network requirements as design advice only.
+For unsupported CloudFormation generation requests, explain the design and generation limit;
+do not write a complete CloudFormation template as an advice response. Switching format alone
+does not make an unsupported architecture supported; changing scope needs the user's explicit choice.
 Do not substitute a smaller supported template. Questions about options do not consume a pending answer.
 Use generate only for an explicit supported generation request; normalized_request must then be complete.
 Use answer only for an explicit response to the pending generation question. Cost requires tool evidence;
@@ -63,7 +92,7 @@ def parse(value, turns):
     def invalid(message):
         raise AgentError("MODEL_OUTPUT_INVALID", message)
 
-    if not isinstance(value, dict) or set(value) != KEYS:
+    if not isinstance(value, dict) or set(value) - (KEYS | {'assessment'}) or not KEYS <= value.keys():
         invalid("Interpretation must contain exactly the documented fields.")
     if (value["scope"] not in ("in_scope", "out_of_scope", "unclear")
             or not isinstance(value["intent"], str) or value["intent"] not in ACTIONS
@@ -100,6 +129,16 @@ def parse(value, turns):
     if (not isinstance(missing, list) or len(missing) > 10
             or any(not isinstance(item, str) or not 1 <= len(item) <= 300 for item in missing)):
         invalid("Missing information must be a bounded list of questions.")
+    if 'assessment' in value:
+        assessment = value['assessment']
+        if (not isinstance(assessment, dict) or set(assessment) != {'workload', 'profile', 'blocking_questions', 'capability_gaps', 'assumptions'}
+                or not isinstance(assessment['workload'], str) or len(assessment['workload']) > 500
+                or assessment['profile'] not in (None, 'private_s3', 'isolated_network', 'isolated_ec2', 'web_server')):
+            invalid('Invalid intake assessment or generation profile.')
+        for field in ('blocking_questions', 'capability_gaps', 'assumptions'):
+            values = assessment[field]
+            if not isinstance(values, list) or len(values) > 10 or any(not isinstance(item, str) or not 1 <= len(item) <= 500 for item in values):
+                invalid('Assessment lists must contain bounded nonempty strings.')
     return {**deepcopy(value), "source": "model"}
 
 
@@ -120,13 +159,14 @@ class RequestUnderstanding:
         prompt = PROMPT
         for attempt in range(2):
             try:
-                return parse(self.model.generate(prompt, {
+                return parse(run_model(self.model, prompt, {
                     "message": text, "user_turns": visible, "brief": brief,
                     "conversation": context.get("conversation", []),
                     "pending_question": context.get("pending_question"),
                     "current_run": context.get("run"),
                     "attachments": context.get("attachments", []),
                     "user_memory": context.get("user_memory", {}),
+                    "previous_intake": brief.get('intake'),
                 }), visible)
             except AgentError as error:
                 if error.code != "MODEL_OUTPUT_INVALID":
@@ -151,7 +191,7 @@ def reconcile(previous, analysis, messages):
     if analysis["goal_change"] == "new" or (analysis["goal_change"] == "refine" and not brief.get("objective")):
         origin = next(turn for turn in turns if turn["turn"] == analysis["goal_source_turn"])
         brief.update(objective=origin["text"], objective_turn=origin["turn"], objective_source="conversation",
-                     unsupported=[], regions=regions_in(origin["text"]), decisions={}, updates=[], questions_asked=[])
+                     unsupported=[], tentative_unsupported=[], regions=regions_in(origin["text"]), decisions={}, updates=[], questions_asked=[])
     if brief.get("objective"):
         brief["interpreted_request"] = analysis["normalized_request"]
         brief["missing_information"] = analysis["missing_information"]
@@ -161,8 +201,19 @@ def reconcile(previous, analysis, messages):
         brief["decisions"] = decisions
         # An interpretation can add capability restrictions, never erase previously
         # retained requirements just to authorize a smaller generation template.
-        brief["unsupported"] = list(dict.fromkeys([*brief.get("unsupported", []),
-            *capabilities(brief["objective"]), *capabilities(analysis["normalized_request"])]))
+        assessment = analysis.get('assessment') or {}
+        choosing = (analysis['intent'] == 'advise' and assessment.get('profile') is None
+                    and bool(assessment.get('blocking_questions')) and not assessment.get('capability_gaps'))
+        tentative = list(brief.get('tentative_unsupported', []))
+        if choosing:
+            # Alternatives being discussed are not yet mandatory requirements.
+            # Previously committed restrictions cannot be erased this way.
+            tentative = list(dict.fromkeys([*tentative, *(item for item in capabilities(brief['objective'])
+                                                         if item not in brief.get('unsupported', []))]))
+        brief['tentative_unsupported'] = tentative
+        original = [item for item in capabilities(brief['objective']) if item not in tentative]
+        current = [] if choosing else capabilities(analysis['normalized_request'])
+        brief["unsupported"] = list(dict.fromkeys([*brief.get('unsupported', []), *original, *current]))
         for fact in analysis["facts"]:
             brief["regions"] = list(dict.fromkeys([*brief.get("regions", []), *regions_in(fact["value"])]))
         brief["mode"] = "design_only" if brief["unsupported"] else "supported_generation"

@@ -101,7 +101,9 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [hasData]);
   const engine = data?.engine.report;
-  const traces = engine?.langfuse;
+  const traces = engine?.tracing ?? engine?.langfuse;
+  const langsmith = engine?.tracing?.provider === 'langsmith';
+  const traceDashboard = langsmith ? data?.dashboards.tracing : data?.dashboards.langfuse;
   const events = data?.events.filter((event) => {
     const matches = `${event.conversation_id} ${event.run_id ?? ''} ${event.action} ${actions[event.action] ?? ''} ${event.error_code ?? ''} ${event.source}`
       .toLowerCase().includes(query.toLowerCase().trim());
@@ -120,7 +122,7 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
       {operationViews.map(({ id, label, icon }) => <button key={id} tabIndex={view === id ? 0 : -1}
         aria-current={view === id ? 'page' : undefined} onClick={() => onView(id)}><Icon name={icon} size={17} />{t(label)}</button>)}
     </nav>
-    {view !== 'overview' && view !== 'connections' && !(view === 'traces' && data?.dashboards.langfuse && !preview) && <div className={`preview-banner ${preview ? 'is-preview' : ''}`}>
+    {view !== 'overview' && view !== 'connections' && !(view === 'traces' && traceDashboard && !preview) && <div className={`preview-banner ${preview ? 'is-preview' : ''}`}>
       <div><Icon name={preview ? 'layers' : 'activity'} size={19} /><p><strong>{preview ? t("Design preview · sample data") : t("Data source not connected")}</strong>
         <span>{preview ? t("Synthetic records for reviewing the screen. No live telemetry is displayed.") : t("The screen is ready for a future telemetry data source.")}</span></p></div>
       <button className="button secondary" onClick={() => setPreview((current) => !current)}>{preview ? t("Show empty state") : t("Preview sample data")}</button>
@@ -143,12 +145,12 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
         <div className="operations-section-head"><div><h2 id="connections-title">{t("Your observability stack")}</h2><p>{t("Configuration reported by the app and generation engine.")}</p></div>
           <span className="observed-time">{t("Updated ")}{new Date(data.observed_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</span></div>
         <div className="service-grid">
-          <ServiceCard icon="traces" title={t("Langfuse")} subtitle="Generation tracing"
+          <ServiceCard icon="traces" title={langsmith ? "LangSmith" : t("Langfuse")} subtitle="Generation tracing"
             status={traces ? traces.configured ? t("Enabled") : t("Not configured") : t("Not reported")} tone={traces?.configured ? 'green' : 'neutral'}
-            description={traces?.configured && traces.coverage === 'agents-models-tools' ? t('Agents, model calls and tools are instrumented. Inspect delivery in Langfuse.') : traces?.configured ? t("The engine exports run summaries. Delivery and per-model spans are not verified here.")
-              : t("Connect Langfuse on the engine to review generation run summaries in your trace workspace.")} href={data.dashboards.langfuse}>
+            description={langsmith ? traces?.configured ? t('Agents, model calls and tools export through OpenTelemetry to LangSmith.') : t('Configure LangSmith on the engine to review agent traces.') : traces?.configured && traces.coverage === 'agents-models-tools' ? t('Agents, model calls and tools are instrumented. Inspect delivery in Langfuse.') : traces?.configured ? t("The engine exports run summaries. Delivery and per-model spans are not verified here.")
+              : t("Connect Langfuse on the engine to review generation run summaries in your trace workspace.")} href={traceDashboard}>
             <p>{traces?.coverage === 'agents-models-tools' ? t('Chat turns and engine work share session and trace identifiers.') : t("Enable the engine’s Langfuse adapter with its server-side keys. This adapter currently exports run summaries.")}</p>
-            <p>{t("Dashboard link: ")}<code>{t("IAC_LANGFUSE_DASHBOARD_URL")}</code>{t(" on the app backend.")}</p>
+            <p>{t("Dashboard link: ")}<code>{langsmith ? "IAC_LANGSMITH_DASHBOARD_URL" : t("IAC_LANGFUSE_DASHBOARD_URL")}</code>{t(" on the app backend.")}</p>
           </ServiceCard>
           <ServiceCard icon="activity" title={t("Metrics")} subtitle="OpenTelemetry · Prometheus"
             status={engine?.metrics.configured ? t("Enabled") : t("Not instrumented")}

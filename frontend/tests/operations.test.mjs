@@ -50,6 +50,34 @@ test('configured Langfuse shows real saved trace links and fits mobile without t
   } finally { await page.close(); }
 });
 
+test('LangSmith shows its dashboard and saved trace IDs without inventing provider trace links', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  const traceId = 'c'.repeat(32);
+  try {
+    await page.route('**/api/v1/operations', async route => {
+      const data = await (await route.fetch()).json();
+      data.engine.report.tracing = { provider: 'langsmith', configured: true, coverage: 'agents-models-tools', delivery_verified: false };
+      data.dashboards.tracing = 'https://smith.langchain.com';
+      data.dashboards.langfuse = null;
+      data.events = [{ conversation_id: 'd'.repeat(32), trace_id: traceId, at: '2026-12-03T12:00:00Z', action: 'generate', source: 'fixture', elapsed_ms: 123 }];
+      await route.fulfill({ json: data });
+    });
+    await page.goto(fixture.baseURL);
+    await openOperations(page);
+    await page.getByRole('heading', { name: 'LangSmith', exact: true }).waitFor();
+    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Traces', exact: true }).click();
+    const region = page.getByRole('region', { name: 'Trace explorer' });
+    await region.getByRole('heading', { name: 'LangSmith traces', exact: true }).waitFor();
+    assert.equal(await region.getByRole('link', { name: 'Open LangSmith', exact: true }).getAttribute('href'), 'https://smith.langchain.com');
+    assert.equal(await region.locator('.trace-row').getAttribute('href'), null);
+    await region.getByText(traceId, { exact: true }).waitFor();
+    assert.equal(await region.locator('.trace-row small').evaluateAll(elements =>
+      elements.some(element => element.scrollWidth > element.clientWidth)), false, 'Trace identifiers must fit their own column.');
+    assert.equal(await page.getByText('Data source not connected', { exact: true }).count(), 0);
+    await noOverflow(page);
+  } finally { await page.close(); }
+});
+
 test('larger chat type, navigation and activity preserve the conversation draft', { timeout: 60_000 }, async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const errors = [];

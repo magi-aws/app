@@ -217,6 +217,55 @@ class ConversationRepository:
                        (json.dumps(state, ensure_ascii=False), 'message:' + identifier, key))
             return state
 
+    def prepare_generation(self, identifier, token, text, command_key):
+        """Commit intent before crossing the process boundary; never persist credentials."""
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            if not state.get('pending') or state['pending']['token'] != token:
+                raise RequestError(409, 'STALE_CONVERSATION', 'Message ownership changed.')
+            receipt = {'action': 'generate', 'status': 'prepared', 'key': command_key,
+                       'request_sha256': digest(text), 'turn_token': token,
+                       'message_key': state['pending']['key']}
+            state['action_receipt'] = receipt
+            self._save(db, state)
+            return receipt
+
+    def save_turn_budget(self, identifier, token, budget):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            if not state.get('pending') or state['pending']['token'] != token:
+                raise RequestError(409, 'STALE_CONVERSATION', 'Message ownership changed.')
+            state['execution_budget'] = budget
+            self._save(db, state)
+
+    def recover_generation(self, identifier, expected, accepted):
+        """Attach an independently read receipt, fenced by its original command identity."""
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            receipt = state.get('action_receipt') or {}
+            if receipt.get('key') != expected['key'] or receipt.get('status') not in {'prepared', 'unverified'}:
+                return state
+            pending = state.get('pending')
+            if pending and pending['token'] != receipt['turn_token']:
+                return state
+            if accepted['request_sha256'] != receipt['request_sha256']:
+                raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'Generation receipt does not match this request.')
+            run_id = accepted['run_id']
+            state.update(active_run_id=run_id, run_cursor=1, pending=None)
+            if run_id not in state['runs']:
+                state['runs'].append(run_id)
+            state['action_receipt'] = {**receipt, 'status': 'accepted', 'run_id': run_id, 'recovered': True}
+            state['routes'].append({'at': datetime.now(timezone.utc).isoformat(), 'action': 'generate',
+                                    'source': 'receipt-recovery', 'elapsed_ms': 0, 'run_id': run_id})
+            state['version'] += 1
+            self._save(db, state)
+            db.execute('UPDATE assistant_commands SET response=? WHERE scope=? AND key=?',
+                       (json.dumps(state, ensure_ascii=False), 'message:' + identifier, receipt['message_key']))
+            return state
+
     def sync(self, identifier, run_id, cursor, messages, run=None):
         with closing(self.connect('conversation:' + identifier)) as db, db:
             db.execute('BEGIN IMMEDIATE')

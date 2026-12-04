@@ -1,0 +1,52 @@
+# Standalone app. The optional compose.system.yaml connects a separately running engine.
+name: magi-app
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - 127.0.0.1:${FRONTEND_PORT:-8088}:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/healthz]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env.compose
+        required: false
+    environment:
+      IAC_SERVICE_NAME: magi-app
+      IAC_LLM_PROVIDER: ${APP_LLM_PROVIDER:-fixture}
+      IAC_ENGINE_MODE: disabled
+      IAC_ALLOWED_HOSTS: ${IAC_ALLOWED_HOSTS:-127.0.0.1,localhost,backend,frontend}
+      IAC_AUTH_PROVIDER: ${IAC_AUTH_PROVIDER:-disabled}
+      IAC_VERSION_DIRECTORY: /data/code-versions
+      IAC_LANGFUSE: ${IAC_LANGFUSE:-0}
+      IAC_TRACE_PROVIDER: ${IAC_TRACE_PROVIDER:-langsmith}
+      IAC_TRACING: ${IAC_TRACING:-0}
+      LANGSMITH_TRACING: 'false'
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-}
+      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-}
+      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-}
+    ports:
+      - 127.0.0.1:${BACKEND_PORT:-8000}:8000
+    volumes:
+      - app-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  app-data:

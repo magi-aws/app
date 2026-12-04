@@ -17,6 +17,8 @@ from ..chat import _normalize, _resolve
 from .routing import IntentRouter
 from .brief import from_messages, capabilities, planning_reply
 from ..tracing import observe, span, current_update, trace_id
+from ..budget import Budget, Limits
+from .requirements import build as build_requirements, with_evidence
 
 
 class AssistantService:
@@ -24,11 +26,25 @@ class AssistantService:
         self.repository, self.tools, self.router = repository, tools, router
         self.on_completed = None
         self.memory = memory
+        self.intake_graph = None
         self.understanding = understanding
+        self.budget_limits = Limits.configured('TURN', Limits(4, 12, 150))
 
     def _synchronized(self, identifier):
         for _ in range(3):
             state = self.repository.get(identifier)
+            receipt = state.get('action_receipt')
+            pending = state.get('pending')
+            expired = pending and pending['expires_at'] <= datetime.now(timezone.utc).isoformat()
+            if receipt and ((receipt['status'] == 'prepared' and expired)
+                            or (receipt['status'] == 'unverified' and not pending)):
+                try:
+                    accepted = self.tools.engine.create_receipt(receipt['key'])
+                    state = self.repository.recover_generation(identifier, receipt, accepted)
+                except RequestError as error:
+                    if error.code not in {'COMMAND_NOT_FOUND', 'ROUTE_NOT_FOUND', 'ENGINE_UNAVAILABLE',
+                                          'ENGINE_NOT_CONFIGURED', 'ENGINE_RESPONSE_INVALID'}:
+                        raise
             try:
                 run = self.tools.active_run(state)
             except RequestError as error:
@@ -87,6 +103,13 @@ class AssistantService:
             "routes": state["routes"][-20:],
             "brief": from_messages(state["messages"], state.get("brief")),
             "understanding": state.get("understanding"),
+            "intake": state.get('brief', {}).get('intake'),
+            "requirement_ledger": with_evidence(state.get('requirement_ledger') or build_requirements(
+                from_messages(state['messages'], state.get('brief')), state['messages']), run),
+            "execution_budget": state.get('execution_budget'),
+            "action_receipt": ({key: value for key, value in state['action_receipt'].items()
+                                if key in {'action', 'status', 'run_id', 'recovered'}}
+                               if state.get('action_receipt') else None),
             "output_scope_mismatch": bool(
                 run
                 and from_messages(state["messages"], state.get("brief")).get("mode")
@@ -149,6 +172,11 @@ class AssistantService:
 
     @observe('assistant.turn', 'agent', session_arg=1)
     def message(self, identifier, body, key=None):
+        budget = Budget(self.budget_limits)
+        with budget.activate():
+            return self._message(identifier, body, key, budget)
+
+    def _message(self, identifier, body, key, budget):
         if not isinstance(body, dict) or set(body) != {
             "text",
             "context",
@@ -180,6 +208,7 @@ class AssistantService:
         )
         if token is None:
             return self.get(identifier)
+        budget.persist = lambda value: self.repository.save_turn_budget(identifier, token, value)
         started = perf_counter()
         route = {
             "at": datetime.now(timezone.utc).isoformat(),
@@ -197,30 +226,28 @@ class AssistantService:
         )
         state = {**state, "brief": brief}
         changes, replies = {"brief": brief}, []
+        prepared_receipt = None
         try:
-            understanding = None
-            if self.understanding:
-                from .understanding import reconcile
-
-                previous = previous_brief
-                context = {**self._context({**state, "brief": previous}, run, attachments), "user_memory": profile}
-                understanding = self.understanding.analyze(body["text"], state["messages"], previous, context)
-                if understanding:
-                    brief = reconcile(previous, understanding, state["messages"])
-                    state = {**state, "brief": brief}
-                    changes.update(brief=brief, understanding=understanding)
-                    route.update(understanding_source=understanding["source"], scope=understanding["scope"])
+            from .intake import IntakeGraph
+            if (self.intake_graph is None or self.intake_graph.understanding is not self.understanding
+                    or self.intake_graph.router is not self.router):
+                self.intake_graph = IntakeGraph(self.understanding, self.router)
+            context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile}
+            evaluated = self.intake_graph.run(body['text'], state['messages'], previous_brief, brief, context)
+            brief, understanding, decision = evaluated['brief'], evaluated['analysis'], evaluated['decision']
+            state = {**state, 'brief': brief}
+            changes.update(brief=brief)
+            if understanding:
+                changes['understanding'] = understanding
+                route.update(understanding_source=understanding['source'], scope=understanding['scope'])
+            route.update(intake_status=evaluated['readiness']['status'], graph_path=evaluated['path'],
+                         spec_revision=evaluated['spec']['revision'], spec_sha256=evaluated['spec']['sha256'])
             with span('state.update', input=previous_brief) as state_span:
                 state_span.update(output=brief, metadata={
                     'changed_fields': [name for name in set(previous_brief) | set(brief) if previous_brief.get(name) != brief.get(name)],
                     'pending_question': self._context(state, run, attachments).get('pending_question'),
                     'goal_change': understanding['goal_change'] if understanding else None})
-            decision = self.router.decide(
-                body["text"],
-                {**self._context(state, run, attachments), "user_memory": profile,
-                 "understanding": understanding},
-            )
-            route['proposed_action'] = decision.action
+            route['proposed_action'] = evaluated['readiness']['proposed_action']
             if brief.get("mode") == "design_only" and decision.action in {
                 "generate",
                 "answer",
@@ -228,7 +255,9 @@ class AssistantService:
             }:
                 from .routing import Decision
 
-                if understanding:
+                if any(label in brief.get('unsupported', []) for label in ('CloudFormation output', 'Static website hosting')):
+                    reply = planning_reply(brief, body['text'])
+                elif understanding:
                     reply = (
                         "Mình đã giữ yêu cầu trong ngữ cảnh. Phạm vi này chưa được hỗ trợ sinh Terraform; cần tiếp tục thiết kế và làm rõ thông tin còn thiếu."
                         if brief.get("language") == "vi" else
@@ -246,7 +275,13 @@ class AssistantService:
                 route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
             if decision.action == "generate":
-                if understanding:
+                if evaluated['readiness']['status'] == 'READY':
+                    # The current versioned spec resolves changes/alternatives.
+                    # Keep original user evidence in the audited handoff snapshot,
+                    # rather than reintroducing superseded choices as engine input.
+                    task = (decision.task_request + '\n\nExplicit user facts:\n'
+                            + '\n'.join(fact['quote'] for fact in evaluated['spec']['facts']))
+                elif understanding:
                     task = (decision.task_request + "\n\nOriginal user goal:\n" + brief.get("objective", body["text"])
                             + "\n\nExplicit user facts:\n" + "\n".join(item["value"] for item in brief.get("decisions", {}).values())
                             + "\n\nLatest user message:\n" + body["text"])
@@ -267,6 +302,9 @@ class AssistantService:
                     route.update(action="advise", warning_code="SCOPE_NOT_SUPPORTED")
                     replies = [self._reply(decision.response)]
                 else:
+                    if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
+                        raise RequestError(409, 'ACTION_UNVERIFIED', 'The previous generation must be reconciled before creating another run.')
+                    prepared_receipt = self.repository.prepare_generation(identifier, token, task, command_key)
                     changes.update(self.tools.delegate(state, task, command_key))
                 if changes.get("active_run_id"):
                     route["run_id"] = changes["active_run_id"]
@@ -306,6 +344,14 @@ class AssistantService:
                 }
             ]
         route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
+        if prepared_receipt:
+            accepted_id = changes.get('active_run_id')
+            unverified = route.get('error_code') in {'ENGINE_UNAVAILABLE', 'ENGINE_RESPONSE_INVALID', 'ORCHESTRATION_ERROR'}
+            changes['action_receipt'] = {**prepared_receipt,
+                'status': 'accepted' if accepted_id else 'unverified' if unverified else 'rejected',
+                **({'run_id': accepted_id} if accepted_id else {})}
+        changes['execution_budget'] = budget.snapshot()
+        changes['requirement_ledger'] = build_requirements(brief, state['messages'], state.get('requirement_ledger'))
         if identifier_trace := trace_id():
             route['trace_id'] = identifier_trace
         current_update(metadata={'conversation_id': identifier, 'decision': route,
@@ -326,6 +372,8 @@ class AssistantService:
         return {
             "conversation": history,
             "brief": state.get("brief", {}),
+            "requirement_ledger": build_requirements(state.get('brief', {}), state['messages'],
+                                                     state.get('requirement_ledger')),
             "pending_question": question,
             "attachments": attachments,
             "engine_error": state.get("engine_error"),

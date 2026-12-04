@@ -90,6 +90,25 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     }));
     assert.ok(renderer.drawio && renderer.awsShapes, 'The real Draw.io viewer and AWS shapes must be loaded');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    if (example.id === 'public-web-container') {
+      await frame.getByText('Internet / clients', { exact: true }).waitFor();
+      await frame.getByText('1 · HTTP 80', { exact: true }).waitFor();
+      await frame.getByText('2 · SG allows ingress', { exact: true }).waitFor();
+      assert.equal(await frame.getByText('Security group', { exact: true }).count(), 0);
+      assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 2);
+      // Both the default preview and the image export must retain traffic paths.
+      await page.getByLabel('Export format').selectOption('svg');
+      const downloaded = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download image', exact: true }).click();
+      const source = await readFile(await (await downloaded).path(), 'utf8');
+      assert.match(source, /Internet \/ clients/);
+      assert.match(source, /SG allows ingress/);
+      assert.doesNotMatch(source, /Security group/);
+      await frame.getByText('Internet / clients', { exact: true }).click();
+      assert.equal(await page.getByRole('complementary', { name: 'Resource details' }).count(), 0);
+    } else {
+      assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 0);
+    }
     await page.screenshot({ path: join(output, file('workspace.png')) });
     await page.locator('.drawio-frame').screenshot({ path: join(output, file('diagram.png')) });
 

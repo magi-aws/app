@@ -18,7 +18,8 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
   const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
   const [selection, setSelection] = useState('');
-  const selected = graph?.nodes.find((node) => node.id === selection);
+  const selected = graph?.nodes.find((node) => node.id === selection && node.type !== 'internet');
+  const hasTraffic = graph?.edges?.some((edge) => edge.kind === 'traffic');
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
   }, [selection]);
@@ -48,7 +49,7 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
         {graph?.nodes.length ? <select aria-label={t("Select resource")} value={selected?.id ?? ''} onChange={(event) => setSelection(event.target.value)}>
           <option value="">{t("Select resource")}</option>
-          {graph.nodes.map((node) => <option key={node.id} value={node.id}>{node.id}</option>)}
+          {graph.nodes.filter((node) => node.type !== 'internet').map((node) => <option key={node.id} value={node.id}>{node.id}</option>)}
         </select> : null}
         <div className="zoom-controls">
           <button type="button" aria-label={t("Zoom out")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
@@ -73,7 +74,7 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
       <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => send({ type: 'magi.drawio.open', xml })} />
-      <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{details && t(' Dashed arrows show Terraform references.')}</p>
+      <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
       {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected}
         onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
@@ -84,10 +85,14 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
 export function ArchitecturePlaceholder({ failed, onStart }: { failed: boolean; onStart: () => void }) {
   const { t, locale } = useI18n();
   return <div className="architecture-empty">
-    <div className="architecture-empty-canvas" aria-hidden="true"><span><Icon name="layers" size={34} /></span></div>
+    <div className="architecture-empty-canvas" aria-hidden="true">
+      <span className="blueprint-node blueprint-node-cloud"><Icon name="cloud" size={22} /></span>
+      <span className="blueprint-connector" />
+      <div className="blueprint-branches"><span className="blueprint-node"><Icon name="server" size={22} /></span><span className="blueprint-node"><Icon name="bucket" size={22} /></span></div>
+    </div>
     <strong>{failed ? t("No architecture generated") : t("Your infrastructure starts here")}</strong>
     <p>{failed ? t("Review the run error in the conversation, then adjust your request.") : t("Describe a workload in the assistant. Your architecture diagram will appear after the design is generated.")}</p>
     <button className="button secondary" type="button" onClick={onStart}><Icon name="chat" size={16} />{failed ? t("Return to assistant") : t("Describe infrastructure")}</button>
-    <div className="output-formats"><span>{t("Draw.io diagram")}</span><span>{t("Terraform source")}</span><span>{t("Verification report")}</span></div>
+    <div className="output-formats"><span><Icon name="layers" size={14} />{t("Draw.io diagram")}</span><span><Icon name="code" size={14} />{t("Terraform source")}</span><span><Icon name="shield" size={14} />{t("Verification report")}</span></div>
   </div>;
 }

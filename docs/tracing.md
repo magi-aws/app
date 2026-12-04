@@ -1,7 +1,75 @@
-# Langfuse observability
+# Tracing: LangSmith Cloud and optional Langfuse
 
-The app and engine instrument actual operations using the optional pinned Langfuse
-Python SDK. Tracing is disabled unless `IAC_LANGFUSE=1`. Both services require an
+## LangSmith Cloud (standalone Compose default)
+
+The app and engine export their explicit agent/model/tool spans with an OTLP/HTTP
+exporter. No local observability database, worker or collector is required. Set in
+**both** services' private `.env.compose` files:
+
+```dotenv
+IAC_TRACE_PROVIDER=langsmith
+IAC_TRACING=1
+LANGSMITH_ENDPOINT=https://apac.api.smith.langchain.com
+LANGSMITH_API_KEY=your-private-key
+LANGSMITH_AGENT_ID=your-registered-agent
+LANGSMITH_AGENT_ENVIRONMENT=local
+# Optional for keys spanning multiple workspaces:
+# LANGSMITH_WORKSPACE_ID=your-workspace-uuid
+# App only; copy the actual dashboard URL from LangSmith:
+# IAC_LANGSMITH_DASHBOARD_URL=https://smith.langchain.com/...
+```
+
+Select the API region matching your account. A `LANGSMITH_PROJECT` can be used
+instead of the registered agent/environment pair. Never set both addressing modes.
+`LANGSMITH_AGENT_ID` selects an observability destination; it does not authorize
+agents or replace the app's user identity. Do not paste keys into chat or commit
+the private env files. If credentials are maintained in `infra/.env`, copy only the
+necessary LangSmith fields into each runtime file; the whole infra env is not loaded.
+
+Start `make all` in `multi-agent-system/`, then `make connected` in `app/`.
+Standalone Compose pins `LANGSMITH_TRACING=false` to prevent LangGraph's automatic
+SDK instrumentation from duplicating the explicit spans. `IAC_TRACING=1` controls
+the manual adapter independently. It sends `x-api-key` plus either the project
+header or both agent/environment headers to `${LANGSMITH_ENDPOINT}/otel/v1/traces`.
+Redirects are disabled. The frontend receives neither these headers nor the key.
+
+The app's Observability page displays LangSmith configuration, saved trace IDs and
+the configured dashboard link. It does not construct Langfuse trace URLs for
+LangSmith. `thread_id` and `conversation_id` metadata group turns in one chat.
+W3C propagation, redaction, error handling and the trace boundaries below apply to
+both providers. Cloud ingestion is asynchronous; configured status is not delivery
+proof, so the operations API continues to return `delivery_verified=false`.
+
+`backend/tests/test_langsmith_tracing.py` checks the actual OTLP adapter with an
+in-memory exporter, including an HTTP engine/MCP worker tree, shared thread ID,
+usage attributes, redaction and failure isolation. For a runtime fixture check:
+
+```bash
+IAC_TEST_APP_URL=http://127.0.0.1:8088 python3 scripts/compose-smoke.py
+```
+
+Then inspect that conversation's saved trace ID in LangSmith to verify cloud
+delivery. This check does not call a paid model or apply Terraform.
+
+For API readback of a completed generation, with the backend virtual environment:
+
+```bash
+IAC_TEST_APP_URL=http://127.0.0.1:8088 backend/.venv/bin/python scripts/langsmith-verify.py --conversation CONVERSATION_ID
+```
+
+The verifier resolves the configured destination, polls cloud storage and checks
+one root, every parent link, the shared thread and both service instances. LangSmith
+stores the original W3C ID in `OTEL_TRACE_ID` metadata; its native trace UUID can
+differ. The verifier reports both IDs, without printing credentials.
+
+References: [LangSmith OpenTelemetry](https://docs.langchain.com/langsmith/trace-with-opentelemetry),
+[agent addressing](https://docs.langchain.com/langsmith/log-traces-to-agent).
+
+## Legacy local Langfuse
+
+The app and engine can also instrument operations using the pinned Langfuse
+Python SDK. Set `IAC_TRACE_PROVIDER=langfuse`, `IAC_TRACING=1` (or use the legacy
+`IAC_LANGFUSE=1` flag when no explicit provider is selected). Both services require an
 explicit `LANGFUSE_BASE_URL`, public key and secret key; missing configuration fails
 startup instead of sending data to an implicit cloud destination.
 

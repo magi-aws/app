@@ -2,8 +2,13 @@
 
 import re
 from .text import normal, language
+from .workloads import static_hosting
 
 FEATURES = {
+    "cloudformation": (
+        "CloudFormation output",
+        r"\b(?:cloudformation|cfn)\s+(?:template|stack|output)\b|\b(?:template|stack)\s+(?:cloudformation|cfn)\b",
+    ),
     "multi_region": (
         "Multi-region architecture",
         r"\b(?:multi[ -]region|inter[ -]region|da vung)\b",
@@ -75,7 +80,7 @@ def goal_request(text):
     return bool(
         re.search(
             r"\b(?:objective|requirements|create|generate|build|deploy|host|publish|i want|i need|"
-            r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung)\b",
+            r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung|muon hosting|muon ha tang)\b",
             clean,
         )
     )
@@ -85,11 +90,13 @@ def capabilities(text):
     clean = normal(text)
     # Negative mentions do not request the corresponding feature.
     clean = re.sub(
-        r"\b(?:no|without|khong|khong can|khong dung)\s+(?:eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat)\b",
+        r"\b(?:no|without|not|khong|khong can|khong dung)\s+(?:eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat|cloudformation|cfn)\b",
         "",
         clean,
     )
     found = [label for label, pattern in FEATURES.values() if re.search(pattern, clean)]
+    if static_hosting(text):
+        found.append('Static website hosting')
     regions = regions_in(text)
     if len(regions) > 1 and "Multi-region architecture" not in found:
         found.insert(0, "Multi-region architecture")
@@ -212,6 +219,30 @@ def from_messages(messages, stored=None, preferences=None):
 
 def planning_reply(brief, text):
     vi = brief.get("language") == "vi"
+    if 'Static website hosting' in brief.get('unsupported', []) or static_hosting(text):
+        return (
+            'Với landing page chỉ gồm file tĩnh, nên cân nhắc S3 riêng tư + CloudFront (HTTPS, OAC), '
+            'phục vụ bản build dist/ của Vite/React. Không cần chọn cấu hình máy EC2 cho nhu cầu này. '
+            'Bộ sinh hiện chưa hỗ trợ đầy đủ mẫu static hosting đó; mình giữ yêu cầu và tiếp tục tư vấn, '
+            'không tự thay bằng web server. Chi phí cần tính theo dung lượng, request, traffic và gói sử dụng; '
+            'chưa có báo giá hay tài nguyên được tạo.'
+            if vi else
+            'For a website containing only static files, consider private S3 + CloudFront with HTTPS/OAC, '
+            'serving the Vite/React dist/ build. This workload does not require selecting an EC2 size. '
+            'The generator does not yet support that complete static hosting template. Your requirement '
+            'is retained for design guidance; an EC2 server will not be substituted. Costs depend on '
+            'storage, requests, traffic and the selected plan; no price or deployment is claimed.'
+        )
+    if 'CloudFormation output' in brief.get('unsupported', []):
+        return (
+            'Mình đã giữ yêu cầu CloudFormation. Bộ sinh hiện chỉ xuất Terraform cho các mẫu được hỗ trợ, '
+            'chưa hỗ trợ sinh CloudFormation. Mình có thể tư vấn thiết kế; đổi định dạng không tự làm '
+            'cho kiến trúc chưa hỗ trợ trở thành khả năng đã có.'
+            if vi else
+            'Your CloudFormation requirement is retained. This generator only exports Terraform for '
+            'supported templates; CloudFormation generation is not supported. I can help with the design. '
+            'Switching format alone does not make an unsupported architecture supported.'
+        )
     locations = ", ".join(brief.get("regions", []))
     excluded = ", ".join(brief.get("unsupported", [])[:6])
     audience = brief.get("decisions", {}).get("audience", {}).get("value")
