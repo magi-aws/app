@@ -9,7 +9,7 @@ import tempfile
 from threading import Thread
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from iac_studio.identity import SupabaseAuth, configured_auth
 from iac_studio.contracts import RequestError
@@ -101,6 +101,22 @@ class SupabaseHTTPTests(unittest.TestCase):
                     time.sleep(.01)
                 self.assertEqual('SUCCEEDED', alice['run']['status'])
                 run_id = alice['run']['run_id']
+                deployment_id = 'd' * 32
+                plan_hash = 'a' * 64
+                deployment = {'deployment_id': deployment_id, 'run_id': run_id, 'run_version': 1,
+                              'status': 'AWAITING_APPROVAL', 'expected_account_id': '123456789012',
+                              'plan_sha256': plan_hash, 'actions': []}
+                app.state.engine.get_deployment = lambda _identifier: deployment
+                approve = Mock(return_value={**deployment, 'status': 'APPLYING', 'run_version': 2})
+                app.state.engine.approve_deployment = approve
+                deployment_path = '/api/v1/deployments/' + deployment_id
+                self.assertEqual(200, call(base, deployment_path, token='alice')[0])
+                self.assertEqual(404, call(base, deployment_path, token='bob')[0])
+                approval = {'expected_version': 1, 'plan_sha256': plan_hash, 'confirmation': 'APPLY'}
+                self.assertEqual(404, call(base, deployment_path + '/apply', approval, token='bob')[0])
+                approve.assert_not_called()
+                self.assertEqual(202, call(base, deployment_path + '/apply', approval, token='alice')[0])
+                approve.assert_called_once()
                 for suffix in ['', '/versions']:
                     self.assertEqual(404, call(base, path + suffix, token='bob')[0])
                 versions = call(base, path + '/versions', token='alice')[1]['versions']

@@ -26,6 +26,8 @@ services:
     environment:
       IAC_SERVICE_NAME: magi-app
       IAC_LLM_PROVIDER: ${APP_LLM_PROVIDER:-fixture}
+      IAC_LLM_CALL_MODE: ${IAC_LLM_CALL_MODE:-full}
+      IAC_EC2_ACCESS_POLICY: ${IAC_EC2_ACCESS_POLICY:-require_explicit}
       IAC_ENGINE_MODE: disabled
       IAC_ALLOWED_HOSTS: ${IAC_ALLOWED_HOSTS:-127.0.0.1,localhost,backend,frontend}
       IAC_AUTH_PROVIDER: ${IAC_AUTH_PROVIDER:-disabled}

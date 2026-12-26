@@ -1,6 +1,7 @@
 """Stable app endpoints delegate explicit capabilities; the browser never calls an engine URL."""
 
-from typing import Annotated
+from typing import Annotated, Literal
+import re
 
 from fastapi import FastAPI, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -35,6 +36,20 @@ class RevisionBody(BaseModel):
     edits: list[EditBody] = Field(min_length=1, max_length=100)
 
 
+class DeploymentPlanBody(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    expected_run_version: int = Field(ge=1)
+    expected_account_id: str = Field(min_length=12, max_length=12, pattern=r'^\d{12}$')
+    variables: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+
+class DeploymentApprovalBody(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    expected_version: int = Field(ge=1)
+    plan_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+    confirmation: Literal['APPLY']
+
+
 def body_schema(schema):
     if isinstance(schema, type) and issubclass(schema, BaseModel):
         schema = schema.model_json_schema()
@@ -57,6 +72,23 @@ async def project_body(request, model):
         raise RequestError(400, 'INVALID_PROJECT_INPUT', 'Request does not match the project schema.') from None
 
 
+async def deployment_body(request, model):
+    value, _key = await read_submission(request)
+    try:
+        return model.model_validate(value)
+    except ValidationError:
+        raise RequestError(400, 'INVALID_DEPLOYMENT_INPUT', 'Request does not match the deployment schema.') from None
+
+
+def authorize_deployment_run(request: Request, deployment: dict):
+    run_id = deployment.get('run_id') if isinstance(deployment, dict) else None
+    if not isinstance(run_id, str) or not re.fullmatch(r'[0-9a-f]{32}', run_id):
+        raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid deployment reference.')
+    actor_id = getattr(request.state, 'user_id', None)
+    if actor_id and getattr(request.state, 'role', None) != 'admin':
+        request.app.state.assistant.repository.authorize_engine('runs', run_id)
+
+
 def download(value, name):
     payload, media_type = value
     return Response(payload, media_type=media_type, headers={'Content-Disposition': f'attachment; filename="{name}"'})
@@ -66,6 +98,10 @@ def add_engine_routes(app: FastAPI, engine: Engine):
     @app.get('/api/v1/integrations/engine', tags=['Integrations'])
     def engine_configuration():
         return {'mode': engine.mode, 'configured': engine.mode != 'disabled'}
+
+    @app.get('/api/v1/integrations/deployments', tags=['Integrations'])
+    def deployment_configuration():
+        return engine.deployment_status()
 
     @app.post('/api/v1/runs', status_code=202, tags=['Generation'], openapi_extra=body_schema({
         'type': 'object', 'required': ['text'], 'additionalProperties': False,
@@ -86,6 +122,26 @@ def add_engine_routes(app: FastAPI, engine: Engine):
     async def answer_run(run_id: RunID, request: Request):
         body, key = await read_submission(request)
         return await run_in_threadpool(engine.answer_run, run_id, body, key)
+
+    @app.post('/api/v1/runs/{run_id}/deployments', status_code=202, tags=['Deployments'],
+              openapi_extra=body_schema(DeploymentPlanBody))
+    async def create_deployment(run_id: RunID, request: Request):
+        body = await deployment_body(request, DeploymentPlanBody)
+        return await run_in_threadpool(engine.create_deployment, run_id, body.model_dump())
+
+    @app.get('/api/v1/deployments/{deployment_id}', tags=['Deployments'])
+    def get_deployment(deployment_id: RunID, request: Request):
+        deployment = engine.get_deployment(deployment_id)
+        authorize_deployment_run(request, deployment)
+        return deployment
+
+    @app.post('/api/v1/deployments/{deployment_id}/apply', status_code=202, tags=['Deployments'],
+              openapi_extra=body_schema(DeploymentApprovalBody))
+    async def approve_deployment(deployment_id: RunID, request: Request):
+        body = await deployment_body(request, DeploymentApprovalBody)
+        deployment = await run_in_threadpool(engine.get_deployment, deployment_id)
+        authorize_deployment_run(request, deployment)
+        return await run_in_threadpool(engine.approve_deployment, deployment_id, body.model_dump())
 
     @app.get('/api/v1/runs/{run_id}/artifacts/{filename}', tags=['Generation'])
     def get_artifact(run_id: RunID, filename: ArtifactName):

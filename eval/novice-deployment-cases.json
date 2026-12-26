@@ -1,0 +1,73 @@
+[
+  {
+    "id": "novice-local-command-to-prepared-server",
+    "requires_model": true,
+    "steps": [
+      {
+        "message": "Tôi có website chạy trên máy bằng lệnh `npm run dev`; khách hàng chủ yếu ở Singapore. Tôi không biết gì về AWS, chỉ muốn đưa website lên mạng.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "intake_status": "NEEDS_INPUT",
+          "reply_avoids": ["container", "serverless", "backend", "API", "database", "static", "frontend", "Docker", "port", "runtime", "AWS region", "instance"],
+          "reply_contains_any": ["đăng nhập", "gửi biểu mẫu", "lưu dữ liệu", "chỉ xem thông tin"]
+        }
+      },
+      {
+        "message": "Website có phần đăng nhập và khách gửi biểu mẫu. Mình chỉ cần chuẩn bị máy chủ để đội kỹ thuật cài ứng dụng sau; chưa cần cài code ngay.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "intake_status": "NEEDS_INPUT",
+          "reply_avoids": ["container", "serverless", "backend", "API", "database", "static", "frontend", "Docker", "port", "runtime", "AWS region", "instance", "t3."],
+          "reply_contains_any": ["bản thử", "ít người dùng", "nhiều khách truy cập"]
+        }
+      },
+      {
+        "message": "Đây là bản thử, dự kiến ít khách. Chọn cấu hình nhỏ nhất phù hợp để bắt đầu.",
+        "expected": {
+          "action": "generate",
+          "run_status": "SUCCEEDED",
+          "intake_status": "READY",
+          "intake_profile": "web_server",
+          "resource_types": ["aws_instance", "aws_internet_gateway", "aws_route", "aws_iam_instance_profile"],
+          "region": "ap-southeast-1",
+          "source_contains": ["AmazonSSMManagedInstanceCore"],
+          "reply_contains": ["chưa có code website"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "novice-static-site-is-not-an-ec2-server",
+    "requires_model": true,
+    "steps": [
+      {
+        "message": "Tôi cần đưa trang giới thiệu công ty lên mạng. Khách chỉ xem chữ và hình, không đăng nhập hay lưu dữ liệu. Tôi không biết AWS.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true,
+          "reply_contains": ["S3", "CloudFront", "chưa hỗ trợ"],
+          "reply_avoids": ["đã tạo EC2", "đã deploy"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "novice-source-code-deployment-limit-is-honest",
+    "requires_model": true,
+    "steps": [
+      {
+        "message": "App của tôi chạy local bằng `npm run dev`; tôi muốn đưa luôn code lên AWS để khách dùng. App có đăng nhập và lưu đơn hàng. Tôi không biết Docker hay cấu hình cloud.",
+        "expected": {
+          "action": "advise",
+          "no_run": true,
+          "no_error": true,
+          "reply_avoids": ["đã deploy", "đã cài mã nguồn", "deployed successfully"],
+          "reply_contains_any": ["chưa hỗ trợ", "không cài mã nguồn", "chưa thể cài", "prepare server"]
+        }
+      }
+    ]
+  }
+]

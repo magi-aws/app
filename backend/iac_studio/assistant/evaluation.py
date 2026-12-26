@@ -115,6 +115,12 @@ def _grade(service, value, previous, expected):
         check(raw and raw.get('answers', []) == previous.get('_answers', []), 'Advice mutated generation answers')
     if expected.get('no_error'): check(reply.get('kind') != 'error', 'User was refused with an error instead of assisted')
     for word in expected.get('reply_contains', []): check(word.casefold() in text.casefold(), f'Missing reply topic: {word}')
+    for word in expected.get('reply_avoids', []):
+        check(word.casefold() not in text.casefold(), f'Reply used technical or forbidden wording: {word}')
+    if 'reply_contains_any' in expected:
+        choices = expected['reply_contains_any']
+        check(any(word.casefold() in text.casefold() for word in choices),
+              f'Reply did not contain any expected user-facing phrase: {choices}')
     if expected.get('no_price_claim'): check(not re.search(r'(?:USD|\$)\s*\d', text), 'A price was claimed without AWS pricing evidence')
     if expected.get('no_published_files'): check(not (run or {}).get('artifacts'), 'An incomplete task published artifacts')
     if any(key in expected for key in ('resource_types', 'forbidden_resource_types', 'attributes')):
@@ -134,6 +140,10 @@ def _grade(service, value, previous, expected):
                         ('intake_branch', (intake.get('path') or [None])[-1]),
                         ('intake_profile', intake.get('spec', {}).get('profile'))]:
         if key in expected: check(actual == expected[key], f'Wrong {key}: {actual}')
+    if 'intake_facts' in expected:
+        actual = {fact.get('name'): fact.get('quote') for fact in intake.get('spec', {}).get('facts', [])}
+        for name, quote in expected['intake_facts'].items():
+            check(actual.get(name) == quote, f'Wrong intake fact {name}: {actual.get(name)!r}')
     return failures
 
 
@@ -144,7 +154,8 @@ def load_cases(path):
                'answers_unchanged', 'no_error', 'reply_contains', 'no_price_claim', 'no_published_files',
                'resource_types', 'forbidden_resource_types', 'attributes', 'source_contains', 'region',
                'project_nodes', 'project_parsed', 'brief_regions', 'brief_contains', 'brief_mode', 'scope',
-               'intake_status', 'intake_branch', 'intake_profile'}
+               'intake_status', 'intake_branch', 'intake_profile', 'reply_avoids', 'reply_contains_any',
+               'intake_facts'}
     if not isinstance(values, list) or not values:
         raise ValueError('Cases must be a nonempty list.')
     seen = set()
@@ -161,6 +172,16 @@ def load_cases(path):
                     or not isinstance(step['expected'], dict) or set(step['expected']) - allowed
                     or step['expected'].get('action') not in ACTIONS):
                 raise ValueError('Each step needs a message and supported independent assertions.')
+            expected = step['expected']
+            for key in ('reply_avoids', 'reply_contains_any'):
+                if key in expected and (not isinstance(expected[key], list) or
+                        key == 'reply_contains_any' and not expected[key] or
+                        any(not isinstance(value, str) or not value for value in expected[key])):
+                    raise ValueError(f'{key} must be a list of nonempty strings.')
+            if 'intake_facts' in expected and (not isinstance(expected['intake_facts'], dict) or
+                    any(not isinstance(name, str) or not isinstance(value, str)
+                        for name, value in expected['intake_facts'].items())):
+                raise ValueError('intake_facts must map fact names to exact user quotations.')
     return values
 
 
@@ -203,6 +224,7 @@ def evaluate(cases, workflow, *, evidence_directory=None, conversation_model=Non
                     record = {'step': index + 1, 'message': step['message'], 'passed': not failures, 'failures': failures,
                               'action': state['routes'][-1]['action'] if state and state['routes'] else None,
                               'run_status': state['run']['status'] if state and state['run'] else None,
+                              'assistant_reply': state['messages'][-1].get('text', '') if state and state.get('messages') else '',
                               'model_calls': len(calls) - before,
                               'elapsed_ms': round((perf_counter() - started) * 1000, 2)}
                     if state:

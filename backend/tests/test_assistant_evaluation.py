@@ -48,6 +48,16 @@ class AssistantEvaluationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_cases(path)
 
+    def test_novice_assertion_shapes_are_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cases.json'
+            for expected in ({'action': 'advise', 'reply_avoids': 'container'},
+                             {'action': 'advise', 'reply_contains_any': []},
+                             {'action': 'advise', 'intake_facts': ['Singapore']}):
+                path.write_text(json.dumps([{'id': 'valid', 'steps': [{'message': 'hello', 'expected': expected}]}]))
+                with self.assertRaises(ValueError):
+                    load_cases(path)
+
     def test_succeeded_status_does_not_hide_wrong_generated_resources(self):
         service = Mock()
         service.tools.active_run.return_value = {'files': {'main.tf': 'resource "aws_vpc" "wrong" { cidr_block = "10.0.0.0/16" }'}}
@@ -61,6 +71,19 @@ class AssistantEvaluationTests(unittest.TestCase):
                  'messages': [{'role': 'assistant', 'kind': 'text', 'text': 'Please clarify'}]}
         self.assertIn('Model decision required a clarification fallback',
                       _grade(Mock(), value, None, {'action': 'advise', 'no_run': True}))
+
+    def test_reply_and_intake_fact_assertions_grade_the_novice_dataset(self):
+        value = {'routes': [{'action': 'advise', 'source': 'model'}], 'run': None,
+                 'messages': [{'role': 'assistant', 'kind': 'text',
+                               'text': 'Khách có cần đăng nhập hoặc lưu dữ liệu không?'}],
+                 'intake': {'readiness': {'status': 'NEEDS_INPUT'}, 'path': ['interpret', 'clarify'],
+                            'spec': {'profile': 'web_server', 'facts': [{'name': 'region', 'quote': 'Singapore'}]}}}
+        expected = {'action': 'advise', 'no_run': True, 'intake_status': 'NEEDS_INPUT',
+                    'reply_avoids': ['container', 'serverless'], 'reply_contains_any': ['đăng nhập', 'lưu dữ liệu'],
+                    'intake_profile': 'web_server', 'intake_facts': {'region': 'Singapore'}}
+        self.assertEqual([], _grade(Mock(), value, None, expected))
+        value['messages'][0]['text'] = 'Is it a container or serverless app?'
+        self.assertIn('Reply used technical or forbidden wording: container', _grade(Mock(), value, None, expected))
 
     def test_semantic_scenarios_are_explicitly_skipped_without_a_model(self):
         from iac_agent.workflow import Workflow

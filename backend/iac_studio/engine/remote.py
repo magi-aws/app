@@ -53,6 +53,14 @@ class HttpEngine:
             # Preserve documented client errors, but never reflect upstream bodies,
             # stack traces, auth failures or service credentials to the browser.
             with error:
+                if error.code == 503:
+                    try:
+                        detail = json.loads(error.read(40_001)).get('error', {})
+                        if detail.get('code') == 'DEPLOYMENT_DISABLED':
+                            raise RequestError(503, 'DEPLOYMENT_DISABLED',
+                                               'AWS deployment is disabled on the connected engine.') from None
+                    except (ValueError, AttributeError, TypeError):
+                        pass
                 if 400 <= error.code < 500 and error.code not in {401, 403, 408, 429}:
                     try:
                         detail = json.loads(error.read(40_001)).get('error', {})
@@ -142,6 +150,21 @@ class HttpEngine:
 
     def artifact(self, identifier, name):
         return self._request('GET', f'/api/v1/runs/{identifier}/artifacts/{quote(name, safe="")}', raw=True)
+
+    def deployment_status(self):
+        value = self._request('GET', '/api/v1/deployments/config', limit=65536)
+        if type(value.get('enabled')) is not bool or value.get('approval_required') is not True:
+            raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid deployment settings.')
+        return {'enabled': value['enabled'], 'approval_required': True}
+
+    def create_deployment(self, identifier, body):
+        return self._request('POST', f'/api/v1/runs/{identifier}/deployments', body, timeout=max(self.timeout, 30))
+
+    def get_deployment(self, identifier):
+        return self._request('GET', f'/api/v1/deployments/{identifier}', timeout=max(self.timeout, 30))
+
+    def approve_deployment(self, identifier, body):
+        return self._request('POST', f'/api/v1/deployments/{identifier}/apply', body, timeout=max(self.timeout, 30))
 
     def get_cost(self, identifier):
         return self._request('GET', f'/api/v1/runs/{identifier}/cost')

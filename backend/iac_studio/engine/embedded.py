@@ -2,6 +2,7 @@
 
 from functools import wraps
 from contextlib import contextmanager
+import os
 
 from ..contracts import RequestError
 
@@ -32,13 +33,14 @@ def translate(operation):
 class EmbeddedEngine:
     mode = 'embedded'
 
-    def __init__(self, runs, projects, costs):
-        self.runs, self.projects, self.costs = runs, projects, costs
+    def __init__(self, runs, projects, costs, deployments):
+        self.runs, self.projects, self.costs, self.deployments = runs, projects, costs, deployments
 
     @classmethod
     def configured(cls, database):
         try:
             from iac_agent.costs.service import CostRepository, MonthlyCostService
+            from iac_agent.deployment import DeploymentService
             from iac_agent.projects.repository import SQLiteProjectRepository
             from iac_agent.projects.service import ProjectService
             from iac_agent.service import RunService, RunStore
@@ -47,8 +49,9 @@ class EmbeddedEngine:
         except ImportError:
             raise ValueError('Embedded mode needs iac-agent. Install the embedded extra or use http mode.') from None
         runs = RunService(RunStore(database), configured_workflow(), telemetry=configured_telemetry())
+        deployments = DeploymentService.configured(runs.store, api_token=os.getenv('IAC_API_TOKEN'))
         return cls(runs, ProjectService(SQLiteProjectRepository(database)),
-                   MonthlyCostService(runs.store, CostRepository(database)))
+                   MonthlyCostService(runs.store, CostRepository(database)), deployments)
 
     @translate
     def observability(self):
@@ -91,6 +94,27 @@ class EmbeddedEngine:
         response = _download(self.runs.store.get(identifier), name)
         return response.body, response.media_type
 
+    def deployment_status(self):
+        return {'enabled': self.deployments is not None, 'approval_required': True}
+
+    @translate
+    def create_deployment(self, identifier, body):
+        if self.deployments is None:
+            raise RequestError(503, 'DEPLOYMENT_DISABLED', 'AWS deployment is disabled in this engine.')
+        return self.deployments.create_plan(identifier, body)
+
+    @translate
+    def get_deployment(self, identifier):
+        if self.deployments is None:
+            raise RequestError(503, 'DEPLOYMENT_DISABLED', 'AWS deployment is disabled in this engine.')
+        return self.deployments.get(identifier)
+
+    @translate
+    def approve_deployment(self, identifier, body):
+        if self.deployments is None:
+            raise RequestError(503, 'DEPLOYMENT_DISABLED', 'AWS deployment is disabled in this engine.')
+        return self.deployments.approve(identifier, body)
+
     @translate
     def get_cost(self, identifier):
         return self.costs.get(identifier)
@@ -126,4 +150,6 @@ class EmbeddedEngine:
         return self.projects.export(identifier, revision, name)
 
     def close(self):
+        if self.deployments:
+            self.deployments.close()
         self.runs.close()

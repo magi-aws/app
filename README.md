@@ -9,6 +9,8 @@ The app can run without it, call its standalone HTTP API, or embed its Python pa
 See the [module documentation](docs/README.md), [system flows](docs/system-flows.md),
 [conversation and account memory](docs/conversation-memory.md),
 and [backend boundaries and scenario tests](docs/assistant-orchestration.md).
+The current versions and cross-repository boundaries are summarized in the
+[workspace and repository status](docs/repository-overview.md).
 
 ## Compose riêng cho frontend và backend
 
@@ -44,8 +46,17 @@ engine hoặc MCP trực tiếp. `MAGI_SYSTEM_NETWORK` đổi tên mạng nếu 
 stack. Mặc định SQLite và Git history nằm trong volume `app-data`; cấu hình
 `IAC_CONVERSATION_DATABASE_URL` nếu dùng PostgreSQL ngoài.
 
+Triển khai AWS vẫn tắt mặc định. Để bật, cấu hình Terraform CLI/provider mirror,
+S3 state bucket và AWS workload identity ở `multi-agent-system`; xem
+[`deployment.md`](../multi-agent-system/docs/deployment.md). Khi engine báo tính
+năng đã bật, tab Terraform cho phép tạo plan và chỉ apply sau khi người dùng xem
+thay đổi rồi nhập `APPLY`.
+
 `APP_LLM_PROVIDER` chọn model của app; cấu hình key/model tương ứng trong chính
 `.env.compose`. Engine có cấu hình riêng. Fixture không gọi LLM tính phí.
+Khi dùng embedded engine, `IAC_EC2_ACCESS_POLICY` chọn cách xử lý access EC2 chưa
+được nêu trong yêu cầu: mặc định `require_explicit` sẽ hỏi lại; chỉ dùng
+`assume_isolated` khi đó là chính sách của môi trường.
 Để trace cả app và engine, đặt `IAC_TRACE_PROVIDER=langsmith`, `IAC_TRACING=1`,
 `LANGSMITH_API_KEY` và `LANGSMITH_ENDPOINT` đúng region trong cả hai file
 `.env.compose`. Chọn `LANGSMITH_PROJECT` hoặc cặp `LANGSMITH_AGENT_ID` /

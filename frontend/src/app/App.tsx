@@ -19,8 +19,9 @@ import { useBackendConnection } from './connection';
 import { LoadingState, ServiceState } from '../components/ServiceState';
 import { LanguagePicker } from '../lib/i18n';
 import { WorkspaceLoading } from '../components/WorkspaceLoading';
+import { OperationsConsole } from '../features/console/OperationsConsole';
 
-export default function App() {
+export function LegacyApp() {
   const { t, locale } = useI18n();
   const { user } = useAuth();
   const historyKey = user ? STORAGE_KEY + '.' + user.id : STORAGE_KEY;
@@ -342,4 +343,9 @@ export default function App() {
         onNavigate={(next) => navigate(next.page === 'assistant' ? { ...next, panel: 'conversation' } : next)} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />
     </div>
   );
+}
+
+/** New project-first operations workspace. The previous assistant remains available as LegacyApp. */
+export default function App() {
+  return <OperationsConsole />;
 }

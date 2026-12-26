@@ -64,7 +64,7 @@ class LangSmithTests(unittest.TestCase):
     def test_usage_errors_and_secrets_map_to_langsmith_attributes(self):
         with tracing.span('test.turn','agent',session_id='a'*32):
             with tracing.span('model.generate','generation',model='fixture-model') as span:
-                span.update(input={'api_key':'private-inline','message':'hello'},output={'reasoning_content':'private reasoning'},usage_details={'input':7,'output':3})
+                span.update(input={'api_key':'private-inline','message':'hello'},output={'reasoning_content':'private reasoning'},usage_details={'input':7,'output':3,'cache_read_input':4,'cache_miss_input':3},metadata={'prompt_cache_hit_tokens':4,'prompt_cache_miss_tokens':3})
             try:
                 with tracing.span('broken.tool','tool'): raise RuntimeError('password=private-failure')
             except RuntimeError: pass
@@ -74,6 +74,9 @@ class LangSmithTests(unittest.TestCase):
         self.assertEqual('llm',generation.attributes['langsmith.span.kind'])
         self.assertEqual(7,generation.attributes['gen_ai.usage.input_tokens'])
         self.assertEqual(3,generation.attributes['gen_ai.usage.output_tokens'])
+        self.assertEqual(4,generation.attributes['gen_ai.usage.cache_read.input_tokens'])
+        self.assertEqual(3,generation.attributes['gen_ai.usage.cache_miss.input_tokens'])
+        self.assertEqual(4,generation.attributes['langsmith.metadata.prompt_cache_hit_tokens'])
         encoded=json.dumps([dict(span.attributes) for span in spans])
         for secret in ['private-inline','private reasoning','private-failure']: self.assertNotIn(secret,encoded)
         error=next(span for span in spans if span.name=='broken.tool')

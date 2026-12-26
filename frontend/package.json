@@ -17,12 +17,18 @@
     "test:states": "npm run build && node --test tests/states.test.mjs",
     "test:auth": "npm run build && node --test tests/auth.test.mjs",
     "test:versions": "npm run build && node --test tests/versions.test.mjs",
-    "test:ui": "npm run build && node --test --test-concurrency=2 tests/*.test.mjs"
+    "test:ui": "npm run build && node --test --test-concurrency=2 tests/*.test.mjs",
+    "test:console": "npm run build && node --test tests/console.test.mjs"
   },
   "dependencies": {
+    "@radix-ui/react-dialog": "^1.3.6",
     "@supabase/supabase-js": "^2.120.0",
+    "@xyflow/react": "^13.0.3",
+    "lucide-react": "^1.89.0",
+    "motion": "^15.0.3",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -208,6 +208,55 @@ export async function estimateMonthlyCost(runId: string, usage: MonthlyUsage, ke
   })).json();
 }
 
+export interface DeploymentSettings { enabled: boolean; approval_required: true; }
+export type DeploymentStatus = 'PLANNING' | 'AWAITING_APPROVAL' | 'APPLYING' | 'APPLIED' | 'NO_CHANGES'
+  | 'FAILED' | 'APPLY_FAILED' | 'EXPIRED' | 'RECONCILIATION_REQUIRED';
+export interface DeploymentSnapshot {
+  deployment_id: string;
+  run_id: string;
+  run_version: number;
+  status: DeploymentStatus;
+  expected_account_id: string;
+  account_id?: string;
+  region?: string;
+  plan_sha256?: string;
+  plan_expires_at?: string;
+  actions?: { address: string; actions: string[] }[];
+  action_counts?: { create: number; update: number; delete: number; replace: number; read: number };
+  error?: { code: string; message: string };
+}
+
+export async function getDeploymentSettings(signal?: AbortSignal): Promise<DeploymentSettings> {
+  const response = await request('/api/v1/integrations/deployments', {
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+  });
+  const value = await response.json();
+  if (typeof value?.enabled !== 'boolean' || value?.approval_required !== true) throw new ApiError(502, 'INVALID_RESPONSE', '');
+  return value;
+}
+
+export async function createDeployment(runId: string, expectedRunVersion: number, expectedAccountId: string,
+  variables: Record<string, string>): Promise<DeploymentSnapshot> {
+  return (await request(`/api/v1/runs/${runId}/deployments`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_run_version: expectedRunVersion, expected_account_id: expectedAccountId, variables }),
+    signal: AbortSignal.timeout(15_000),
+  })).json();
+}
+
+export async function getDeployment(id: string, signal: AbortSignal): Promise<DeploymentSnapshot> {
+  return (await request(`/api/v1/deployments/${id}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) })).json();
+}
+
+export async function approveDeployment(value: DeploymentSnapshot): Promise<DeploymentSnapshot> {
+  if (!value.plan_sha256) throw new ApiError(400, 'PLAN_HASH_MISSING', '');
+  return (await request(`/api/v1/deployments/${value.deployment_id}/apply`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_version: value.run_version, plan_sha256: value.plan_sha256, confirmation: 'APPLY' }),
+    signal: AbortSignal.timeout(15_000),
+  })).json();
+}
+
 export interface GraphNode {
   id: string;
   parent: string;

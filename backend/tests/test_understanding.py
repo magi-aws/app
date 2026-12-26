@@ -160,6 +160,20 @@ class UnderstandingTests(unittest.TestCase):
         self.assertIn('S3', state['messages'][-1]['text'])
         self.tools.delegate.assert_not_called()
 
+    def test_plain_read_only_company_page_is_recognized_without_static_hosting_jargon(self):
+        model = self.model(interpreted(language='vi', intent='generate',
+            normalized_request='Create a public EC2 website server in Singapore.', response='', missing_information=[]))
+        text = 'Tôi cần đưa trang giới thiệu công ty lên mạng. Khách chỉ xem chữ và hình, không đăng nhập hay lưu dữ liệu. Tôi không biết AWS.'
+        state = self.service.create({'text': text})
+        reply = state['messages'][-1]['text']
+        self.assertEqual('advise', state['routes'][-1]['action'])
+        self.assertIn('S3', reply)
+        self.assertIn('CloudFront', reply)
+        self.assertIn('chưa hỗ trợ', reply)
+        self.assertNotIn('đã tạo EC2', reply)
+        self.assertIsNone(state['run'])
+        self.assertEqual(1, model.generate.call_count)
+
     def test_reported_fixture_cost_advice_does_not_call_cost_or_generation(self):
         self.tools.cost = Mock(side_effect=AssertionError('Architecture advice was routed to cost'))
         self.tools.delegate = Mock(side_effect=AssertionError('Landing page was routed to EC2'))

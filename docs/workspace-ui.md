@@ -7,6 +7,27 @@ optimistic message; failed sends restore their text and attachments, retaining t
 existing idempotency key for a manual retry. The compact composer grows with text,
 and user bubbles omit the redundant visible speaker label.
 
+## Operations Console components
+
+The project-first Operations Console uses four free MIT components from
+[Arc UI](https://uiarc.dev/): Command Palette, Dialog, Segmented Control and Toast.
+Their local source and license are under `frontend/src/components/arc/`; the shipped
+license is `public/assets/licenses/uiarc-MIT.txt`. See the component directory's
+README for upstream registry links and local adaptations.
+
+Ctrl/Cmd+K opens project, page and action search, including while a filter input is
+focused. `/` opens it outside editable fields. Search uses grouped ranked results,
+arrow keys, Home/End and Enter. Escape or clicking outside closes the modal and
+restores focus. Project creation, resource addition, draft review and run details
+use focus-trapped dialogs. Canvas/List uses a sliding selection with arrow-key
+navigation. Toast feedback can be dismissed and expires after 4.5 seconds.
+
+New controls use EN/VI labels, the console's light/dark colors and reduced-motion
+preferences. Theme variables are scoped to the console. Project creation and
+resource review retain the console's local demo behavior. Creating a project uses
+the region selected in the dialog. `frontend/tests/console.test.mjs` covers these
+interactions, modal focus, localized dark mode and widths from 320 to 1440px.
+
 ## Design and navigation
 
 The UI keeps MAGI blue (`--primary: #0866ff`, hover `#0758d9`) over neutral gray

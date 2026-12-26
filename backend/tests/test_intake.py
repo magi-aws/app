@@ -113,6 +113,84 @@ class IntakeTests(unittest.TestCase):
         with self.assertRaises(AgentError):
             parse(bad, [{'turn': 1, 'text': 'Create infrastructure.'}])
 
+    def test_novice_gets_a_user_observable_question_instead_of_stack_jargon(self):
+        self.model(interpretation(intent='generate', normalized_request='Host my website for customers.',
+            response='', assessment=assessment(None, workload='Website',
+                questions=['Is the app a container image or should it run as serverless functions?'])))
+        state = self.service.create({'text': "I have a website; I don't know AWS and only know npm run dev."})
+        question = state['messages'][-1]['text'].casefold()
+        self.assertEqual('advise', state['routes'][-1]['action'])
+        self.assertEqual('NEEDS_INPUT', state['intake']['readiness']['status'])
+        self.assertIn('sign in', question)
+        self.assertIn('save data', question)
+        self.assertNotIn('container', question)
+        self.assertNotIn('serverless', question)
+        self.assertNotIn('runtime', question)
+        self.assertIsNone(state['run'])
+
+    def test_novice_context_survives_and_rephrases_a_technical_followup(self):
+        self.model(
+            interpretation(intent='generate', normalized_request='Host my app.', response='',
+                assessment=assessment(None, workload='Website',
+                    questions=['Should it be a container image or serverless functions?'])),
+            interpretation(intent='generate', goal_change='refine', goal_source_turn=1,
+                normalized_request='Host my app for customers.', response='',
+                assessment=assessment(None, workload='Website',
+                    questions=['Does it need a backend API and database, or is it a static frontend?'])),
+        )
+        state = self.service.create({'text': "I want to host my app. I don't know cloud terms; I only run npm run dev."})
+        state = self.settle(self.send(state, "I don't know those terms; customers place orders, and my developer will install it after the server is prepared."))
+        question = state['messages'][-1]['text'].casefold()
+        self.assertEqual('NEEDS_INPUT', state['intake']['readiness']['status'])
+        self.assertIn('small trial', question)
+        self.assertIn('few users', question)
+        self.assertNotIn('backend', question)
+        self.assertNotIn('database', question)
+        self.assertNotIn('static frontend', question)
+        self.assertIsNone(state['run'])
+
+    def test_explicit_deployment_goal_hands_off_when_last_blocker_is_answered(self):
+        first_message = 'I want to put my website online. It runs with npm run dev; customers are in Singapore.'
+        second_message = 'Visitors sign in and place orders. My developer will install app code after you prepare the server.'
+        third_message = 'This is a small trial with few users; use the smallest starting size.'
+        self.model(
+            interpretation(intent='generate', normalized_request='Host my website in Singapore and prepare a server.',
+                facts=[{'name': 'application', 'value': 'npm run dev', 'source_turn': 1},
+                       {'name': 'region', 'value': 'Singapore', 'source_turn': 1}],
+                assessment=assessment(None, workload='Website', questions=['What should visitors be able to do?'])),
+            interpretation(intent='advise', goal_change='refine',
+                normalized_request='Host a website server in Singapore; prepare it for my developer.',
+                response='A server can be prepared for your developer. How many visitors do you expect?',
+                facts=[{'name': 'delivery', 'value': 'My developer will install app code after you prepare the server.', 'source_turn': 2}],
+                assessment=assessment('web_server', workload='Website server',
+                    questions=['Is this a small trial or do you expect many visitors?'])),
+            interpretation(intent='advise', goal_change='refine',
+                normalized_request='Prepare a small website server in Singapore for my developer.',
+                response='I have the remaining launch size detail.',
+                facts=[{'name': 'size', 'value': 'This is a small trial with few users; use the smallest starting size.', 'source_turn': 3}],
+                assessment=assessment('web_server', workload='Website server')),
+        )
+        state = self.service.create({'text': first_message})
+        self.assertEqual('NEEDS_INPUT', state['intake']['readiness']['status'])
+        state = self.settle(self.send(state, second_message))
+        self.assertEqual('NEEDS_INPUT', state['intake']['readiness']['status'])
+        state = self.settle(self.send(state, third_message))
+        self.assertEqual('generate', state['routes'][-1]['action'])
+        self.assertEqual('READY', state['intake']['readiness']['status'])
+        self.assertEqual('handoff', state['intake']['path'][-1])
+        self.assertIsNotNone(state['run'])
+
+    def test_local_code_deployment_request_uses_specific_capability_policy(self):
+        model = self.model({'bad': 'shape'}, {'bad': 'shape'})
+        state = self.service.create({'text': 'Ứng dụng chạy bằng npm run dev. Tôi muốn đưa code lên AWS cho khách dùng; có đăng nhập.'})
+        self.assertEqual('advise', state['routes'][-1]['action'])
+        self.assertNotEqual('fallback', state['routes'][-1]['source'])
+        self.assertEqual('CAPABILITY_GAP', state['intake']['readiness']['status'])
+        self.assertIn('chưa thể cài mã nguồn', state['messages'][-1]['text'])
+        self.assertIn('chưa được hỗ trợ', state['messages'][-1]['text'])
+        self.assertIsNone(state['run'])
+        self.assertEqual(0, model.generate.call_count)
+
     def test_unsupported_region_is_reported_as_a_gap_without_silent_substitution(self):
         self.model(interpretation(normalized_request='Create private S3 in us-east-1.',
             assessment=assessment('private_s3')))

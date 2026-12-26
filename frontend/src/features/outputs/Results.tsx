@@ -10,6 +10,7 @@ import { Icon, type IconName } from '../../components/Icon';
 import { navigateViewKeys, outputViews, type OutputView } from '../../app/navigation';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 import { CodeHistory } from './CodeHistory';
+import { DeploymentPanel } from './DeploymentPanel';
 
 type Load<T> = { value: T } | { error: unknown } | null;
 type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
@@ -129,7 +130,7 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
           !sourcePath ? <p className="card-note muted">{t("Terraform source appears here after verification.")}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
-      </section></div>}
+      </section>{!showHistory && <DeploymentPanel run={run} />}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost run={run} /></div>}
       </div>

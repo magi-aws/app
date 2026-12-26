@@ -17,6 +17,10 @@ class DisabledEngine:
 
     create_run = create_receipt = get_run = answer_run = artifact = _unavailable
     observability = knowledge_status = aws_identity = _unavailable
+    create_deployment = get_deployment = approve_deployment = _unavailable
+
+    def deployment_status(self):
+        return {'enabled': False, 'approval_required': True}
     get_cost = calculate_cost = _unavailable
     create_project = get_project = project_history = revise_project = _unavailable
     import_project_zip = project_artifact = _unavailable

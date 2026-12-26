@@ -129,6 +129,9 @@ class IntentRouter:
 
     @observe('router.decision', 'agent')
     def decide(self, text, context):
+        if static_hosting(text):
+            return Decision('advise', planning_reply(context.get('brief', {}), text),
+                            source='policy', diagnostic='SCOPE_NOT_SUPPORTED')
         understanding = context.get("understanding")
         if understanding and understanding["scope"] != "in_scope":
             if understanding["scope"] == "out_of_scope":

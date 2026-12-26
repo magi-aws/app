@@ -148,6 +148,8 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
         with serve(create_web_app(self.root / 'app.sqlite', None)) as base:
             status, config = call(base, '/api/v1/integrations/engine')
             self.assertEqual({'mode': 'disabled', 'configured': False}, config)
+            status, deployments = call(base, '/api/v1/integrations/deployments')
+            self.assertEqual({'enabled': False, 'approval_required': True}, deployments)
             status, value = call(base, '/api/v1/conversations', {'text': 'Tạo S3 private ở Tokyo.'})
             self.assertEqual(200, status)
             self.assertIsNone(value['run'])
@@ -163,6 +165,12 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
             self.assertEqual(401, call(upstream, '/api/v1/runs/' + '0' * 32, token='app-test-token')[0])
             engine = HttpEngine(upstream, token='engine-test-token')
             with serve(create_web_app(self.root / 'app.sqlite', None, engine=engine)) as base:
+                self.assertEqual({'enabled': False, 'approval_required': True},
+                                 call(base, '/api/v1/integrations/deployments')[1])
+                status, rejected = call(base, '/api/v1/runs/' + '0' * 32 + '/deployments', {
+                    'expected_run_version': 1, 'expected_account_id': '123456789012', 'variables': {},
+                })
+                self.assertEqual((503, 'DEPLOYMENT_DISABLED'), (status, rejected['error']['code']))
                 body = {'text': 'Tạo S3 private, bật versioning.'}
                 status, value = call(base, '/api/v1/conversations', body, key='create')
                 self.assertEqual(200, status)

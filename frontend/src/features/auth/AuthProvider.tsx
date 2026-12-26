@@ -12,11 +12,24 @@ export const useAuth = () => useContext(AuthContext);
 let initialization: Promise<SupabaseClient | null> | undefined;
 function initialize() {
   return initialization ??= (async () => {
-    const response = await fetch('/api/v1/auth/config', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new ApiError(response.status, 'AUTH_CONFIG_UNAVAILABLE', '', Number(response.headers.get('Retry-After')) || 0);
-    const config = await response.json();
-    if (config.provider === 'disabled') return null;
-    if (config.provider !== 'supabase' || !config.url || !config.publishable_key) throw new Error('AUTH_CONFIG_INVALID');
+    let response: Response;
+    try {
+      response = await fetch('/api/v1/auth/config', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    } catch (problem) {
+      if (problem instanceof DOMException && problem.name === 'AbortError') throw problem;
+      const code = problem instanceof DOMException && problem.name === 'TimeoutError' ? 'REQUEST_TIMEOUT'
+        : !navigator.onLine ? 'BROWSER_OFFLINE' : 'AUTH_CONFIG_UNAVAILABLE';
+      throw new ApiError(0, code, '');
+    }
+    if (!response.ok) {
+      const retryAfter = Number(response.headers.get('Retry-After')) || 0;
+      throw new ApiError(response.status, 'AUTH_CONFIG_UNAVAILABLE', '', Math.min(300, Math.max(0, retryAfter)));
+    }
+    const config = await response.json().catch(() => null);
+    if (config?.provider === 'disabled') return null;
+    if (config?.provider !== 'supabase' || !config.url || !config.publishable_key) {
+      throw new ApiError(500, 'AUTH_CONFIG_INVALID', '');
+    }
     const { createClient } = await import('@supabase/supabase-js');
     return createClient(config.url, config.publishable_key, { auth: {
       flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true,
@@ -72,6 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [retry]);
   useEffect(() => {
     if (!problem) return;
+    if (problem instanceof ApiError && (problem.code === 'AUTH_CONFIG_INVALID'
+      || problem.status >= 400 && problem.status < 500 && ![408, 429].includes(problem.status))) return;
     const delay = Math.max(5000, problem instanceof ApiError ? problem.retryAfter * 1000 : 0);
     const timer = window.setTimeout(() => setRetry((value) => value + 1), delay);
     return () => window.clearTimeout(timer);

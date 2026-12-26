@@ -16,6 +16,41 @@ async function mockAuth(page, handler) {
   });
 }
 
+for (const [status, heading] of [
+  [502, 'Sign-in service temporarily unavailable'],
+  [504, 'The request took too long'],
+]) test(`auth configuration HTTP ${status} has a safe recovery page`, async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.clock.install();
+    let failed = true;
+    await page.route('**/api/v1/auth/config', route => failed
+      ? route.fulfill({ status, headers: { 'Retry-After': '1' }, json: { error: { code: 'UPSTREAM_FAILURE', message: 'private-provider-details' } } })
+      : route.fulfill({ json: { provider: 'disabled' } }));
+    await page.goto(fixture.baseURL);
+    await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+    assert.equal(await page.getByText('private-provider-details').count(), 0);
+    failed = false;
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('auth configuration network failure has a recovery page and retries cleanly', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.clock.install();
+    let failed = true;
+    await page.route('**/api/v1/auth/config', route => failed ? route.abort('failed')
+      : route.fulfill({ json: { provider: 'disabled' } }));
+    await page.goto(fixture.baseURL);
+    await page.getByRole('heading', { name: 'Sign-in service temporarily unavailable', exact: true }).waitFor();
+    failed = false;
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+  } finally { await page.close(); }
+});
+
 test('registration, validation, forgot password, login, session headers and logout use the Supabase module', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
   try {

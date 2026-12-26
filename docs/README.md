@@ -4,6 +4,7 @@ Start with [system flows](system-flows.md) to see how the modules connect.
 
 | Document | Contents |
 | --- | --- |
+| [Workspace and repository status](repository-overview.md) | Current package versions, checked-out commits, component boundaries and verification status across all three repositories |
 | [Conversation and account memory](conversation-memory.md) | Durable goals, scope preservation, explicit user preferences and cross-session controls |
 | [Code organization](code-organization.md) | Package boundaries and feature/module locations |
 | [Docker, PostgreSQL and MCP](docker-and-mcp.md) | Ubuntu WSL stack, real database tests, documentation retrieval and AWS identity checks |
