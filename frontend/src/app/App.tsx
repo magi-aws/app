@@ -326,12 +326,12 @@ function AssistantWorkspace() {
             {snapshot && isRunning(snapshot.status) && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
             {conversation?.project && <section className="card" aria-label={t("Imported Terraform project")}>
               <header className="card-head"><h3>{t("Imported project · revision ")}{conversation.project.revision}</h3></header>
-              <p className="card-note">{conversation.project.nodes.length}{t(" nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>
+              <p className="card-note">{conversation.project.nodes.length}{t(conversation.project.nodes.length === 1 ? " node · " : " nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>
               <div className="actions card-note">{Object.entries(conversation.project.artifacts).map(([name, href]) =>
                 <Download key={name} href={href}>{name}</Download>)}</div>
             </section>}
             {conversation?.output_scope_mismatch && <p className="notice" role="status">{t("Current artifacts cover a smaller scope. They do not complete the goal saved in this conversation.")}</p>}
-            <Results key={snapshot?.run_id ?? history.active ?? 'new'} run={snapshot} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
+            <Results key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
               onStart={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />

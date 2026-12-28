@@ -92,7 +92,12 @@ class AssistantTools:
         inspection = revision['inspection']
         nodes = [node['id'] for node in inspection['nodes']]
         diagnostics = inspection.get('diagnostics', [])
-        reply = ("Đã đọc Terraform: " if vi else "Inspected Terraform: ") + f"{len(nodes)} nodes, {len(inspection['edges'])} references. "
+        references = len(inspection['edges'])
+        if vi:
+            reply = f"Đã đọc Terraform: {len(nodes)} nút, {references} tham chiếu. "
+        else:
+            reply = (f"Inspected Terraform: {len(nodes)} {'node' if len(nodes) == 1 else 'nodes'}, "
+                     f"{references} {'reference' if references == 1 else 'references'}. ")
         reply += ', '.join(nodes[:20]) + '. '
         reply += (f"Có {len(diagnostics)} diagnostics. Inspection chưa phải Terraform validate hoặc bằng chứng deploy."
                   if vi else f"{len(diagnostics)} diagnostics. Inspection does not establish validation or deployment.")

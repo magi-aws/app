@@ -45,3 +45,36 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   } finally { await page.close(); }
 });
+
+test('open history follows new versions until the user chooses a comparison', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.goto(fixture.baseURL);
+    const version = page.getByLabel('Code version', { exact: true });
+    const base = page.getByLabel('Compare code version', { exact: true });
+    const options = version.locator('option');
+    const generate = async (city) => {
+      await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+    };
+    await generate('Tokyo');
+    await page.locator('.badge.status-succeeded').waitFor();
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'Version history', exact: true }).click();
+    await version.waitFor();
+    const first = await version.inputValue();
+    const single = await page.locator('.code-history').innerText();
+    await generate('Singapore');
+    await options.nth(1).waitFor({ state: 'attached' });
+    const second = await options.first().getAttribute('value');
+    assert.deepEqual([await version.inputValue(), await base.inputValue()], [second, first]);
+    assert.match(single, /Only one version is available. There is nothing to compare yet./);
+    await page.locator('.code-diff .diff-added').filter({ hasText: 'ap-southeast-1' }).waitFor();
+    await version.selectOption(first);
+    await base.selectOption(second);
+    await generate('Frankfurt');
+    await options.nth(2).waitFor({ state: 'attached' });
+    assert.deepEqual([await version.inputValue(), await base.inputValue()], [first, second]);
+    await page.locator('.code-diff .diff-added').filter({ hasText: 'ap-northeast-1' }).waitFor();
+  } finally { await page.close(); }
+});

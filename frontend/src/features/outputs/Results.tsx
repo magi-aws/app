@@ -1,7 +1,7 @@
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
-import { useEffect, useState } from 'react';
-import { getGraph, getTerraform, type Check, type ContextRef, type DiagramGraph, type Snapshot } from '../../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { getGraph, getTerraform, type Check, type ContextRef, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
@@ -11,7 +11,23 @@ import { LoadingState, ServiceState } from '../../components/ServiceState';
 import { CodeHistory } from './CodeHistory';
 import { DeploymentPanel } from './DeploymentPanel';
 
-type Load<T> = { value: T } | { error: unknown } | null;
+function useArtifact<T>(path: string | undefined, load: (path: string, signal: AbortSignal) => Promise<T>, reload: number) {
+  const [result, setResult] = useState<{ path: string } & ({ value: T } | { error: unknown })>();
+  const current = result?.path === path ? result : undefined;
+  const loaded = !!current && 'value' in current;
+  useEffect(() => {
+    if (!path || loaded) return;
+    const controller = new AbortController();
+    setResult(undefined);
+    void load(path, controller.signal).then(
+      (value) => { if (!controller.signal.aborted) setResult({ path, value }); },
+      (error) => { if (!controller.signal.aborted) setResult({ path, error }); },
+    );
+    return () => controller.abort();
+  }, [path, load, reload, loaded]);
+  return current;
+}
+
 type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
 
 const statusLabels: Record<CheckRow['status'], string> = {
@@ -51,12 +67,9 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
   );
 }
 
-export function Results({ run, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void;
+export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void; onStart: () => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
   const { t } = useI18n();
-  const [graph, setGraph] = useState<DiagramGraph>();
-  const [xml, setXml] = useState<Load<string>>(null);
-  const [source, setSource] = useState<Load<string>>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [reload, setReload] = useState(0);
   const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
@@ -65,27 +78,20 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
   const xmlPath = run?.artifacts?.['architecture.drawio'];
   const sourcePath = run?.artifacts?.['main.tf'] ?? run?.artifacts?.['main.tf.json'];
 
+  const graph = useArtifact(graphPath, getGraph, reload);
+  const xml = useArtifact(xmlPath, getTerraform, reload);
+  const source = useArtifact(sourcePath, getTerraform, reload);
+  const wasUnavailable = useRef(engineUnavailable);
   useEffect(() => {
-    const controller = new AbortController();
-    setGraph(undefined);
-    setXml(null);
-    setSource(null);
-    if (graphPath) {
-      void getGraph(graphPath, controller.signal).then((value) => { if (!controller.signal.aborted) setGraph(value); }).catch(() => {
-        // The architecture still renders from the XML if inspector metadata is unavailable.
-      });
-    }
-    function loadText(path: string | undefined, set: (result: Load<string>) => void) {
-      if (!path) return;
-      void getTerraform(path, controller.signal).then(
-        (value) => { if (!controller.signal.aborted) set({ value }); },
-        (error) => { if (!controller.signal.aborted) set({ error }); },
-      );
-    }
-    loadText(xmlPath, setXml);
-    loadText(sourcePath, setSource);
-    return () => controller.abort();
-  }, [graphPath, xmlPath, sourcePath, reload]);
+    if (wasUnavailable.current && !engineUnavailable) setReload((value) => value + 1);
+    wasUnavailable.current = engineUnavailable;
+  }, [engineUnavailable]);
+
+  // History belongs to the conversation, but the other panels belong to one run.
+  useEffect(() => {
+    setCopyStatus('');
+    setVisited(new Set([view]));
+  }, [run?.run_id]);
 
   async function copyTerraform() {
     if (!source || !('value' in source)) return;
@@ -105,7 +111,7 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
       </nav>
       <div className="workspace-view">
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
-        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph} onAttach={onAttach} onAsk={onAsk} /> : <>
+        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} /> : <>
           <header className="card-head"><h3><Icon name="layers" size={16} />{t("AWS Architecture")}</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : t("Not generated")}</span><Download href={xmlPath}>{t("Download .drawio")}</Download></header>
           {xmlPath ? xml && 'error' in xml ? <ServiceState problem={xml.error} onRetry={() => setReload((value) => value + 1)} />
             : <LoadingState label={t("Loading architecture…")} /> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} onStart={onStart} />}
@@ -129,9 +135,9 @@ export function Results({ run, onAttach, onAsk, onStart, conversationId, view, o
           !sourcePath ? <p className="card-note muted">{t("Terraform source appears here after verification.")}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
-      </section>{!showHistory && <DeploymentPanel run={run} />}</div>}
+      </section>{!showHistory && <DeploymentPanel key={run?.run_id} run={run} />}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
-      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost run={run} /></div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost key={run?.run_id} run={run} /></div>}
       </div>
     </>
   );

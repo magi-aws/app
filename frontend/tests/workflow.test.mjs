@@ -395,3 +395,22 @@ test('reply language follows user messages across UI fallback, reload, advice an
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }
 });
+
+test('imported Terraform counts nodes in the project card and assistant reply', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(baseURL);
+    const vpc = 'resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }';
+    for (const [source, count] of [[vpc, '1 node'], [vpc + '\nresource "aws_subnet" "app" { vpc_id = aws_vpc.main.id }', '2 nodes']]) {
+      await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      const card = page.getByRole('region', { name: 'Imported Terraform project' });
+      await card.getByText(new RegExp('^' + count[0] + ' ')).waitFor();
+      assert.ok((await card.innerText()).includes(count + ' · '));
+      assert.ok((await page.getByRole('log').innerText()).includes(count + ','));
+      await page.getByLabel('Interface language').selectOption('vi');
+      assert.ok((await page.getByLabel('Dự án Terraform đã nhập').innerText()).includes(count[0] + ' nút · '));
+      await page.getByLabel('Ngôn ngữ giao diện').selectOption('en');
+    }
+  } finally { await page.close(); }
+});

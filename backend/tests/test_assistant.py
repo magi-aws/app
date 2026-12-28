@@ -145,6 +145,16 @@ class AssistantTests(unittest.TestCase):
         self.assertTrue(state['project']['parsed'])
         self.assertIn('draft.zip', state['project']['artifacts'])
 
+    def test_inspection_node_counts_in_english_and_vietnamese(self):
+        vpc = 'resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }'
+        subnet = 'resource "aws_subnet" "app" { vpc_id = aws_vpc.main.id }'
+        for prompt, one, two in [('Read this Terraform', '1 node,', '2 nodes,'),
+                                 ('Đọc Terraform này', '1 nút,', '2 nút,')]:
+            for source, count in [(vpc, one), (vpc + '\n' + subnet, two)]:
+                with self.subTest(count=count):
+                    state = self.service.create({'text': f'{prompt}:\n```hcl\n{source}\n```'})
+                    self.assertIn(count, state['messages'][-1]['text'])
+
     def test_source_cost_tags_and_command_comments_are_data_for_inspection(self):
         text = '# Run terraform apply after review\nresource "aws_vpc" "main" { tags = { cost = "internal" } }'
         state = self.service.create({'text': text})

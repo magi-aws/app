@@ -118,3 +118,48 @@ test('a previous access failure recovers on return to the tab after backend rest
     assert.equal(writes, 0);
   } finally { await page.close(); }
 });
+
+for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual'} engine reconnection retries only failed artifacts`, async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await page.goto(fixture.baseURL);
+    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create a private S3 bucket with versioning in Tokyo.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const resource = page.getByLabel('Select resource', { exact: true });
+    await resource.waitFor();
+    let offline = true, writes = 0;
+    const requests = { 'graph.json': 0, 'architecture.drawio': 0, 'main.tf': 0 };
+    const error = { code: 'ENGINE_UNAVAILABLE' };
+    page.on('request', request => { if (request.method() === 'POST') writes++; });
+    await page.route('**/api/v1/conversations/*', async route => {
+      if (!offline) return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ json: { ...await response.json(), engine_error: error } });
+    });
+    await page.route('**/api/v1/runs/*/artifacts/*', route => {
+      const file = route.request().url().split('/').at(-1);
+      requests[file]++;
+      if (offline && (!automatic || file === 'main.tf')) return route.fulfill({ status: 503, json: { error } });
+      return route.continue();
+    });
+    await page.reload();
+    const retry = page.getByRole('button', { name: 'Retry engine connection' });
+    await retry.waitFor();
+    if (automatic) {
+      await resource.selectOption({ index: 1 });
+      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    }
+    await page.locator('.result .service-state-unavailable:visible').waitFor();
+    offline = false;
+    if (!automatic) await retry.click();
+    await retry.waitFor({ state: 'hidden' });
+    await page.locator('.result .service-state-unavailable').first().waitFor({ state: 'detached', timeout: 5000 });
+    if (!automatic) await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await resource.waitFor();
+    if (automatic) assert.equal(await resource.inputValue(), 'aws_s3_bucket.app');
+    assert.deepEqual(requests, { 'graph.json': automatic ? 1 : 2, 'architecture.drawio': automatic ? 1 : 2, 'main.tf': 2 });
+    assert.equal(writes, 0);
+  } finally { await page.close(); }
+});
