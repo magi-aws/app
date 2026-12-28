@@ -42,12 +42,15 @@ before(async () => {
   const python = process.env.IAC_TEST_PYTHON || join(backendDirectory, '.venv/bin/python');
   backend = spawn(python, ['-B', '-m', 'iac_studio', '--api-only', '--port', '0', '--db', join(directory, 'test.sqlite')], {
     cwd: backendDirectory,
-    env: { ...process.env, IAC_ENGINE_MODE: 'embedded', IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python',
+    env: { ...process.env, PYTHON_DOTENV_DISABLED: '1',
+      IAC_ENVIRONMENT: 'local', IAC_MANAGED_POSTGRES: '0', IAC_MCP_TERRAFORM_URL: '', IAC_MCP_AWS_KNOWLEDGE_URL: '', IAC_MCP_AWS_API_URL: '', IAC_DEPLOYMENT_ENABLED: '0', IAC_CONVERSATION_DATABASE_URL: '',
+      IAC_TRACE_PROVIDER: 'disabled', IAC_TRACING: '0', IAC_INTAKE_LLM_PROVIDER: 'fixture',
+      IAC_ENGINE_MODE: 'embedded', IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python',
       IAC_AUTH_PROVIDER: 'disabled', IAC_ADMIN_API_TOKEN: '', IAC_MAINTENANCE_MODE: '0', IAC_ALLOWED_ORIGIN: '', IAC_API_TOKEN: 'proxy-test-token', IAC_COST_PROVIDER: 'disabled' },
   });
   const target = await new Promise((resolve, reject) => {
     let output = '';
-    const timeout = setTimeout(() => reject(new Error(`Backend did not start: ${output}`)), 10_000);
+    const timeout = setTimeout(() => reject(new Error(`Backend did not start: ${output}`)), 30_000);
     const read = (chunk) => {
       output += chunk;
       const match = output.match(/Uvicorn running on (http:\/\/127\.0\.0\.1:\d+)/);

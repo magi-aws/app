@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-/** Real Studio + Chromium with isolated data and explicitly offline providers. */
-export async function startBrowserFixture() {
+/** Real Studio + Chromium with isolated data and offline providers unless AWS public docs are explicitly requested. */
+export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_MODE || 'embedded', validation = 'catalog', awsDocs = false, cognito = false, demo = false } = {}) {
   const backend = fileURLToPath(new URL('../../../backend/', import.meta.url));
   const python = process.env.IAC_TEST_PYTHON || join(backend, '.venv', 'bin', 'python');
   await access(python);
@@ -26,7 +26,7 @@ export async function startBrowserFixture() {
   function ready(process) {
     return new Promise((resolve, reject) => {
       let output = '';
-      const timeout = setTimeout(() => reject(new Error(`Backend did not start:\n${output}`)), 10_000);
+      const timeout = setTimeout(() => reject(new Error(`Backend did not start:\n${output}`)), 30_000);
       const listen = (chunk) => {
         output += chunk;
         const match = output.match(/Uvicorn running on (http:\/\/127\.0\.0\.1:\d+)/);
@@ -39,24 +39,41 @@ export async function startBrowserFixture() {
     });
   }
   try {
-    const mode = process.env.IAC_TEST_ENGINE_MODE || 'embedded';
     if (!['http', 'embedded'].includes(mode)) throw new Error('IAC_TEST_ENGINE_MODE must be http or embedded');
-    const env = { ...process.env, IAC_LLM_PROVIDER: 'fixture', IAC_VALIDATION: 'catalog', IAC_WORKFLOW: 'python',
+    if (!['catalog', 'terraform'].includes(validation)) throw new Error('Invalid validation profile');
+    const env = { ...process.env, PYTHON_DOTENV_DISABLED: '1',
+      IAC_ENVIRONMENT: 'local', IAC_MANAGED_POSTGRES: '0', IAC_CLOUDWATCH_EMF: '0',
+      IAC_COGNITO_HTTPS_PROXY: '', IAC_MCP_TERRAFORM_URL: '', IAC_MCP_AWS_API_URL: '',
+      IAC_MCP_AWS_KNOWLEDGE_URL: awsDocs ? 'https://knowledge-mcp.global.api.aws' : '',
+      IAC_LLM_PROVIDER: 'fixture', IAC_INTAKE_LLM_PROVIDER: 'fixture', IAC_LLM_CALL_MODE: 'full',
+      IAC_DEPLOYMENT_ENABLED: '0', IAC_CONVERSATION_DATABASE_URL: '', IAC_TRACE_PROVIDER: 'disabled', IAC_TRACING: '0',
+      IAC_VALIDATION: validation, IAC_WORKFLOW: 'python',
       IAC_ALLOWED_ORIGIN: '', IAC_COST_PROVIDER: 'disabled', IAC_LANGFUSE: '0', IAC_MAINTENANCE_MODE: '0',
       IAC_ADMIN_API_TOKEN: '', IAC_AUTH_PROVIDER: 'disabled', IAC_VERSION_DIRECTORY: join(directory, 'code-versions') };
     let engineURL = '';
     if (mode === 'http') {
-      engineServer = spawn(python, ['-B', '-m', 'iac_agent', '--port', '0', '--db', join(directory, 'engine.sqlite')], {
+      const engineArgs = cognito ? [fileURLToPath(new URL('./sagemaker_engine.py', import.meta.url))] : ['-m', 'iac_agent'];
+      engineServer = spawn(python, ['-B', ...engineArgs, '--port', '0', '--db', join(directory, 'engine.sqlite')], {
         cwd: backend, env: { ...env, IAC_API_TOKEN: 'browser-fixture-engine-token' },
       });
       engineURL = await ready(engineServer);
     }
-    server = spawn(python, ['-B', '-m', 'iac_studio', '--port', '0', '--db', join(directory, 'app.sqlite')], {
+    const args = cognito ? ['-B', fileURLToPath(new URL('./cognito_server.py', import.meta.url)), directory]
+      : ['-B', '-m', 'iac_studio', '--port', '0', '--db', join(directory, 'app.sqlite')];
+    if (demo) {
+      // Keep sample data out of dist, including when browser suites run concurrently.
+      const { build } = await import('vite');
+      const outDir = join(directory, 'demo');
+      await build({ mode: 'demo', logLevel: 'error', build: { outDir } });
+      args.push('--frontend', outDir);
+    }
+    server = spawn(python, args, {
       cwd: backend, env: { ...env, IAC_ENGINE_MODE: mode, IAC_ENGINE_URL: engineURL,
         IAC_ENGINE_TOKEN: 'browser-fixture-engine-token', IAC_API_TOKEN: '' },
     });
     const baseURL = await ready(server);
     browser = await chromium.launch();
-    return { browser, baseURL, close };
+    const sessions = cognito ? JSON.parse(await readFile(join(directory, 'test-sessions.json'), 'utf8')) : null;
+    return { browser, baseURL, close, python, sessions };
   } catch (error) { await close(); throw error; }
 }

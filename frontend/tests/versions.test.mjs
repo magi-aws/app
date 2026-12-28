@@ -19,7 +19,11 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     await versions.waitFor();
     assert.equal(await versions.locator('option').count(), 1);
     await input.fill('Create a private S3 bucket with versioning in Singapore.');
+    // The previous run can still display SUCCEEDED until the next message returns.
+    const sent = page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname.endsWith('/messages'));
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    assert.ok((await sent).ok());
     await page.locator('.badge.status-succeeded').waitFor();
     // A newly generated run opens its own output panel.
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();

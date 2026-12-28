@@ -5,7 +5,9 @@ import Toast from '../../components/arc/toast/toast';
 import { ConsoleDialog } from './ConsoleDialog';
 import { ReactFlow, Background, Controls, MiniMap, Position, Handle, type Node, type Edge, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Activity, ArrowLeft, ArrowRight, Bell, Box, Check, ChevronDown, CircleHelp, Cloud, Database, FolderKanban, GitBranch, Layers, List, Menu, Moon, MoreHorizontal, Network, Plus, Search, Server, Settings, ShieldCheck, Sun, TerminalSquare, X, ZoomIn } from 'lucide-react';
+import '../../styles/operations-console.css';
+import '../../styles/arc.css';
+import { Activity, ArrowLeft, ArrowRight, Box, Check, ChevronDown, CircleHelp, Cloud, Database, FolderKanban, GitBranch, Layers, List, Menu, Moon, MoreHorizontal, Network, Plus, Search, Server, Settings, ShieldCheck, Sun, TerminalSquare, X, ZoomIn } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useI18n } from '../../lib/i18n';
 
@@ -16,7 +18,7 @@ const projects = [
   { name: 'Payments API', slug: 'payments-api', description: 'Payment processing services', region: 'us-west-2', services: 5, icon: '💳', updated: '18 min ago' },
   { name: 'Data Pipeline', slug: 'data-pipeline', description: 'Event ingestion and analytics', region: 'eu-west-1', services: 6, icon: '📊', updated: '1 hour ago' },
 ];
-const initialResources: Resource[] = [
+const resources: Resource[] = [
   { id: 'gateway', name: 'API Gateway', type: 'Gateway', status: 'Healthy', detail: 'Public HTTP ingress · TLS enabled' },
   { id: 'web', name: 'Web Frontend', type: 'Web service', status: 'Healthy', detail: '2 replicas · Node.js 20' },
   { id: 'api', name: 'Core API', type: 'API service', status: 'Healthy', detail: '3 replicas · Python 3.12' },
@@ -64,7 +66,6 @@ export function OperationsConsole() {
   const [logsExpanded, setLogsExpanded] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [viewMode, setViewMode] = useState<'Canvas' | 'List'>('Canvas');
-  const [resources, setResources] = useState(initialResources);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);

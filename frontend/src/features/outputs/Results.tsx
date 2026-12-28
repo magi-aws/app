@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react';
 import { getGraph, getTerraform, type Check, type ContextRef, type DiagramGraph, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
-import { errorMessage } from '../../app/run-state';
 import { MonthlyCost } from './MonthlyCost';
-import { Icon, type IconName } from '../../components/Icon';
+import { Icon } from '../../components/Icon';
 import { navigateViewKeys, outputViews, type OutputView } from '../../app/navigation';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 import { CodeHistory } from './CodeHistory';
@@ -23,7 +22,7 @@ const statusMarks: Record<CheckRow['status'], string> = {
 };
 
 function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const rows: CheckRow[] = run?.report?.checks ?? (run?.requirements?.dod ?? []).map((rule) => ({ ...rule, status: 'PENDING' }));
   const mandatory = rows.filter((row) => row.required);
   const passed = mandatory.filter((row) => row.status === 'PASS').length;
@@ -54,7 +53,7 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
 
 export function Results({ run, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void; onStart: () => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [graph, setGraph] = useState<DiagramGraph>();
   const [xml, setXml] = useState<Load<string>>(null);
   const [source, setSource] = useState<Load<string>>(null);

@@ -17,7 +17,7 @@ export const progressText: Partial<Record<Status, string>> = {
 };
 
 export function Progress({ run }: { run: Snapshot | null }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const current = run ? stageIndex[run.stage ?? run.status] ?? 0 : -1;
   return (
     <ol className="progress" aria-label={t("Run progress")}>
@@ -62,7 +62,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
   focusVersion: number;
   unavailable: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const input = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     function resize() {

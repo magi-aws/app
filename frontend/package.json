@@ -15,10 +15,11 @@
     "test:operations": "npm run build && node --test tests/operations.test.mjs",
     "test:navigation": "npm run build && node --test tests/navigation.test.mjs",
     "test:states": "npm run build && node --test tests/states.test.mjs",
+    "test:aws-local": "npm run build && IAC_TEST_VALIDATION=catalog IAC_TEST_AWS_DOCS=0 node --test --test-concurrency=1 tests/cognito.test.mjs tests/release.test.mjs",
     "test:auth": "npm run build && node --test tests/auth.test.mjs",
     "test:versions": "npm run build && node --test tests/versions.test.mjs",
     "test:ui": "npm run build && node --test --test-concurrency=2 tests/*.test.mjs",
-    "test:console": "npm run build && node --test tests/console.test.mjs"
+    "test:console": "tsc --noEmit && node --test tests/console.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.6",
@@ -26,6 +27,7 @@
     "@xyflow/react": "^13.0.3",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.3",
+    "oidc-client-ts": "3.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "recharts": "^3.11.3"

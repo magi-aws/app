@@ -49,6 +49,72 @@ class PostgresTests(unittest.TestCase):
                 sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(self.schema))
             )
 
+    def test_runtime_schema_checks_issue_no_ddl_and_tls_cannot_downgrade(self):
+        from iac_studio.memory import UserMemory
+        from iac_studio.assistant.postgres import Connection
+
+        UserMemory(self.repository)
+        statements = []
+        execute = Connection.execute
+
+        def record(connection, query, parameters=()):
+            statements.append(query)
+            return execute(connection, query, parameters)
+
+        with patch.object(Connection, "execute", record):
+            UserMemory(PostgresConversationRepository(self.dsn, initialize_schema=False))
+        self.assertEqual(3, len(statements))
+        self.assertTrue(all(sql.startswith("SELECT") for sql in statements))
+        for dsn in ["host=db user=app sslmode=require", "host=db user=app sslmode=verify-full",
+                    "host=db user=magiadmin sslmode=verify-full sslrootcert=/test.crt"]:
+            with self.assertRaises(ValueError):
+                PostgresConversationRepository(dsn, initialize_schema=False, require_tls=True)
+
+    def test_ten_owners_generate_replay_and_reopen_after_restart(self):
+        from iac_studio.identity.context import Actor
+        from iac_studio.identity.cognito import CognitoAuth
+
+        owners = [str(uuid.uuid4()) for _ in range(10)]
+        body = {"text": "Create a private S3 bucket with versioning in Tokyo."}
+        chats = "/api/v1/conversations"
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "IAC_CONVERSATION_DATABASE_URL": self.dsn, "IAC_LLM_PROVIDER": "fixture",
+            "IAC_ENGINE_MODE": "embedded", "IAC_DEPLOYMENT_ENABLED": "0", "IAC_COST_PROVIDER": "disabled",
+            "IAC_AUTH_PROVIDER": "cognito", "IAC_COGNITO_POOL_ID": "us-east-1_Test",
+            "IAC_COGNITO_CLIENT_ID": "testclient", "IAC_COGNITO_DOMAIN_PREFIX": "magi-test",
+        }, clear=True), patch.object(CognitoAuth, "authenticate", lambda _, token: Actor(token, "user")):
+            database = Path(directory) / "test.sqlite"
+
+            def generate(owner):
+                status, state = call(base, chats, body, token=owner, key="same-key")
+                self.assertIn(status, (200, 201, 202), state.get("error"))
+                path = chats + "/" + state["conversation_id"]
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    status, current = call(base, path, token=owner)
+                    self.assertEqual(200, status)
+                    if current.get("run") and current["run"]["status"] in {"SUCCEEDED", "FAILED"}:
+                        break
+                    time.sleep(.1)
+                self.assertEqual("SUCCEEDED", current["run"]["status"])
+                return state["conversation_id"], current["run"]["run_id"]
+
+            with serve(create_web_app(database, None)) as base, ThreadPoolExecutor(max_workers=10) as workers:
+                results = list(workers.map(generate, owners))
+                self.assertEqual(10, len({conversation for conversation, _ in results}))
+                self.assertEqual(10, len({run for _, run in results}))
+
+            with serve(create_web_app(database, None)) as base:
+                for i, (conversation, run) in enumerate(results):
+                    owner, other = owners[i], owners[(i + 1) % len(owners)]
+                    _, replay = call(base, chats, body, token=owner, key="same-key")
+                    self.assertEqual(conversation, replay["conversation_id"])
+                    self.assertEqual(run, replay["run"]["run_id"])
+                    zip_path = "/api/v1/runs/" + run + "/artifacts/terraform.zip"
+                    self.assertEqual(200, call(base, zip_path, token=owner, raw=True)[0])
+                    self.assertEqual(404, call(base, zip_path, token=other, raw=True)[0])
+                    self.assertEqual(404, call(base, chats + "/" + conversation, token=other)[0])
+
     def test_prepared_generation_receipt_and_budget_recover_transactionally(self):
         from iac_studio.assistant.repository import digest
         state, _ = self.repository.create({'text': 'S3'}, 'receipt-create')

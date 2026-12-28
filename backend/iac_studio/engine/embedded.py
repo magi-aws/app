@@ -33,7 +33,7 @@ def translate(operation):
 class EmbeddedEngine:
     mode = 'embedded'
 
-    def __init__(self, runs, projects, costs, deployments):
+    def __init__(self, runs, projects, costs, deployments=None):
         self.runs, self.projects, self.costs, self.deployments = runs, projects, costs, deployments
 
     @classmethod

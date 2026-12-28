@@ -11,7 +11,7 @@ export function QuickSearch({ open, onClose, history, busy, onNavigate, onSelect
   onNavigate: (destination: Destination) => void; onSelectRun: (id: string | null) => void; onGuide: () => void;
   canObserve: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

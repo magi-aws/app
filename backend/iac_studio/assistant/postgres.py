@@ -44,15 +44,29 @@ class Connection:
 class PostgresConversationRepository(ConversationRepository):
     storage_label = "PostgreSQL"
 
-    def __init__(self, dsn):
+    def __init__(self, dsn, *, initialize_schema=True, require_tls=False):
         try:
             import psycopg
         except ImportError:
             raise ValueError(
                 "PostgreSQL requires the backend postgres extra."
             ) from None
+        if require_tls:
+            try:
+                options = psycopg.conninfo.conninfo_to_dict(dsn)
+            except psycopg.Error:
+                raise ValueError("Invalid PostgreSQL connection settings.") from None
+            if (options.get("sslmode") != "verify-full" or not options.get("sslrootcert")
+                    or not options.get("host") or "/" in options["host"]
+                    or not options.get("user") or options["user"] in {"magiadmin", "postgres"}):
+                raise ValueError("A dedicated PostgreSQL role, DNS host and verified TLS are required.")
+        self.initialize_schema = initialize_schema
         self.driver, self.dsn = psycopg, dsn
         with closing(self.connect()) as db, db:
+            if not self.initialize_schema:
+                db.execute("SELECT id, version, payload, owner_id FROM assistant_conversations LIMIT 0")
+                db.execute("SELECT scope, key, request_hash, conversation_id, response FROM assistant_commands LIMIT 0")
+                return
             # Transactional, idempotent schema setup; does not touch existing SQLite data.
             db.execute("SELECT pg_advisory_xact_lock(%s)", (728164230,))
             db.execute("""CREATE TABLE IF NOT EXISTS assistant_conversations (

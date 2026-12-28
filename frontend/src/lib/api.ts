@@ -33,7 +33,7 @@ export async function getSystemStatus(signal: AbortSignal): Promise<SystemHealth
   return (await request('/api/v1/status', { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })).json();
 }
 
-export interface RunState {
+interface RunState {
   run_id: string;
   run_version: number;
   status: Status;
@@ -44,11 +44,6 @@ export interface Question {
   prompt: string;
   reason: string;
   options: { label: string; value: string; description?: string }[];
-}
-
-export interface Answer {
-  question_id: string;
-  value: string;
 }
 
 export interface Check {
@@ -338,35 +333,6 @@ export async function getCodeVersion(conversationId: string, commit: string, sig
 export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal): Promise<{ diff: string }> {
   const query = new URLSearchParams({ target, ...(base ? { base } : {}) });
   return (await request(`/api/v1/conversations/${conversationId}/versions/diff?${query}`, { signal })).json();
-}
-
-async function post<T extends RunState = RunState>(path: string, body: object, key: string): Promise<T> {
-  const response = await request(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify(body),
-  });
-  return response.json();
-}
-
-export function createRun(text: string, key: string) {
-  return post('/api/v1/runs', { text }, key);
-}
-
-export function answerRun(run: Snapshot, questionSet: string, answers: Answer[], key: string) {
-  return post(`/api/v1/runs/${run.run_id}/answers`, {
-    question_set_id: questionSet,
-    expected_run_version: run.run_version,
-    answers,
-  }, key);
-}
-
-export function askAboutRun(run: Snapshot, text: string, context: ContextRef[], key: string) {
-  return post<Snapshot>(`/api/v1/runs/${run.run_id}/chat`, {
-    text,
-    context,
-    expected_run_version: run.run_version,
-  }, key);
 }
 
 export async function getRun(id: string, signal: AbortSignal): Promise<Snapshot> {

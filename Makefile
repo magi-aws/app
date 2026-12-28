@@ -26,3 +26,7 @@ config:
 	$(DC) config --quiet
 	$(CONNECTED) config --quiet
 	$(CONNECTED) -f compose.shared-observability.yaml config --quiet
+
+.PHONY: ci
+ci:
+	if [ -n "$$IAC_TEST_POSTGRES_URL" ]; then bash scripts/ci/test.sh; else bash scripts/ci/postgres.sh; fi

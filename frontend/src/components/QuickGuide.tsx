@@ -9,7 +9,7 @@ const steps: { icon: IconName; title: string; text: string }[] = [
 ];
 
 export const QuickGuide = forwardRef<HTMLDialogElement>(function QuickGuide(_, ref) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return <dialog ref={ref} className="quick-guide" aria-labelledby="guide-title"
     onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="guide-content">

@@ -2,11 +2,11 @@ import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
 import { Composer, Turn, Progress, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
-import { useI18n } from '../lib/i18n';
+import { LanguagePicker, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountControl } from '../features/auth/AccountControl';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, listConversations, createConversation, sendConversationMessage, type ChatMessage, type ContextRef, type Snapshot, type Status } from '../lib/api';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, listConversations, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
 import { Results } from '../features/outputs/Results';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
@@ -17,12 +17,14 @@ import { QuickSearch } from '../components/QuickSearch';
 import { navigateViewKeys, operationViews, outputViews, useNavigation } from './navigation';
 import { useBackendConnection } from './connection';
 import { LoadingState, ServiceState } from '../components/ServiceState';
-import { LanguagePicker } from '../lib/i18n';
 import { WorkspaceLoading } from '../components/WorkspaceLoading';
-import { OperationsConsole } from '../features/console/OperationsConsole';
 
-export function LegacyApp() {
-  const { t, locale } = useI18n();
+const DemoConsole = import.meta.env.DEV || import.meta.env.MODE === 'demo'
+  ? lazy(async () => ({ default: (await import('../features/console/OperationsConsole')).OperationsConsole }))
+  : null;
+
+function AssistantWorkspace() {
+  const { t } = useI18n();
   const { user } = useAuth();
   const historyKey = user ? STORAGE_KEY + '.' + user.id : STORAGE_KEY;
   const [history, setHistory] = useState(() => readHistory(historyKey));
@@ -345,7 +347,9 @@ export function LegacyApp() {
   );
 }
 
-/** New project-first operations workspace. The previous assistant remains available as LegacyApp. */
 export default function App() {
-  return <OperationsConsole />;
+  if (DemoConsole && new URLSearchParams(window.location.search).get('demo') === 'console') {
+    return <Suspense fallback={<WorkspaceLoading />}><DemoConsole /></Suspense>;
+  }
+  return <AssistantWorkspace />;
 }

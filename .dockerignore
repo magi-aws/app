@@ -1,6 +1,13 @@
 .git
+.github
 .iac-agent
 .ruff_cache
+docs
+eval
+scripts
+backend/tests
+frontend/tests
+**/.aws
 **/node_modules
 **/dist
 **/.venv

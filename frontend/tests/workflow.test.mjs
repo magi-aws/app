@@ -199,7 +199,12 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByText('aws_s3_bucket.app is a S3 resource', { exact: false }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), '');
     assert.equal(await page.getByLabel('Attached context').count(), 0);
+    const conversationId = await page.evaluate(() => JSON.parse(localStorage.getItem('iac-studio.runs')).active);
+    const restored = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/v1/conversations/' + conversationId && response.request().method() === 'GET');
     await page.reload();
+    const response = await restored;
+    assert.equal(response.status(), 200, 'Restoring the active conversation must succeed');
     await page.getByText('aws_s3_bucket.app is a S3 resource', { exact: false }).waitFor();
 
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();

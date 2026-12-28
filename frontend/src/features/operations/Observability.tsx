@@ -2,7 +2,6 @@ import { useI18n } from '../../lib/i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 import { getOperations, getSystemStatus, type OperationsSnapshot, type SystemHealth } from '../../lib/api';
 import { Icon, type IconName } from '../../components/Icon';
-import { errorMessage } from '../../app/run-state';
 import { OperationsViews, type OperationsView } from './OperationsViews';
 import { navigateViewKeys, operationViews } from '../../app/navigation';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
@@ -42,7 +41,7 @@ function ServiceCard({ icon, title, subtitle, status, tone = 'neutral', descript
   icon: IconName; title: string; subtitle: string; status: string; tone?: 'neutral' | 'green' | 'amber';
   description: string; href?: string | null; children: ReactNode;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return <article className="service-card">
     <header><span className={`service-symbol tone-${tone}`}><Icon name={icon} size={23} /></span>
       <div><h3>{t(title)}</h3><p>{t(subtitle)}</p></div><span className={`service-status tone-${tone}`}><i />{t(status)}</span></header>

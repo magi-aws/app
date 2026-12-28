@@ -12,6 +12,12 @@ and [backend boundaries and scenario tests](docs/assistant-orchestration.md).
 The current versions and cross-repository boundaries are summarized in the
 [workspace and repository status](docs/repository-overview.md).
 
+[App CI and delivery](.github/workflows/ci.yml) checks the app against the
+reviewed agent commit in `AGENT_SHA`. Run `bash scripts/ci/install.sh` in a
+prepared Python 3.12 environment and `make ci` for the backend, disposable
+PostgreSQL and browser suites. Only this workflow publishes the web and backend
+images. See [setup and staging](https://github.com/magi-aws/infra/blob/main/ci/README.md).
+
 ## Compose riêng cho frontend và backend
 
 Chạy từ `app/` (Docker Compose v2.24+):
@@ -247,9 +253,8 @@ choice is pending and verifies that the original generation still resumes. A fif
 flow checks starter prompts, the keyboard-accessible quick guide, mobile navigation,
 and draft preservation when switching between Conversation and Results.
 
-The UI uses system typography and local SVG controls; it does not load
-fonts or icons from a third-party service at runtime. Previously bundled Manrope
-assets retain their OFL license in `frontend/public/assets/licenses/manrope-OFL.txt`. `WorkspaceChrome.tsx` owns the
+The UI serves Inter and SVG controls locally. The font license is in
+`frontend/public/assets/licenses/inter-OFL.txt`. `WorkspaceChrome.tsx` owns the
 navigation and welcome prompts, `QuickGuide.tsx` the native help dialog, and
 `MessageBody.tsx` escaped text with common emphasis/code formatting. Generation and
 conversation state remain in the existing API and hooks. On narrow screens the two

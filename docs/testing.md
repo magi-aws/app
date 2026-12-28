@@ -41,6 +41,51 @@ Playwright image). Loopback test servers need socket permission. Run browser sui
 with limited file concurrency on small CI machines; `test:ui` uses two suites at once.
 Tests clean up their processes and temporary SQLite/Git directories.
 
+## Local AWS integration checks
+
+From `app/`, use Python 3.12, uv, Node 22.12+, Git and a sibling checkout of
+`multi-agent-system`. The setup downloads dependencies. Once installed, the
+following browser tests need only loopback networking. No AWS account, Docker
+daemon, GPU, DeepSeek key or Terraform binary is required.
+
+```bash
+IAC_ENGINE_MODE=embedded bash scripts/setup.sh
+(cd frontend && npx playwright install chromium)
+(cd frontend && npm run test:aws-local)
+```
+
+The embedded setup installs the engine in the test interpreter. The two checks
+actually start separate HTTP processes for the backend and engine. Chromium
+exercises authorization code + PKCE, refresh, logout, wrong callback state,
+access-token validation, account isolation, a private S3 request in Vietnamese,
+and ZIP contents and hashes. Cognito uses a local OIDC simulation and test
+signing keys. The SageMaker SDK and documentation lookup are test doubles.
+The second check uses a fixture model. Both disable Terraform deployment.
+Use the separate release check below to opt into public documentation.
+
+To exercise real PostgreSQL, set `IAC_TEST_POSTGRES_URL` to a disposable local
+database whose test role can create schemas. Each case creates and removes a
+unique schema. The suite skips those tests if the variable is unset.
+
+```bash
+uv pip install --python backend/.venv/bin/python --editable 'backend[postgres,cognito,sagemaker]'
+PYTHON_DOTENV_DISABLED=1 IAC_LLM_PROVIDER=fixture IAC_DEPLOYMENT_ENABLED=0 \
+  backend/.venv/bin/python -m unittest discover -s backend/tests -v
+```
+
+The ten-owner test uses a short concurrent burst and restarts the app with
+the same local files. It does not measure sustained load or loss of a task volume.
+
+## Browser release check
+
+From `app/frontend`, run `npm run build && node --test tests/release.test.mjs`. Chromium submits a Vietnamese S3 request through the app to a separate HTTP engine. It compares the rendered Terraform with the downloaded ZIP, verifies artifact hashes and checks that AWS deployment is disabled. The default uses a fixture model, catalog validation and no MCP endpoints.
+
+To exercise real Terraform validation, point `IAC_PROVIDER_MIRROR` and `IAC_PROVIDER_LOCKFILE` at an absolute local provider mirror and its matching lockfile. For the optional public AWS Knowledge MCP lookup, install the MCP extra in the test interpreter and set `IAC_TEST_AWS_DOCS=1`. Only public service names and a fixed search phrase are sent. The fixture requests documentation automatically. This test does not measure model tool selection.
+
+```bash
+IAC_TEST_VALIDATION=terraform IAC_TEST_AWS_DOCS=1 node --test tests/release.test.mjs
+```
+
 ## Docker and PostgreSQL
 
 ```bash

@@ -83,7 +83,7 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
 }
 
 export function ArchitecturePlaceholder({ failed, onStart }: { failed: boolean; onStart: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return <div className="architecture-empty">
     <div className="architecture-empty-canvas" aria-hidden="true">
       <span className="blueprint-node blueprint-node-cloud"><Icon name="cloud" size={22} /></span>

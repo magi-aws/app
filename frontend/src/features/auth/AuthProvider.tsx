@@ -1,15 +1,16 @@
+import type { cognitoSession } from './Cognito';
 import { AuthForm } from './AuthForm';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { ApiError, setAccessToken } from '../../lib/api';
-import { useI18n } from '../../lib/i18n';
 import { ServiceState } from '../../components/ServiceState';
 import { WorkspaceLoading } from '../../components/WorkspaceLoading';
 
-interface AuthState { client: SupabaseClient | null; user: User | null; }
-const AuthContext = createContext<AuthState>({ client: null, user: null });
+interface AuthState { client: SupabaseClient | null; user: Pick<User, 'id' | 'email'> | null; signOut?: () => Promise<void>; }
+type CognitoSession = { component: typeof import('./Cognito').Cognito; session: ReturnType<typeof cognitoSession> };
+export const AuthContext = createContext<AuthState>({ client: null, user: null });
 export const useAuth = () => useContext(AuthContext);
-let initialization: Promise<SupabaseClient | null> | undefined;
+let initialization: Promise<SupabaseClient | CognitoSession | null> | undefined;
 function initialize() {
   return initialization ??= (async () => {
     let response: Response;
@@ -27,6 +28,10 @@ function initialize() {
     }
     const config = await response.json().catch(() => null);
     if (config?.provider === 'disabled') return null;
+    if (config?.provider === 'cognito') {
+      const { Cognito, cognitoSession } = await import('./Cognito');
+      return { component: Cognito, session: cognitoSession(config) };
+    }
     if (config?.provider !== 'supabase' || !config.url || !config.publishable_key) {
       throw new ApiError(500, 'AUTH_CONFIG_INVALID', '');
     }
@@ -38,6 +43,7 @@ function initialize() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [cognito, setCognito] = useState<CognitoSession | null>(null);
   const [client, setClient] = useState<SupabaseClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
@@ -56,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProblem(null);
     void initialize().then(async (auth) => {
       if (!active) return;
+      if (auth && 'component' in auth) { setCognito(auth); return; }
       setClient(auth);
       if (!auth) { setAccessToken(null); setSession(null); setReady(true); return; }
       const subscription = auth.auth.onAuthStateChange((event, value) => {
@@ -102,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('magi:session-invalid', invalid);
     return () => window.removeEventListener('magi:session-invalid', invalid);
   }, [client]);
+  if (cognito) return <cognito.component auth={cognito.session}>{children}</cognito.component>;
   return <AuthContext.Provider value={{ client, user: session?.user ?? null }}>
     {problem ? <main className="auth-shell"><ServiceState variant="page" problem={problem} onRetry={() => setRetry((value) => value + 1)} /></main>
       : !ready ? <WorkspaceLoading chrome />

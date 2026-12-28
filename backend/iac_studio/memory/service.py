@@ -58,6 +58,9 @@ class UserMemory:
     def __init__(self, conversations):
         self.conversations = conversations
         with self.connection() as db, db:
+            if not getattr(conversations, "initialize_schema", True):
+                db.execute("SELECT owner_id, version, payload FROM user_memory LIMIT 0")
+                return
             db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS user_memory (
                 owner_id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL

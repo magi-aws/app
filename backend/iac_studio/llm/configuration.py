@@ -10,8 +10,8 @@ from .openai_compatible import DeepSeek, OpenAICompatible
 
 def configured_providers() -> tuple[Model | None, BedrockGuardrail | None]:
     provider = os.getenv("IAC_LLM_PROVIDER", "fixture").strip().lower()
-    if provider not in {"fixture", "openai-compatible", "deepseek", "gemini", "bedrock"}:
-        raise ValueError("IAC_LLM_PROVIDER phải là fixture, openai-compatible, deepseek, gemini hoặc bedrock.")
+    if provider not in {"fixture", "openai-compatible", "deepseek", "gemini", "bedrock", "sagemaker"}:
+        raise ValueError("IAC_LLM_PROVIDER phải là fixture, openai-compatible, deepseek, gemini, bedrock hoặc sagemaker.")
     timeout = int(os.getenv("IAC_MODEL_TIMEOUT", "45"))
     if not 1 <= timeout <= 180:
         raise ValueError("IAC_MODEL_TIMEOUT phải nằm trong khoảng 1–180 giây.")
@@ -31,6 +31,10 @@ def configured_providers() -> tuple[Model | None, BedrockGuardrail | None]:
     model = None
     if provider == "bedrock" or guard_id:
         client = bedrock_client(os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION"), timeout)
+    if provider == "sagemaker":
+        from .sagemaker import configured_sagemaker
+        model = configured_sagemaker(os.getenv("IAC_MODEL_ID"), os.getenv("AWS_REGION")
+                                     or os.getenv("AWS_DEFAULT_REGION"), timeout, max_tokens or 1800)
     if provider == "bedrock":
         model_id = os.getenv("IAC_MODEL_ID")
         if not model_id:

@@ -26,6 +26,16 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
     if frontend is not None and not ((frontend / "index.html").is_file() and (frontend / "assets").is_dir()):
         raise ValueError(f"Chưa tìm thấy bản build frontend trong {frontend}. Chạy npm run build trước.")
 
+    if os.getenv("IAC_ENVIRONMENT") in {"staging", "production"}:
+        if os.getenv("IAC_AUTH_PROVIDER") != "cognito":
+            raise ValueError("Staging and production require Cognito.")
+        if os.getenv("IAC_MANAGED_POSTGRES") != "1" or not os.getenv("IAC_CONVERSATION_DATABASE_URL", "").strip():
+            raise ValueError("Staging and production require managed PostgreSQL.")
+        if os.getenv("IAC_LLM_PROVIDER") != "sagemaker":
+            raise ValueError("Staging and production require an explicit SageMaker endpoint.")
+        if os.getenv("IAC_ENGINE_MODE") != "http" or not os.getenv("IAC_ENGINE_TOKEN"):
+            raise ValueError("Staging and production require an authenticated HTTP engine.")
+
     # Provider configuration is local to this backend, never fetched from an engine.
     model, _guardrail = configured_providers()
     trace_client()  # Validate optional tracing configuration without a network request.
@@ -54,9 +64,13 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None) -> Fas
     if engine.mode == 'embedded':
         add_chat_route(app, engine.runs)
     conversation_url = os.getenv('IAC_CONVERSATION_DATABASE_URL', '').strip()
+    managed_db = os.getenv("IAC_MANAGED_POSTGRES", "0") == "1"
+    if managed_db and not conversation_url:
+        raise ValueError("Managed PostgreSQL requires IAC_CONVERSATION_DATABASE_URL.")
     if conversation_url:
         from .assistant.postgres import PostgresConversationRepository
-        repository = PostgresConversationRepository(conversation_url)
+        repository = PostgresConversationRepository(conversation_url, initialize_schema=not managed_db,
+                                                    require_tls=managed_db)
     else:
         repository = ConversationRepository(database)
     from .memory import UserMemory, add_memory_routes

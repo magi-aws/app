@@ -13,6 +13,7 @@ Start with [system flows](system-flows.md) to see how the modules connect.
 | [Optional Supabase Auth](auth.md) | Enable/disable configuration, login/register/reset/logout, roles and ownership |
 | [Generated code versions](generated-code-versions.md) | Git storage adapter, automatic capture, source/diff APIs and future storage boundary |
 | [UI behavior and service states](workspace-ui.md) | English/Vietnamese, navigation, responsive interaction and error states |
+| [IaC inspector proposal](inspector-design.md) · [Interactive preview](inspector-preview.html) | Proposed diagram-to-source navigation and a local Terraform example for design review |
 | [Tests and verification](testing.md) | Commands, test coverage and integrations that still require live verification |
 | [Assistant orchestration](assistant-orchestration.md) | App/engine boundaries, routing, idempotency and scenario evaluation |
 

@@ -25,7 +25,7 @@ const sampleLogs = [
 ];
 
 function EmptySource({ kind, onPreview }: { kind: string; onPreview: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return <div className="telemetry-empty"><span><Icon name={kind === 'trace' ? 'traces' : kind === 'log' ? 'terminal' : 'activity'} size={32} /></span>
     <h3>{kind === 'trace' ? t("No trace source connected") : kind === 'log' ? t("No log source connected") : t("No metrics source connected")}</h3>
     <p>{kind === 'trace' ? t("Connect a trace data source to explore model calls, tool steps and generation results.")
@@ -77,7 +77,7 @@ const requests = [12, 18, 15, 24, 21, 32, 29, 27, 42, 37, 46, 42, 58, 49, 55, 51
 const latency = [44, 38, 40, 36, 42, 31, 34, 41, 32, 30, 38, 33, 29, 36, 32, 28, 35, 30, 27, 32, 29, 26, 31, 28];
 
 function MetricChart({ title, subtitle, values, preview, range }: { title: string; subtitle: string; values: number[]; preview: boolean; range: string }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const points = values.map((value, index) => `${index / (values.length - 1) * 600},${150 - value * 1.5}`).join(' ');
   return <article className="metric-chart"><header><div><h3>{t(title)}</h3><p>{t(subtitle)}</p></div><span className="chart-key"><i />{preview ? t("Sample series") : t("Awaiting data")}</span></header>
     <div className="chart-surface">{preview ? <svg viewBox="0 0 600 160" role="img" aria-label={`${title}, sample data`} preserveAspectRatio="none">
@@ -89,7 +89,7 @@ function MetricChart({ title, subtitle, values, preview, range }: { title: strin
 }
 
 function Metrics({ preview, onPreview }: { preview: boolean; onPreview: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [range, setRange] = useState('1h');
   return <section className="telemetry-screen" aria-label={t("Metrics dashboard")}>
     <div className="operations-section-head"><div><h2>{t("Service metrics")}</h2><p>{t("Request volume, response time and the health of your workers.")}</p></div>
@@ -105,7 +105,7 @@ function Metrics({ preview, onPreview }: { preview: boolean; onPreview: () => vo
 }
 
 function Logs({ preview, onPreview }: { preview: boolean; onPreview: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [level, setLevel] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
@@ -125,7 +125,7 @@ function Logs({ preview, onPreview }: { preview: boolean; onPreview: () => void 
 }
 
 function Connections({ data }: { data?: OperationsSnapshot }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const connections = [
     { id: 'langfuse', name: data?.engine.report?.tracing?.provider === 'langsmith' ? 'LangSmith' : 'Langfuse', icon: 'traces' as const, description: 'Generation trace summaries' },
     { id: 'metrics', name: 'Metrics dashboard', icon: 'activity' as const, description: 'Service metrics and performance' },

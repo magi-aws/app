@@ -1,4 +1,4 @@
-"""Bounded, cached Supabase public-key verification; never accepts an arbitrary issuer URL."""
+"""Bounded, cached public-key verification; never accepts an arbitrary issuer URL."""
 
 import json
 from http.client import HTTPException
@@ -13,6 +13,7 @@ from ..contracts import RequestError
 
 
 class CachedJwksVerifier:
+    JWKS_PATH = "/auth/v1/.well-known/jwks.json"
     TTL = 300
     REFRESH_COOLDOWN = 5
 
@@ -22,7 +23,7 @@ class CachedJwksVerifier:
             from cryptography.hazmat.primitives import hashes  # noqa: F401 - fail at startup without crypto
         except ImportError:
             raise ValueError(
-                'JWKS verification requires the backend supabase extra: pip install -e ".[supabase]".'
+                'JWKS verification requires the backend cognito or supabase extra.'
             ) from None
         self.jwt, self.origin, self.opener, self.clock = jwt, origin, opener, clock
         self.lock = threading.RLock()
@@ -52,7 +53,7 @@ class CachedJwksVerifier:
                 # The configured project is the only key-discovery origin. Header jku/x5u are ignored.
                 with self.opener.open(
                     Request(
-                        self.origin + "/auth/v1/.well-known/jwks.json",
+                        self.origin + self.JWKS_PATH,
                         headers={"Accept": "application/json"},
                     ),
                     timeout=5,

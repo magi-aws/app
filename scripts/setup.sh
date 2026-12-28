@@ -21,17 +21,17 @@ if [[ ! -d .venv ]]; then
 fi
 case "${IAC_ENGINE_MODE:-disabled}" in
     disabled|http)
-        uv pip install --python .venv/bin/python --editable .
+        uv pip install --python .venv/bin/python --editable '.[cognito,sagemaker]'
         ;;
     embedded)
         AGENT_DIR="${IAC_AGENT_DIR:-$ROOT_DIR/../multi-agent-system}"
         if [[ -d "$AGENT_DIR/iac_agent" && -f "$AGENT_DIR/pyproject.toml" ]]; then
-            uv pip install --python .venv/bin/python --editable "$AGENT_DIR" --editable .
+            uv pip install --python .venv/bin/python --editable "$AGENT_DIR" --editable '.[cognito,sagemaker]'
         elif [[ -n "${IAC_AGENT_DIR:-}" ]]; then
             echo "Invalid IAC_AGENT_DIR: $IAC_AGENT_DIR" >&2
             exit 1
         else
-            uv pip install --python .venv/bin/python -r requirements-embedded.txt --editable .
+            uv pip install --python .venv/bin/python -r requirements-embedded.txt --editable '.[cognito,sagemaker]'
         fi
         ;;
     *) echo 'IAC_ENGINE_MODE must be disabled, http, or embedded.' >&2; exit 1 ;;

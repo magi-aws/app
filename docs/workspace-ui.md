@@ -1,5 +1,7 @@
 # Workspace UI and service states
 
+Open `/` for the live assistant workspace. Use `npm run dev` and visit `/?demo=console` to view the sample Operations Console. Production builds exclude the demo and its styles. The console tests build a separate demo in a temporary directory.
+
 Chat sends display the outgoing user message immediately and clear the composer
 before waiting for the backend. A pending indicator and reply status distinguish
 submission from the confirmed transcript. Server refreshes do not duplicate the

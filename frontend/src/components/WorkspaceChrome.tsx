@@ -21,7 +21,7 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
   canObserve: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const navigation = useRef<HTMLElement>(null);
   const [menusOpen, setMenusOpen] = useState(page === 'observability');
   const [peeking, setPeeking] = useState(false);
@@ -112,7 +112,7 @@ const starters: { icon: IconName; title: string; description: string; prompt: st
 ];
 
 export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => void; disabled: boolean }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   return <div className="chat-empty">
     <div className="welcome-mark" aria-hidden="true"><Icon name="logo" size={26} /></div>
     <span className="welcome-label">{t("Build with MAGI")}</span>

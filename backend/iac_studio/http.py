@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import uuid
+from time import monotonic, time
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Path, Request
@@ -133,6 +134,28 @@ def create_api(*, lifespan, origin=None, token=None):
             response.headers['Access-Control-Allow-Origin'] = allowed
             response.headers['Vary'] = 'Origin'
         return response
+
+    if os.getenv("IAC_CLOUDWATCH_EMF") == "1":
+        environment = os.getenv("IAC_ENVIRONMENT", "local")
+
+        @app.middleware("http")
+        async def metrics(request, call_next):
+            if not request.url.path.startswith("/api/"):
+                return await call_next(request)
+            start = monotonic()
+            status = 500
+            try:
+                response = await call_next(request)
+                status = response.status_code
+                return response
+            finally:
+                # Fixed dimensions only. Never include paths, IDs, credentials or request bodies.
+                print(json.dumps({"_aws": {"Timestamp": int(time() * 1000), "CloudWatchMetrics": [
+                    {"Namespace": "MAGI/Application", "Dimensions": [["Environment"]], "Metrics": [
+                        {"Name": "ResponseLatency", "Unit": "Milliseconds"}, {"Name": "ServerErrors", "Unit": "Count"},
+                        {"Name": "Requests", "Unit": "Count"}]}]},
+                    "Environment": environment, "ResponseLatency": round((monotonic() - start) * 1000),
+                    "ServerErrors": int(status >= 500), "Requests": 1}), flush=True)
 
     @app.exception_handler(RequestError)
     async def request_error(_request, error):

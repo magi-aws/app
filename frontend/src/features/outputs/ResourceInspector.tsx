@@ -1,7 +1,6 @@
 import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { getResource, type ContextRef, type GraphNode, type ResourceDetails } from '../../lib/api';
-import { errorMessage } from '../../app/run-state';
 import { Icon } from '../../components/Icon';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
@@ -44,7 +43,7 @@ function properties(detail: ResourceDetails): [string, unknown][] {
 }
 
 function RuleList({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rules: unknown }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const entries = Array.isArray(rules) ? rules.map(object) : [];
   const source = direction === 'Inbound' ? t("Source") : t("Destination");
   return (
@@ -68,7 +67,7 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const panel = useRef<HTMLElement>(null);
   const [detail, setDetail] = useState<ResourceDetails>();
   const [error, setError] = useState<unknown>(null);

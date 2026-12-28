@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAGI AWS · Bản mẫu trình xem IaC</title>
+<style>
+@font-face{font-family:Inter;src:url(../frontend/src/assets/fonts/inter-variable.woff2)}
+*{box-sizing:border-box}
+:root{--ink:#17263b;--dim:#53667e;--border:#dbe2eb;--blue:#075ee6;--soft:#edf5ff}
+body{margin:0;font:14px/1.5 Inter,system-ui,sans-serif;color:var(--ink)}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;border-radius:7px;padding:6px 10px}
+button:hover{background:var(--soft);color:var(--blue)}
+button:focus-visible,pre:focus-visible{outline:3px solid #2783fb;outline-offset:2px}
+header,.row,.tabs,.title,.tag,.item{display:flex;align-items:center;gap:10px}
+header{padding:14px 22px;gap:18px;border-bottom:1px solid var(--border)}
+.logo{background:var(--blue);color:white;font-weight:800;letter-spacing:-1px;padding:5px 9px;border-radius:9px;font-size:18px}
+small,.muted{color:var(--dim);font-size:12px}
+.tag{font-size:12px;padding:5px 9px;border-radius:6px;background:#fff5db;color:#815107;margin-left:auto}
+main{display:grid;grid-template-columns:210px minmax(0,1fr) clamp(370px,36vw,560px);height:calc(100dvh - 66px);min-height:640px}
+nav,aside{padding:20px 16px;overflow:auto}
+nav{border-right:1px solid var(--border)}
+h2{font-size:12px;color:var(--dim);font-weight:600;margin:18px 0 10px}
+nav h2:first-child{margin-top:0}
+.item{width:100%;font-size:13px;text-align:left;padding:10px 8px;margin:3px 0}
+.item[aria-pressed=true],.link[aria-pressed=true]{background:var(--soft);color:var(--blue);font-weight:600}
+.icon{width:24px;height:24px;object-fit:contain;flex-shrink:0}
+.board{display:flex;flex-direction:column;justify-content:center;position:relative;background:radial-gradient(#d2dce9 .8px,transparent .9px) 0 0/17px 17px,#f8fafd;padding:24px}
+.row{justify-content:space-between;flex-wrap:wrap}
+.frame{border:1px dashed #899ab4;border-radius:12px;padding:20px;background:#ffffff8c;max-width:720px;width:100%;margin:auto}
+.vpc,.subnet{border:1px solid #b2a5df;background:#f5f2ffb0;border-radius:9px;padding:13px;margin:16px 0}
+.subnet{border-color:#82bfaa;background:#ecfaf5}
+.title{font-size:13px;font-weight:600;padding:5px 7px}
+.card{background:white;border:1px solid var(--border);box-shadow:0 2px 4px #3142580a;display:flex;gap:10px;align-items:center;text-align:left;padding:12px;margin:16px auto 6px;max-width:100%}
+.card .icon{width:32px;height:32px}
+.card b,.card small{display:block;font-size:13px}
+.card small{font-size:11px;margin-top:2px}
+.board [aria-pressed=true]{outline:2px solid var(--blue);box-shadow:0 0 0 5px #1676ff18;background:white;color:var(--blue)}
+.pair{display:flex;justify-content:space-around;gap:10px;position:relative}
+.pair .card{margin:8px 0 2px;padding:10px;flex:1;justify-content:center}
+.pair:before{content:"";position:absolute;inset:-16px 24% auto;height:23px;border-inline:1px dashed #8588b7}
+.note{font-size:12px;color:var(--dim);padding-top:16px;text-align:center}
+aside{border-left:1px solid var(--border);padding:22px}
+h1{margin:0;font-size:18px;letter-spacing:-.4px}
+code{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+.tabs{background:#f0f3f8;gap:2px;border-radius:9px;padding:4px;margin:20px 0}
+.tabs button{flex:1;font-weight:550;font-size:13px}
+.tabs [aria-pressed=true]{background:white;box-shadow:0 1px 4px #142d5120;color:var(--blue)}
+dl{margin:0}
+dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0f5;padding:12px 0;font-size:13px}
+dt{color:var(--dim)}
+dd{margin:0;text-align:right;font-weight:550;overflow-wrap:anywhere}
+.link{font-size:12px;text-align:left;color:var(--blue);overflow-wrap:anywhere;padding:6px 7px;display:block}
+.source{font-size:12px;color:var(--blue);background:var(--soft);margin:16px 0 0}
+.editor{overflow:auto;border-radius:9px;background:#112139;color:#deebff;font:12px/1.85 ui-monospace,monospace;padding:14px 0;max-height:48vh;margin:12px 0}
+.line{display:block;position:relative;padding:0 10px 0 4em;white-space:pre-wrap;overflow-wrap:anywhere}
+.line.active{background:#1b375a}
+.line button{padding:0;color:#8accff;font:inherit;text-align:left;overflow-wrap:anywhere;max-width:100%}
+.line button:hover{background:#345078}
+.line i{position:absolute;left:0;color:#99afcc;width:3em;text-align:right;font-style:normal;user-select:none}
+.line strong{color:#a9e9c7;font-weight:400}
+#address{display:block;margin-top:5px}
+@media(max-width:1180px){main{grid-template-columns:minmax(0,1fr) 42%}nav{display:none}.board{padding:16px}}
+@media(max-width:820px){main{display:block;height:auto}.board{padding:14px}.frame{padding:12px}.vpc,.subnet{margin:10px 0;padding:8px}.pair:before{inset:-10px 24% auto;height:17px}.card{padding:8px;margin:8px auto}.pair .card{padding:7px;gap:5px}.pair .card b{font-size:11px}.pair .icon{width:20px;height:20px}.note{padding-top:8px}header{padding:10px;gap:9px;font-size:12px}header .muted{display:none}.tag{font-size:10px}.logo{font-size:14px}aside{border-top:1px solid var(--border);padding:16px}.tabs{margin:12px 0}.title{font-size:12px}.card small{font-size:10px}.editor{max-height:340px}}
+@media(max-width:480px){header b:first-of-type{display:none}.tag{max-width:118px}.editor{font-size:11px}.line{padding-left:3em}.line i{width:2.3em}}
+</style>
+<header><span class="logo">M</span><b>MAGI AWS</b><span class="muted">/</span><b>Private compute</b><span class="muted">/ Kiến trúc</span><span class="tag">Bản mẫu · Chưa triển khai</span></header>
+<main>
+<nav aria-label="Danh sách tài nguyên"><h2>Tài nguyên · 6</h2><div id="list"></div></nav>
+<section class="board" aria-label="Sơ đồ kiến trúc">
+  <div class="frame">
+    <div class="row"><b>AWS Cloud</b><small>Singapore · ap-southeast-1</small></div>
+    <div class="vpc">
+      <button class="title" data-id="vpc">VPC · 10.42.0.0/16</button>
+      <div class="subnet">
+        <button class="title" data-id="subnet">Subnet riêng · 10.42.1.0/24</button>
+        <button class="card" data-id="ec2"><span><b>EC2 · app</b><small>t3.micro · Không có IP công khai</small></span></button>
+      </div>
+      <div class="pair">
+        <button class="card" data-id="route"><span><b>Route table</b><small>isolated</small></span></button>
+        <button class="card" data-id="sg"><span><b>Security group</b><small>app</small></span></button>
+      </div>
+    </div>
+    <button class="card" data-id="s3"><span><b>S3 · app</b><small>Riêng tư · Đã bật lưu phiên bản</small></span></button>
+  </div>
+  <div class="note">Nét đứt biểu thị tham chiếu Terraform. Chọn tài nguyên để xem chi tiết.</div>
+</section>
+<aside aria-label="Chi tiết tài nguyên">
+  <div class="title" id="heading" aria-live="polite"></div>
+  <code class="muted" id="address"></code>
+  <div class="tabs" role="group" aria-label="Chế độ xem">
+    <button data-mode="ui">Cấu hình</button><button data-mode="tf">&lt;/&gt; Mã IaC</button>
+  </div>
+  <div id="details"></div>
+  <div id="related"></div>
+</aside>
+</main>
+<!-- Offline example from the private-ec2-s3 architecture fixture. Line ranges are for this immutable file only. -->
+<script id="tf" type="text/plain">
+terraform {
+  required_version = ">= 1.6.0, < 2.0.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "= 6.36.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "ap-southeast-1"
+}
+
+variable "ami_id" {
+  type        = string
+  description = "x86_64 AMI in the chosen region."
+}
+
+resource "aws_vpc" "app" {
+  cidr_block         = "10.42.0.0/16"
+  enable_dns_support = true
+}
+
+resource "aws_route_table" "isolated" {
+  vpc_id = aws_vpc.app.id
+}
+
+resource "aws_subnet" "isolated_1" {
+  vpc_id                          = aws_vpc.app.id
+  cidr_block                      = "10.42.1.0/24"
+  map_public_ip_on_launch         = false
+  assign_ipv6_address_on_creation = false
+}
+
+resource "aws_route_table_association" "isolated_1" {
+  subnet_id      = aws_subnet.isolated_1.id
+  route_table_id = aws_route_table.isolated.id
+}
+
+resource "aws_security_group" "app" {
+  vpc_id      = aws_vpc.app.id
+  description = "Isolated EC2"
+  ingress     = []
+  egress      = []
+}
+
+resource "aws_instance" "app" {
+  ami                         = var.ami_id
+  instance_type               = "t3.micro"
+  subnet_id                   = aws_subnet.isolated_1.id
+  vpc_security_group_ids      = [aws_security_group.app.id]
+  associate_public_ip_address = false
+  metadata_options {
+    http_tokens = "required"
+  }
+  root_block_device {
+    encrypted = true
+  }
+}
+
+resource "aws_s3_bucket" "app" {
+  bucket_prefix = "iac-agent-"
+}
+
+resource "aws_s3_bucket_public_access_block" "app" {
+  bucket                  = aws_s3_bucket.app.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "app" {
+  bucket = aws_s3_bucket.app.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "app" {
+  bucket = aws_s3_bucket.app.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+</script>
+<script>
+const nodes = {
+  vpc: ['VPC','aws_vpc.app',20,23,{'CIDR IPv4':'10.42.0.0/16','Phân giải DNS':'Bật'},['subnet','route','sg']],
+  subnet: ['Subnet riêng','aws_subnet.isolated_1',29,34,{'CIDR IPv4':'10.42.1.0/24','Tự gán IPv4 công khai':'Tắt','Tự gán IPv6':'Tắt'},['vpc','ec2','route']],
+  ec2: ['EC2','aws_instance.app',48,60,{'Loại máy':'t3.micro','AMI':'var.ami_id','IPv4 công khai':'Tắt','Mã hóa ổ đĩa gốc':'Bật','Token IMDS':'Bắt buộc'},['subnet','sg']],
+  sg: ['Security group','aws_security_group.app',41,46,{'Mô tả':'Isolated EC2','Quy tắc vào':'0','Quy tắc ra':'0'},['ec2','vpc']],
+  route: ['Route table','aws_route_table.isolated',25,27,{'Tên trong Terraform':'isolated','Tuyến tùy chỉnh':'Không khai báo'},['vpc','subnet']],
+  s3: ['S3','aws_s3_bucket.app',62,64,{'Tiền tố bucket':'iac-agent-','Chặn truy cập công khai':'Bật','Mã hóa':'AES256','Lưu phiên bản':'Bật'},[]],
+};
+const auxiliary = [
+  ['route','aws_route_table_association.isolated_1',36,39],
+  ['s3','aws_s3_bucket_public_access_block.app',66,72],
+  ['s3','aws_s3_bucket_server_side_encryption_configuration.app',74,81],
+  ['s3','aws_s3_bucket_versioning.app',83,88]
+];
+const blocks = [...Object.entries(nodes).map(([id,n])=>[id,n[1],n[2],n[3]]),...auxiliary];
+const $ = id => document.getElementById(id);
+const lines = $('tf').textContent.trim().split('\n');
+const icon = id => {
+  if(id==='route'||id==='sg') return '<svg aria-hidden="true" class="icon" viewBox="0 0 32 32" fill="none" stroke="#7351bc" stroke-width="2"><path d="'+
+    (id==='sg'?'M16 3L27 7V15Q27 24 16 29Q5 24 5 15V7Z M11 15L15 19L22 12':'M4 10H27L21 4M28 22H5L11 28M5 10V14M27 22V18')+'"/></svg>';
+  return '<img class="icon" src="../frontend/src/assets/aws-'+id+'.png" alt="">';
+};
+$('list').innerHTML = Object.entries(nodes).map(([id,n])=>'<button class="item" data-id="'+id+'">'+icon(id)+n[0]+'</button>').join('');
+document.querySelectorAll('.board button').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.id)));
+let selected='ec2', mode='ui', full=false, current=48;
+function show(){
+  const [name,address,,,fields,links] = nodes[selected];
+  const [,target,first,last] = blocks.find(b=>b[2]===current);
+  $('heading').innerHTML=icon(selected)+'<h1>'+name+'</h1>';
+  $('address').textContent=address;
+  document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===selected));
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+  if(mode==='ui'){
+    $('details').innerHTML='<dl>'+Object.entries(fields).map(([key,value])=>'<div><dt>'+key+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>'+
+      '<button class="source" data-line="'+nodes[selected][2]+'">Xem main.tf · L'+nodes[selected][2]+'–'+nodes[selected][3]+' ↗</button>';
+  }else{
+    $('details').innerHTML='<div class="row"><small>main.tf · L'+first+'–'+last+'</small><button class="link" id="scope">'+(full?'Chỉ khối này':'Cả tệp')+'</button></div><pre tabindex="0" class="editor" aria-label="Mã Terraform"></pre>';
+    const editor=document.querySelector('.editor');
+    lines.forEach((line,index)=>{
+      const n=index+1, active=n>=first&&n<=last;
+      if(!full&&!active)return;
+      const row=document.createElement('span');
+      row.className='line'+(active?' active':'');
+      const number=document.createElement('i');
+      number.textContent=n;
+      row.append(number);
+      if(blocks.some(b=>b[2]===n)){
+        const jump=document.createElement('button');
+        jump.dataset.line=n;
+        jump.textContent=line;
+        row.append(jump);
+      }else{
+        for(const part of line.split(/("[^"]*"|\btrue\b|\bfalse\b)/g)){
+          const token=document.createElement(/^["]|^(true|false)$/.test(part)?'strong':'span');
+          token.textContent=part;
+          row.append(token);
+        }
+      }
+      editor.append(row);
+    });
+    editor.scrollTop=editor.querySelector('.active').offsetTop-editor.firstChild.offsetTop-32;
+    $('scope').onclick=()=>{full=!full;show();$('scope').focus({preventScroll:true})};
+  }
+  const extras=auxiliary.filter(b=>b[0]===selected);
+  $('related').innerHTML=(links.length?'<h2>Tài nguyên liên quan</h2>'+links.map(id=>'<button class="link" data-id="'+id+'">'+nodes[id][1]+' ↗</button>').join(''):'')+
+    (extras.length?'<h2>Khối Terraform liên quan</h2>'+extras.map(([,addr,line])=>'<button class="link" aria-pressed="'+(mode==='tf'&&addr===target)+'" data-line="'+line+'">'+addr+'</button>').join(''):'');
+}
+document.addEventListener('click',event=>{
+  const b=event.target.closest('button');
+  if(!b || b.id==='scope')return;
+  if(b.dataset.mode)mode=b.dataset.mode;
+  if(b.dataset.id){selected=b.dataset.id;current=nodes[selected][2]}
+  if(b.dataset.line){
+    current=Number(b.dataset.line);
+    selected=blocks.find(block=>block[2]===current)[0];
+    mode='tf';
+  }
+  show();
+  if(!b.isConnected)document.querySelector('[data-mode="'+mode+'"]').focus({preventScroll:true});
+});
+show();
+</script>
+</html>
