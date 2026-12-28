@@ -13,13 +13,42 @@ def normal(text):
 
 
 def language(text, previous="en"):
-    clean = normal(text)
-    if re.search(r"[àáảãạăâđêôơưỳỹ]", text.casefold()) or re.search(
-        r"\b(?:toi|tui|cua|chung toi|tao|khong|xay dung|giup|nhe|nho)\b", clean
+    # Literal values and pasted Terraform are data, not language instructions.
+    text = re.sub(r"```.*?```|`[^`]*`", " ", text, flags=re.S)
+    text = re.split(r'(?m)^\s*(?:resource|module|provider|terraform)\s+["{]', text)[0]
+    text = re.sub(r"\b\w+(?:[./-]\w+)+\b", " ", text)
+    clean = normal(text).strip()
+    if re.search(r"\b(?:(?:reply|respond|answer|switch) (?:in |to )?english|tra loi (?:bang )?tieng anh)\b", clean):
+        return "en"
+    if re.search(r"\b(?:(?:reply|respond|answer|switch) (?:in |to )?vietnamese|tra loi (?:bang )?tieng viet)\b", clean):
+        return "vi"
+    if re.search(r"[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]", unicodedata.normalize("NFC", text.casefold())) or re.search(
+        r"\b(?:toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
+        r"xin chao|la gi|the nao|khac nhau|giai thich|tai sao|nen chon|chi phi|bao nhieu|"
+        r"khu vuc|o dau|cho biet|rieng tu|cong khai|tiep tuc|thay doi|so sanh|chuan bi|su dung|sinh|bat versioning|mot bucket|chon|ung dung|trang web|"
+        r"lam|cai|dung|duoc|nha|voi|gium|vay|roi|nhung)\b", clean
     ):
         return "vi"
     if re.search(
-        r"\b(?:create|build|deploy|host|publish|i want|i need|requirements|objective|what|please|design|explain)\b", clean
+        r"\b(?:create|generate|build|deploy|host|publish|i want|i need|requirements|objective|"
+        r"what|which|where|why|how|please|design|explain|compare|tell me|can you|could you|"
+        r"i would|i choose|i prefer|use|change|continue|inspect|read this|run|execute|"
+        r"estimate|monthly|cost|price|hello|thanks|my website|the server|it is|this is|we need|we want)\b", clean
     ):
         return "en"
     return previous
+
+
+def reply_language(messages, fallback="en"):
+    # Suggested values may be bilingual or fixed by an older engine.
+    options = set()
+    texts = []
+    for message in messages:
+        if message.get("kind") == "question":
+            options = {option.get("value") for option in message.get("question", {}).get("options") or []}
+        elif message["role"] == "user" and message.get("text") not in options:
+            texts.append(message.get("text", ""))
+    for text in reversed(texts):
+        if selected := language(text, None):
+            return selected
+    return fallback

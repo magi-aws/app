@@ -63,10 +63,15 @@ const workloadLabels: Record<string, string> = {
 export function messageCopy(message: ChatMessage, t: Translate = (value) => value, locale = 'en-US') {
   if (message.role === 'user' || message.kind === 'text') return message.text;
   if (message.kind === 'question') {
-    const wording = questions[message.question.id];
+    const wording = !message.language && questions[message.question.id];
     return wording ? wording.map((value) => t(value)).join('\n\n') : [message.question.prompt, message.question.reason].filter(Boolean).map((value) => t(value!)).join('\n\n');
   }
-  if (message.kind === 'error') return t(errorCopy(message.error));
+  if (message.kind === 'error') {
+    if (message.error.code === 'UNSUPPORTED_REQUIREMENT' && locale.startsWith('vi')) {
+      return t('The current AWS catalog does not cover this request. I can build isolated VPC and EC2 layouts or a private S3 bucket.');
+    }
+    return t(errorCopy(message.error));
+  }
   const resources = message.workloads.map((type) => t(workloadLabels[type] ?? type));
   const description = resources.length ? new Intl.ListFormat(locale).format(resources) : t('your infrastructure');
   const location = message.region ? t(' in {{region}}', { region: message.region }) : '';

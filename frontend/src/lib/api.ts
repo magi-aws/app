@@ -66,7 +66,7 @@ export interface ContextRef {
 }
 
 export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] } | (
-  { role: 'assistant' } & (
+  { role: 'assistant'; language?: 'en' | 'vi' } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
     | { kind: 'result'; region: string | null; workloads: string[]; passed: number; required: number }
@@ -118,6 +118,7 @@ export interface IntakeSnapshot {
     design_questions?: string[]; capability_gaps: string[]; checks: { field: string; status: string }[] };
 }
 export interface ConversationBrief {
+  language?: 'en' | 'vi';
   intake?: IntakeSnapshot;
   objective?: string; objective_source?: 'conversation' | 'saved_preference';
   interpreted_request?: string; missing_information?: string[];
@@ -151,14 +152,14 @@ export async function getConversation(id: string, signal: AbortSignal): Promise<
 
 export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string): Promise<ConversationSnapshot> {
   return (await request('/api/v1/conversations', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': document.documentElement.lang },
     body: JSON.stringify({ text, context, ...(runId ? { run_id: runId } : {}) }),
   })).json();
 }
 
 export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string): Promise<ConversationSnapshot> {
   return (await request(`/api/v1/conversations/${current.conversation_id}/messages`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': current.brief?.language ?? document.documentElement.lang },
     body: JSON.stringify({ text, context, expected_version: current.version }),
   })).json();
 }
@@ -272,7 +273,7 @@ export interface ResourceDetails extends GraphNode {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 0, readonly requestId = '') {
+  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 0, readonly requestId = '', readonly language?: 'en' | 'vi') {
     super(message);
   }
 }
@@ -301,8 +302,9 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   const retry = response.headers.get('Retry-After') ?? '';
   const retryAfter = Math.min(300, Math.max(0, /^\d+$/.test(retry) ? Number(retry) : (Date.parse(retry) - Date.now()) / 1000 || 0));
   const requestId = response.headers.get('X-Request-ID') ?? '';
+  const language = response.headers.get('Content-Language');
   const failure = new ApiError(response.status, error?.code ?? 'HTTP_ERROR', error?.message ?? `The API returned HTTP ${response.status}.`, retryAfter,
-    /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '');
+    /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '', language === 'vi' || language === 'en' ? language : undefined);
   if (path !== '/api/v1/ready' && ([401, 403, 429].includes(response.status) || error?.code === 'MAINTENANCE_MODE'
       || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION)_/.test(failure.code))) {
     window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: failure }));

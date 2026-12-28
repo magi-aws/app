@@ -47,6 +47,74 @@ class AssistantTests(unittest.TestCase):
         return self.settle(self.service.message(state['conversation_id'], {'text': text, 'context': [],
                                             'expected_version': state['version']}, key))
 
+    def test_reply_language_follows_user_through_advice_and_one_word_answers(self):
+        state = self.settle(self.service.create({'text': 'Tao S3 rieng tu'}, ui_language='en'))
+        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+        state = self.send(state, 'What is S3?')
+        self.assertIn('stores objects', state['messages'][-1]['text'])
+        state = self.send(state, 'Tokyo')
+        self.assertEqual(['vi', 'en', 'en'], [m['language'] for m in state['messages'] if m['role'] == 'assistant'])
+        self.assertEqual('ap-northeast-1', state['messages'][-1]['region'])
+        state = self.send(state, 'Chi phi bao nhieu?')
+        self.assertIn('Chưa có', state['messages'][-1]['text'])
+        state = self.send(state, 'What is the monthly cost?')
+        self.assertIn('No AWS estimate', state['messages'][-1]['text'])
+
+    def test_informal_unaccented_vietnamese_is_recognized(self):
+        from iac_studio.assistant.text import language
+        for text in ('lam cai web server di', 'dung nodejs nha', 'cho minh xin 1 con s3', 'chay duoc roi'):
+            with self.subTest(text=text):
+                self.assertEqual('vi', language(text, 'en'))
+        for text in ('make s3 bucket', 'Tokyo', 'use nodejs', 'can you do it in Tokyo?', 'I need a bucket named cho-minh-data'):
+            with self.subTest(text=text):
+                self.assertEqual('en', language(text, 'en'))
+
+    def test_website_switch_survives_values_and_bilingual_option(self):
+        state = self.settle(self.service.create({'text': 'Create a server for my website'}, ui_language='vi'))
+        self.assertIn('What does', state['messages'][-1]['question']['prompt'])
+        state = self.send(state, 'Trang giới thiệu công ty dùng Node.js')
+        state = self.send(state, 'Tokyo')
+        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+        state = self.send(state, 't3.small')
+        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+        state = self.send(state, 'What is the difference?')
+        state = self.send(state, 'Chuẩn bị server trước / prepare server')
+        self.assertIn('I generated Terraform for a t3.small', state['messages'][-1]['text'])
+
+    def test_legacy_brief_uses_user_evidence_even_when_cached_language_is_wrong(self):
+        messages = [{'role': 'user', 'text': 'S3 la gi?'},
+                    {'role': 'assistant', 'kind': 'text', 'text': 'What would you like to create?'}]
+        seed = {'messages': messages, 'brief': {'language': 'en', 'last_user_turn': 1}}
+        saved, _ = self.service.repository.create({}, None, seed)
+        old = self.service.get(saved['conversation_id'])
+        self.assertEqual(messages, old['messages'])
+        updated = self.send(old, 'Tokyo')
+        self.assertEqual('vi', updated['brief']['language'])
+        self.assertIn('Bạn muốn', updated['messages'][-1]['text'])
+
+    def test_ui_fallback_and_explicit_language_request(self):
+        state = self.service.create({'text': 'AWS'}, ui_language='vi')
+        self.assertIn('Bạn muốn', state['messages'][-1]['text'])
+        state = self.send(state, 'Trả lời bằng tiếng Anh. S3 là gì?')
+        self.assertIn('stores objects', state['messages'][-1]['text'])
+        state = self.send(state, 'Giai thich S3')
+        self.assertIn('lưu trữ', state['messages'][-1]['text'])
+        state = self.send(state, 'registry.example.com/build/run:1')
+        self.assertEqual('vi', state['brief']['language'])
+
+    def test_error_language_and_error_code(self):
+        for text, language, fragment in [('Tạo S3 public', 'vi', 'chưa hỗ trợ'),
+                                         ('Create S3 public', 'en', 'does not cover')]:
+            with self.subTest(text=text):
+                state = self.settle(self.service.create({'text': text}))
+                reply = state['messages'][-1]
+                self.assertEqual(language, reply['language'])
+                self.assertEqual('UNSUPPORTED_REQUIREMENT', reply['error']['code'])
+                self.assertIn(fragment, reply['error']['message'])
+        self.tools.delegate = Mock(side_effect=RequestError(503, 'ENGINE_UNAVAILABLE', 'upstream'))
+        state = self.service.create({'text': 'Tao S3 private'})
+        self.assertIn('chưa khả dụng', state['messages'][-1]['error']['message'])
+
     def test_advice_never_calls_the_terraform_subsystem(self):
         self.runs.create = Mock(side_effect=AssertionError('No generation for a knowledge question'))
         state = self.service.create({'text': 'EC2 và ECS khác nhau thế nào?'}, 'knowledge')

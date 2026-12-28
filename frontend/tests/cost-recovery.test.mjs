@@ -72,8 +72,9 @@ test('website choices explain region and instance resources and keep the selecte
     assert.equal(await page.getByText('2,000 daily users', { exact: false }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     const sent = page.waitForResponse(response => response.url().includes('/messages') && response.request().method() === 'POST');
-    await options.getByRole('button', { name: 'Lớn hơn / larger (t3.medium)', exact: true }).click();
+    await options.getByRole('button', { name: 'Larger (t3.medium)', exact: true }).click();
     const state = await (await sent).json();
     assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text, 'Lớn hơn / larger (t3.medium)');
+    await page.getByText('Prepare the server first, or run your public Docker image?', { exact: false }).waitFor();
   } finally { await page.close(); }
 });

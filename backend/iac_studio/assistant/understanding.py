@@ -176,7 +176,8 @@ class RequestUnderstanding:
         original = next((turn for turn in turns if turn["turn"] == brief.get("objective_turn")), None)
         if original and original not in visible:
             visible = [original, *visible]
-        prompt = PROMPT
+        lang = context.get("reply_language") or language(text, brief.get("language", "en"))
+        prompt = PROMPT + f"\nSet language to {lang}. Write the response and questions in that language."
         for attempt in range(2):
             try:
                 return parse(run_model(self.model, prompt, {
@@ -193,7 +194,6 @@ class RequestUnderstanding:
                     raise
                 if not attempt:
                     prompt += "\nRepair the interpretation schema. " + str(error)
-        lang = brief.get("language") or language(text)
         return {"scope": "unclear", "intent": "advise", "goal_change": "none",
                 "goal_source_turn": None, "normalized_request": "", "language": lang,
                 "facts": [], "missing_information": [], "source": "fallback",

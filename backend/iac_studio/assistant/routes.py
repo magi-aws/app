@@ -3,7 +3,9 @@
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 
-from ..http import RunID, read_submission
+from ..contracts import RequestError
+from ..http import RunID, error_response, read_submission
+from .text import language
 
 
 CONTEXT_SCHEMA = {'type': 'array', 'maxItems': 3, 'items': {
@@ -26,6 +28,25 @@ def _body_schema(message=False):
                             'schema': {'type': 'string', 'minLength': 1, 'maxLength': 128}}]}
 
 
+async def _submit(request, action, *args):
+    body, key = await read_submission(request)
+    ui_language = 'vi' if request.headers.get('accept-language', '').lower().startswith('vi') else 'en'
+    try:
+        return await run_in_threadpool(action, *args, body, key, ui_language=ui_language)
+    except RequestError as error:
+        # Rejected input never becomes a saved turn.
+        if error.code not in ('INPUT_BLOCKED', 'INVALID_INPUT') or not isinstance(body.get('text'), str):
+            raise
+        lang = language(body['text'], ui_language)
+        message = str(error)
+        if lang == 'vi':
+            message = ('Xóa mật khẩu hoặc khóa API khỏi yêu cầu rồi thử lại.' if error.code == 'INPUT_BLOCKED'
+                       else 'Tin nhắn trống hoặc vượt giới hạn độ dài cho phép.')
+        response = error_response(error.status, error.code, message)
+        response.headers['Content-Language'] = lang
+        return response
+
+
 def add_assistant_routes(app: FastAPI, service):
     @app.get('/api/v1/conversations', tags=['Assistant'])
     def list_conversations():
@@ -33,8 +54,7 @@ def add_assistant_routes(app: FastAPI, service):
 
     @app.post('/api/v1/conversations', tags=['Assistant'], openapi_extra=_body_schema())
     async def create_conversation(request: Request):
-        body, key = await read_submission(request)
-        return await run_in_threadpool(service.create, body, key)
+        return await _submit(request, service.create)
 
     @app.get('/api/v1/conversations/{conversation_id}', tags=['Assistant'])
     def get_conversation(conversation_id: RunID):
@@ -42,5 +62,4 @@ def add_assistant_routes(app: FastAPI, service):
 
     @app.post('/api/v1/conversations/{conversation_id}/messages', tags=['Assistant'], openapi_extra=_body_schema(True))
     async def send_message(conversation_id: RunID, request: Request):
-        body, key = await read_submission(request)
-        return await run_in_threadpool(service.message, conversation_id, body, key)
+        return await _submit(request, service.message, conversation_id)

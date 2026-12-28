@@ -141,9 +141,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     );
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     try { await page.locator('.thinking-dots').waitFor(); } finally { resume(); }
-    await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.reload();
-    await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
 
@@ -319,7 +319,7 @@ test('answer an options question without consuming the pending generation answer
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Bạn muốn làm rõ phần nào trước?', { exact: false }).waitFor();
@@ -347,9 +347,9 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('textbox', { name: 'Your answer' }).fill('t3.micro và t3.small khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('mình giữ nguyên câu hỏi cấu hình', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Cân bằng / balanced (t3.small)', exact: true }).click();
+    await page.getByRole('button', { name: 'Cân bằng (t3.small)', exact: true }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Chuẩn bị server trước / prepare server', exact: true }).click();
+    await page.getByRole('button', { name: 'Chuẩn bị server trước', exact: true }).click();
     await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
@@ -363,5 +363,35 @@ test('assist a website request through clarification to a real public server pac
     await canvas.getByText('Internet Gateway', { exact: true }).waitFor();
     await page.reload();
     await page.getByText('chưa có code website của bạn', { exact: false }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('reply language follows user messages across UI fallback, reload, advice and errors', async () => {
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
+  try {
+    await page.addInitScript(() => localStorage.setItem('magi.language', 'vi'));
+    await page.goto(baseURL);
+    async function send(text, expected) {
+      const box = page.locator('textarea:visible');
+      await box.fill(text);
+      await box.press('Enter');
+      await page.locator('.assistant-turn .message-body').filter({ hasText: expected }).last().waitFor();
+    }
+    const box = page.locator('textarea:visible');
+    await box.fill('Create S3. GEMINI_API_KEY=example-secret-value');
+    await box.press('Enter');
+    await page.getByRole('alert').filter({ hasText: 'Please remove any passwords or API keys' }).waitFor();
+    await send('AWS', 'Bạn muốn xây dựng');
+    await send('Create a private S3 bucket', 'Which AWS region should I use?');
+    await send('S3 la gi?', 'Amazon S3 lưu trữ');
+    await page.reload();
+    await page.getByRole('button', { name: 'Tokyo', exact: true }).click();
+    await page.getByText('Đã tạo Terraform cho bucket S3 riêng tư tại ap-northeast-1.', { exact: false }).waitFor();
+    await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
+    await send('What is S3?', 'Amazon S3 stores objects');
+    await send('Create a new separate package for S3 public', 'The current AWS catalog');
+    await send('Tạo một bộ mới riêng cho S3 public', 'Danh mục AWS hiện tại');
+    assert.equal(await page.locator('.error-code').filter({ hasText: 'UNSUPPORTED_REQUIREMENT' }).count(), 2);
+    assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }
 });

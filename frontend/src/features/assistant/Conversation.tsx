@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useI18n } from '../../lib/i18n';
+import { translate, useI18n, type Translate } from '../../lib/i18n';
 import type { ChatMessage, ContextRef, Snapshot, Status } from '../../lib/api';
 import { attachmentLabel, messageCopy } from '../../lib/copy';
 import { Icon } from '../../components/Icon';
@@ -109,23 +109,25 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
 }
 
 export function Turn({ message, onReply, pending = false }: { message: ChatMessage; onReply?: (text: string) => void; pending?: boolean }) {
-  const { t, locale } = useI18n();
+  const { t, language } = useI18n();
   const assistant = message.role === 'assistant';
+  const replyLanguage = assistant ? message.language ?? language : language;
+  const reply: Translate = (key, values) => translate(key, replyLanguage, values);
   return (
-    <article className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
+    <article lang={replyLanguage} className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
       {assistant && <span className="assistant-avatar"><Icon name="logo" size={18} /></span>}
       <div className="turn-content">
         <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI-AWS' : t("You")}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
-        <MessageBody text={messageCopy(message, t, locale)} />
+        <MessageBody text={messageCopy(message, reply, replyLanguage)} />
         {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
           <div className={`actions question-options${message.question.options.some(option => option.description) ? ' has-details' : ''}`} aria-label={t("Suggested answers")}>
             {message.question.options.map((option) => <button key={option.value} className="button secondary" type="button"
-              aria-label={t(option.label)} aria-description={option.description ? t(option.description) : undefined}
-              onClick={() => onReply(option.value)}><span>{t(option.label)}</span>{option.description && <small>{t(option.description)}</small>}</button>)}
+              aria-label={reply(option.label)} aria-description={option.description ? reply(option.description) : undefined}
+              onClick={() => onReply(option.value)}><span>{reply(option.label)}</span>{option.description && <small>{reply(option.description)}</small>}</button>)}
           </div>}
         {assistant && message.kind === 'error' && <code className="error-code">{message.error.code}</code>}
       </div>

@@ -36,6 +36,14 @@ class UnderstandingTests(unittest.TestCase):
         self.service.router = IntentRouter(router_model)
         return model
 
+    def test_normalized_english_handoff_cannot_change_reply_language(self):
+        model = self.model(interpreted(intent='generate', language='en', response='',
+                                      normalized_request='Create a private S3 bucket.'))
+        state = self.settle(self.service.create({'text': 'Tạo S3 riêng tư'}))
+        self.assertIn('Set language to vi', model.generate.call_args.args[0])
+        self.assertEqual('vi', state['understanding']['language'])
+        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+
     def test_behavioral_descriptions_are_interpreted_without_service_keywords(self):
         messages = ["i want deploy one tool it is a function run less than 15 seconds",
                     "I need something that wakes on a request, finishes quickly, and shuts down."]

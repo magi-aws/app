@@ -1,7 +1,7 @@
 """Durable, user-sourced task context. It is data, never tool permission or model reasoning."""
 
 import re
-from .text import normal, language
+from .text import normal, reply_language
 from .workloads import static_hosting
 
 FEATURES = {
@@ -128,25 +128,11 @@ def update(brief, text, user_turn, preferences=None):
     preferences = preferences or {}
     clean = normal(text)
     value["schema"] = "magi.conversation-brief.v1"
-    if re.search(
-        r"(?:reply|respond|answer) (?:in )?english|tra loi (?:bang )?tieng anh", clean
-    ):
-        value["reply_language_override"] = "en"
-    elif re.search(
-        r"(?:reply|respond|answer) (?:in )?vietnamese|tra loi (?:bang )?tieng viet",
-        clean,
-    ):
-        value["reply_language_override"] = "vi"
-    value["language"] = (
-        value.get("reply_language_override")
-        or preferences.get("preferred_language")
-        or language(text, value.get("language", "en"))
-    )
     value["last_user_turn"] = user_turn
     current_goal = value.get("objective", "")
     independent = bool(NEW_SCOPE.search(clean))
     if independent:
-        value = {"language": value["language"], "last_user_turn": user_turn}
+        value = {"last_user_turn": user_turn}
         current_goal = ""
     resume = (
         not current_goal
@@ -210,10 +196,13 @@ def update(brief, text, user_turn, preferences=None):
     return value
 
 
-def from_messages(messages, stored=None, preferences=None):
+def from_messages(messages, stored=None, preferences=None, ui_language=None):
     value = dict(stored or {})
     for index, message in enumerate(m for m in messages if m["role"] == "user"):
         value = update(value, message.get("text", ""), index + 1, preferences)
+    fallback = (stored or {}).get("language") or (preferences or {}).get("preferred_language") or ui_language or "en"
+    value["language"] = reply_language(messages, fallback)
+    value.pop("reply_language_override", None)
     return value
 
 

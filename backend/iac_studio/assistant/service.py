@@ -21,6 +21,27 @@ from ..budget import Budget, Limits
 from .requirements import build as build_requirements, with_evidence
 
 
+def _error_message(error, language):
+    # Upstream diagnostics can be in either language. Keep chat copy local.
+    messages = {
+        "ENGINE_NOT_CONFIGURED": ("Connect a generation engine to create or inspect Terraform.",
+                                  "Cần kết nối bộ sinh mã để tạo hoặc phân tích Terraform."),
+        "ENGINE_UNAVAILABLE": ("The generation engine is unavailable. Your conversation is saved.",
+                               "Bộ sinh mã chưa khả dụng. Hội thoại đã được lưu."),
+        "ENGINE_RESPONSE_INVALID": ("The generation engine returned an incomplete response.",
+                                    "Bộ sinh mã trả về phản hồi chưa đầy đủ."),
+        "MODEL_UNAVAILABLE": ("The model provider is unavailable. Please try again.",
+                              "Nhà cung cấp mô hình chưa khả dụng. Vui lòng thử lại."),
+        "RUN_IN_PROGRESS": ("Wait for the current generation to finish.", "Hãy chờ lần tạo mã hiện tại hoàn tất."),
+        "NO_PENDING_QUESTION": ("There is no pending question.", "Không có câu hỏi nào đang chờ trả lời."),
+        "COST_UNAVAILABLE": ("Price lookup is temporarily unavailable.", "Tạm thời chưa tra được giá."),
+        "ANSWER_LIMIT": ("Answer limit reached. Start a new chat with the full request.",
+                         "Đã đạt giới hạn trả lời. Hãy bắt đầu hội thoại mới với yêu cầu đầy đủ."),
+    }
+    en, vi = messages.get(error.code, ("I could not complete this request.", "Mình chưa thể hoàn tất yêu cầu này."))
+    return vi if language == "vi" else en
+
+
 class AssistantService:
     def __init__(self, repository, tools, router: IntentRouter, *, memory=None, understanding=None):
         self.repository, self.tools, self.router = repository, tools, router
@@ -59,7 +80,7 @@ class AssistantService:
                     cached = None
                 return {
                     **state,
-                    "engine_error": {"code": error.code, "message": str(error)},
+                    "engine_error": {"code": error.code, "message": _error_message(error, state.get("brief", {}).get("language"))},
                 }, cached
             if run and not state.get("pending"):
                 messages = conversation(run)
@@ -92,6 +113,7 @@ class AssistantService:
                 "TURN_INTERRUPTED",
                 "The previous message was interrupted; start a new conversation. No action was retried.",
             )
+        brief = from_messages(state["messages"], state.get("brief"))
         return {
             "conversation_id": state["conversation_id"],
             "version": state["version"],
@@ -101,20 +123,16 @@ class AssistantService:
             "run_ids": state["runs"],
             "project": state.get("project"),
             "routes": state["routes"][-20:],
-            "brief": from_messages(state["messages"], state.get("brief")),
+            "brief": brief,
             "understanding": state.get("understanding"),
             "intake": state.get('brief', {}).get('intake'),
             "requirement_ledger": with_evidence(state.get('requirement_ledger') or build_requirements(
-                from_messages(state['messages'], state.get('brief')), state['messages']), run),
+                brief, state['messages']), run),
             "execution_budget": state.get('execution_budget'),
             "action_receipt": ({key: value for key, value in state['action_receipt'].items()
                                 if key in {'action', 'status', 'run_id', 'recovered'}}
                                if state.get('action_receipt') else None),
-            "output_scope_mismatch": bool(
-                run
-                and from_messages(state["messages"], state.get("brief")).get("mode")
-                == "design_only"
-            ),
+            "output_scope_mismatch": bool(run and brief.get("mode") == "design_only"),
             "engine_error": state.get("engine_error"),
             "code_version_error": state.get("code_version_error"),
         }
@@ -123,7 +141,7 @@ class AssistantService:
         state, run = self._synchronized(identifier)
         return self._snapshot(state, run)
 
-    def create(self, body, key=None):
+    def create(self, body, key=None, *, ui_language=None):
         if (
             not isinstance(body, dict)
             or set(body) - {"text", "run_id", "context"}
@@ -167,16 +185,16 @@ class AssistantService:
                 "context": normalized["context"],
                 "expected_version": state["version"],
             },
-            "initial",
+            "initial", ui_language=ui_language,
         )
 
     @observe('assistant.turn', 'agent', session_arg=1)
-    def message(self, identifier, body, key=None):
+    def message(self, identifier, body, key=None, *, ui_language=None):
         budget = Budget(self.budget_limits)
         with budget.activate():
-            return self._message(identifier, body, key, budget)
+            return self._message(identifier, body, key, budget, ui_language)
 
-    def _message(self, identifier, body, key, budget):
+    def _message(self, identifier, body, key, budget, ui_language):
         if not isinstance(body, dict) or set(body) != {
             "text",
             "context",
@@ -222,7 +240,7 @@ class AssistantService:
         )
         previous_brief = state.get("brief", {})
         brief = from_messages(
-            state["messages"], previous_brief, profile.get("preferences")
+            state["messages"], previous_brief, profile.get("preferences"), ui_language
         )
         state = {**state, "brief": brief}
         changes, replies = {"brief": brief}, []
@@ -328,7 +346,7 @@ class AssistantService:
                 {
                     "role": "assistant",
                     "kind": "error",
-                    "error": {"code": error.code, "message": str(error)},
+                    "error": {"code": error.code, "message": _error_message(error, brief["language"])},
                 }
             ]
         except Exception:
@@ -339,10 +357,13 @@ class AssistantService:
                     "kind": "error",
                     "error": {
                         "code": "ORCHESTRATION_ERROR",
-                        "message": "Assistant could not complete this action. No success was assumed.",
+                        "message": ("Mình chưa thể hoàn tất thao tác này. Chưa xác nhận thành công."
+                                    if brief["language"] == "vi" else "Assistant could not complete this action. No success was assumed."),
                     },
                 }
             ]
+        for reply in replies:
+            reply["language"] = brief["language"]
         route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
         if prepared_receipt:
             accepted_id = changes.get('active_run_id')

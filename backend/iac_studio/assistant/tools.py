@@ -25,7 +25,7 @@ class AssistantTools:
         previous = self.active_run(state)
         if previous and previous['status'] in RUNNING:
             raise RequestError(409, 'RUN_IN_PROGRESS', 'Wait for the current generation before starting another task.')
-        accepted = self.engine.create_run({'text': task_request}, key)
+        accepted = self.engine.create_run({'text': task_request, 'reply_language': state['brief']['language']}, key)
         return {'active_run_id': accepted['run_id'], 'run_cursor': 1,
                 'runs': [*state['runs'], accepted['run_id']]}
 
@@ -38,20 +38,28 @@ class AssistantTools:
         question = run['question_set']['questions'][0]
         old_count = len(conversation(run))
         self.engine.answer_run(run['run_id'], {'question_set_id': run['question_set']['id'],
-            'expected_run_version': run['run_version'],
+            'expected_run_version': run['run_version'], 'reply_language': state['brief']['language'],
             'answers': [{'question_id': question['id'], 'value': text}]}, key)
         return {'run_cursor': old_count + 1}
 
     @observe('tool.engine.cost', 'tool')
     @limited('tool')
     def cost(self, state, text, key):
+        vi = state['brief']['language'] == 'vi'
         run = self.active_run(state)
         if not run or run['status'] != 'SUCCEEDED':
+            if not vi:
+                return 'I need a completed Terraform package to estimate its cost. What infrastructure would you like to create?', None
             return 'Cần có Terraform hoàn thành trước để tính chi phí từ đúng tài nguyên. Bạn muốn tạo hạ tầng nào?', None
         value = self.engine.get_cost(run['run_id'])
         if re.search(r'\b(estimate|calculate|recalculate|tính|tinh)\b', text, re.IGNORECASE):
             value = self.engine.calculate_cost(run['run_id'], {'usage': value['usage']}, key)
         amount = value.get('monthly_subtotal')
+        if not vi:
+            if amount is None:
+                return 'No AWS estimate is available. Open Monthly cost to review usage and connect AWS Pricing Calculator.', value
+            return (f'The saved scenario has an estimated partial subtotal of USD {amount}/month at On-Demand rates. '
+                    'See Monthly cost for usage, calculation time and exclusions.'), value
         if amount is None:
             reply = 'Chưa có số tiền ước tính từ AWS. Mở Monthly cost để xem kịch bản sử dụng và cấu hình kết nối AWS Pricing Calculator; mình chưa có giá để kết luận.'
         else:
@@ -61,6 +69,7 @@ class AssistantTools:
     @observe('tool.engine.inspect', 'tool')
     @limited('tool')
     def inspect(self, state, text, key):
+        vi = state['brief']['language'] == 'vi'
         blocks = re.findall(r'```(?:hcl|terraform|tf|json)?\s*\n(.*?)```', text, re.DOTALL | re.IGNORECASE)
         source = '\n'.join(blocks) if blocks else text.strip()
         if re.search(r'\b(resource|module|provider|terraform)\s+["{]', source) or source.startswith('{"resource"'):
@@ -73,15 +82,20 @@ class AssistantTools:
             if run and 'graph.json' in run.get('files', {}):
                 graph = json.loads(run['files']['graph.json'])
                 addresses = [node['id'] for node in graph['nodes']]
+                if not vi:
+                    return ('The current topology contains ' + ', '.join(addresses) + '. Terraform does not prove connectivity or deployment on AWS.'), None
                 return ('Topology hiện tại có: ' + ', '.join(addresses) + '. Đây là cấu hình Terraform, chưa chứng minh kết nối hoặc tài nguyên đang chạy trên AWS.'), None
+            if not vi:
+                return 'Send Terraform in a code block or select a run with source code so I can inspect the topology.', None
             return 'Bạn gửi Terraform trong một code block, hoặc chọn một run đã có source, mình sẽ đọc cấu trúc và topology.', None
         revision = project['revision']
         inspection = revision['inspection']
         nodes = [node['id'] for node in inspection['nodes']]
         diagnostics = inspection.get('diagnostics', [])
-        reply = f"Đã đọc Terraform: {len(nodes)} nodes, {len(inspection['edges'])} references. "
+        reply = ("Đã đọc Terraform: " if vi else "Inspected Terraform: ") + f"{len(nodes)} nodes, {len(inspection['edges'])} references. "
         reply += ', '.join(nodes[:20]) + '. '
-        reply += f"Có {len(diagnostics)} diagnostics. Inspection chưa phải Terraform validate hoặc bằng chứng deploy."
+        reply += (f"Có {len(diagnostics)} diagnostics. Inspection chưa phải Terraform validate hoặc bằng chứng deploy."
+                  if vi else f"{len(diagnostics)} diagnostics. Inspection does not establish validation or deployment.")
         return reply, {'project_id': project['project_id'], 'revision': revision['number'],
                        'nodes': nodes, 'content_hash': revision['content_hash'], 'parsed': inspection['evidence_level'] == 'PARSED',
                        'artifacts': {name: f"/api/v1/projects/{project['project_id']}/revisions/{revision['number']}/artifacts/{name}"

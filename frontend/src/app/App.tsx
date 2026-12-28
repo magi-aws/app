@@ -2,7 +2,7 @@ import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
 import { Composer, Turn, Progress, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
-import { LanguagePicker, useI18n } from '../lib/i18n';
+import { LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountControl } from '../features/auth/AccountControl';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -24,7 +24,7 @@ const DemoConsole = import.meta.env.DEV || import.meta.env.MODE === 'demo'
   : null;
 
 function AssistantWorkspace() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { user } = useAuth();
   const historyKey = user ? STORAGE_KEY + '.' + user.id : STORAGE_KEY;
   const [history, setHistory] = useState(() => readHistory(historyKey));
@@ -298,10 +298,13 @@ function AssistantWorkspace() {
                 </div>
               </div>}
             </div>
-            {message && (typeof message === 'string' ? <p className="notice" role="alert">{t(message)}</p> : <ServiceState problem={message}
+            {message && (typeof message === 'string' ? <p className="notice" role="alert">{t(message)}</p>
+              : message.language && ['INPUT_BLOCKED', 'INVALID_INPUT'].includes(message.code)
+                ? <p className="notice" role="alert" lang={message.language}>{translate(errorMessage(message), message.language)}</p>
+                : <ServiceState problem={message}
               onRetry={draftText.trim() && connection.available ? () => { void send(draftText); } : undefined} />)}
             {conversation?.engine_error && <div className="notice" role="status">
-              <p>{errorMessage(new ApiError(503, conversation.engine_error.code, conversation.engine_error.message ?? ''))}</p>
+              <p>{translate(errorMessage(new ApiError(503, conversation.engine_error.code, '')), conversation.brief?.language ?? language)}</p>
               <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>
             </div>}
             {error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}

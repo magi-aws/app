@@ -199,7 +199,9 @@ class IntakeGraph:
                     'blocking_questions': [], 'capability_gaps': [gap], 'assumptions': []}}
             return {'analysis': analysis, 'path': [*state['path'], 'interpret']}
         analysis = self.understanding.analyze(state['text'], state['messages'], state['previous_brief'],
-            state['context']) if self.understanding else None
+            {**state['context'], 'reply_language': state['brief']['language']}) if self.understanding else None
+        if analysis:
+            analysis['language'] = state['brief']['language']
         return {'analysis': analysis, 'path': [*state['path'], 'interpret']}
 
     @observe('intake.update_spec', 'agent')

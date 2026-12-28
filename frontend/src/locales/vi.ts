@@ -727,6 +727,7 @@ export const vi: Record<string, string> = {
   "The generation engine is unavailable. Your conversation is saved; try again when it is connected.": "Bộ sinh mã chưa khả dụng. Hội thoại đã được lưu; hãy thử lại khi kết nối được khôi phục.",
   "The generation engine returned an incomplete response. Please try again.": "Bộ sinh mã trả về phản hồi chưa đầy đủ. Vui lòng thử lại.",
   "The model returned incomplete information. Please rephrase the request and try again.": "Mô hình trả về thông tin chưa đầy đủ. Điều chỉnh yêu cầu rồi thử lại.",
+  "I could not complete this request.": "Mình chưa thể hoàn tất yêu cầu này.",
   "The generated Terraform did not pass the structure check.": "Mã Terraform được tạo chưa vượt qua kiểm tra cấu trúc.",
   "The configuration still missed one or more requirements after two repair attempts.": "Cấu hình vẫn chưa đáp ứng đủ yêu cầu sau hai lần sửa.",
   "Terraform CLI or its local provider files are unavailable.": "Chưa có Terraform CLI hoặc các tệp provider cần thiết.",

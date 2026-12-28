@@ -7,6 +7,7 @@ import unicodedata
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 
+from .assistant.text import reply_language
 from .http import RunID, read_submission
 from .contracts import MAX_REQUEST_LENGTH, RequestError, AgentError, normalize_input, snapshot, conversation
 
@@ -75,38 +76,60 @@ def _resolve(run: dict, references: list[dict]) -> list[dict]:
     return resolved
 
 
-def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict | None, cost=None) -> str:
+def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict | None, cost=None, *, vi=False) -> str:
     if cost and re.search(r"\bcost\b|\bprice\b|chi ph[ií]|bao nhi[eê]u ti[eề]n", text, re.IGNORECASE):
         if cost.get("monthly_subtotal") is None:
+            if vi:
+                return "Chưa có ước tính chi phí tháng. Mở Monthly cost để xem mức sử dụng và kết nối AWS Pricing Calculator."
             return "A monthly cost is not available yet. Open Monthly cost to review usage and connect AWS Pricing Calculator."
+        if vi:
+            return (f"Chi phí ước tính một phần là USD {cost['monthly_subtotal']}/tháng theo mức sử dụng đã lưu và giá On-Demand. "
+                    "Xem Monthly cost để biết giả định, thời điểm tính và các khoản chưa gồm thuế.")
         return (f"The estimated partial monthly subtotal is USD {cost['monthly_subtotal']}. "
                 "This uses the saved usage scenario and public On-Demand rates, and excludes taxes and other listed costs. "
                 "See Monthly cost for the breakdown, assumptions and calculation time.")
     if not attachments:
+        purpose = ("Bucket S3 riêng tư dùng để lưu tệp. Với website tĩnh, S3 có thể lưu nội dung để CloudFront phân phối cho người xem."
+                   if vi else S3_PURPOSE)
+        website = ("Mình có thể chuẩn bị máy EC2 chạy web qua HTTP, hướng dẫn cài ứng dụng hoặc cấu hình Docker image công khai. "
+                   "Cần biết ứng dụng, khu vực, cấu hình máy và cách cài đặt." if vi else WEBSITE_LIMIT)
         if re.search(r"\bs3\b", text, re.IGNORECASE):
             if website_hosting_requested(run["text"]):
-                return f"{S3_PURPOSE}\n\n{WEBSITE_LIMIT}"
-            return S3_PURPOSE
+                return f"{purpose}\n\n{website}"
+            return purpose
         if website_hosting_requested(run["text"]):
-            return WEBSITE_LIMIT
+            return website
         if question:
+            if vi:
+                return ("Khu vực AWS xác định nơi Terraform sẽ tạo tài nguyên của bạn." if question["id"] == "region"
+                        else "Mình cần thông tin này để kiểm tra yêu cầu của bạn.")
             return CLARIFICATION_REASONS.get(question["id"], "The planner needs this detail to finish checking your requirements.")
         if run["status"] == "FAILED":
+            if vi:
+                return "Chưa tạo được Terraform. Bạn có thể xem nguyên nhân ở tin nhắn phía trên."
             return "This request did not produce Terraform. See the message above for the reason."
     details = []
     for item in attachments:
         kind, identifier, data = item["kind"], item["id"], item["data"]
         if kind == "resource":
-            details.append(f"{identifier} is a {data['type'].upper()} resource inside {data['parent']} in the architecture.")
+            details.append(f"{identifier} là tài nguyên {data['type'].upper()} thuộc {data['parent']} trong sơ đồ."
+                           if vi else f"{identifier} is a {data['type'].upper()} resource inside {data['parent']} in the architecture.")
         elif kind == "check":
             address = data.get("evidence", {}).get("terraform_address")
+            if vi:
+                detail = f" Đã kiểm tra {address}." if address else ""
+                details.append(f"{identifier} có trạng thái {data['status']}.{detail}")
+                continue
             detail = f" It checked {address}." if address else ""
             details.append(f"{identifier} is {data['status'].lower()}.{detail}")
         else:
             resources = ", ".join(line.strip() for line in data.splitlines() if line.startswith('resource "'))
-            details.append(f"{identifier} contains these resource blocks: {resources or 'none listed'}.")
+            details.append(f"{identifier} chứa các khối tài nguyên sau: {resources or 'không có'}."
+                           if vi else f"{identifier} contains these resource blocks: {resources or 'none listed'}.")
     if not details:
         checks = run.get("report", {}).get("checks", [])
+        if vi:
+            return f"Lần chạy này ghi nhận {len(checks)} mục kiểm tra. Hãy đính kèm tài nguyên, tệp nguồn hoặc mục kiểm tra cần xem."
         details.append(f"This run recorded {len(checks)} verification items. Attach a resource, source file, or checklist item to inspect it.")
     return "\n\n".join(details)
 
@@ -125,14 +148,15 @@ def _answer(service, run_id: str, body: dict, key: str | None, monthly_costs=Non
         raise RequestError(409, "STALE_CONVERSATION", "The conversation changed. Reload and try again.")
     attachments = _resolve(run, body["context"])
     question = next(iter(run.get("question_set", {}).get("questions", [])), None)
+    language = reply_language([*conversation(run), {"role": "user", "text": body["text"]}])
     model = service.workflow.model
     cost = monthly_costs.get(run_id) if monthly_costs and run["status"] == "SUCCEEDED" else None
     if model is None:
-        reply = _fixture_reply(body["text"], attachments, run, question, cost)
+        reply = _fixture_reply(body["text"], attachments, run, question, cost, vi=language == "vi")
     else:
         files = run.get("files", {})
         try:
-            result = model.generate(FOLLOW_UP_PROMPT, {
+            result = model.generate(FOLLOW_UP_PROMPT + f"\nReply in {language}.", {
                 "question": body["text"],
                 "request": run["text"],
                 "requirements": run.get('requirements'),
@@ -153,7 +177,7 @@ def _answer(service, run_id: str, body: dict, key: str | None, monthly_costs=Non
         reply = reply.strip()
     return store.append_chat(run_id, body, key, [
         {"role": "user", "text": body["text"], "context": body["context"]},
-        {"role": "assistant", "kind": "text", "text": reply},
+        {"role": "assistant", "kind": "text", "text": reply, "language": language},
     ])
 
 
