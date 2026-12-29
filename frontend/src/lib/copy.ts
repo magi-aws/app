@@ -1,5 +1,6 @@
 import type { ChatMessage, ContextRef, RunError } from './api';
 import type { Translate } from './i18n';
+import { placeName } from './words';
 
 const questions: Record<string, [string, string]> = {
   workload: ['What would you like to build or run on AWS?', 'For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.'],
@@ -78,7 +79,7 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
   }
   const resources = message.workloads.map((type) => t(workloadLabels[type] ?? type));
   const description = resources.length ? new Intl.ListFormat(locale).format(resources) : t('your infrastructure');
-  const location = message.region ? t(' in {{region}}', { region: message.region }) : '';
+  const location = message.region ? t(' in {{region}}', { region: locale.startsWith('vi') ? placeName(message.region, 'vi') : message.region }) : '';
   const verified = message.required ? t('{{passed}} of {{required}} required checks passed. ', { passed: message.passed, required: message.required }) : '';
   return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + '\n\n' + verified
     + t('You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.') + (message.choices ? '\n\n' + message.choices : '');
@@ -101,6 +102,13 @@ export const checklistLabels: Record<string, string> = {
   's3.private': 'S3 public access blocked and encryption enabled',
   's3.name': 'Requested bucket name',
   's3.versioning': 'Requested bucket versioning',
+  'web.region': 'Right region',
+  'web.network': 'Network and Internet path ready',
+  'web.http_only': 'Only web traffic can come in, SSH stays closed',
+  'web.instance': 'Right server size and encrypted disk',
+  'web.ssm_access': 'Server is managed through Session Manager',
+  'web.structure': 'All web server parts present',
+  'web.ami_source': 'Official Amazon Linux image',
   tflint: 'TFLint scan',
   checkov: 'Checkov scan',
 };

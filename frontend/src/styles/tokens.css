@@ -10,14 +10,14 @@
   --ink: #202124;
   --muted: #62656b;
   --subtle: #616672;
-  --page: #f8fafd;
+  --page: #f4f7fc;
   --surface: #fff;
-  --surface-muted: #f5f5f6;
-  --hover: #eeeef0;
-  --line: #dfe4ec;
-  --line-strong: #cdced3;
+  --surface-muted: #f3f5f9;
+  --hover: #e9eef6;
+  --line: #e6ebf3;
+  --line-strong: #cfd6e2;
   --light-line: #efeff1;
-  --sidebar: #f5f7fa;
+  --sidebar: #f4f7fc;
   --accent-soft: #edf3ff;
   --accent-warm: #b65a17;
   --accent-warm-surface: #fff3e9;
@@ -34,7 +34,7 @@
   --code-surface: #f5f7fb;
   --code-ink: #222e45;
   --backdrop: #0b142780;
-  --panel-shadow: 0 1px 3px #18181b05;
+  --panel-shadow: 0 1px 2px #1b2b4a0a, 0 8px 28px #1b2b4a12;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -71,7 +71,7 @@
   --code-surface: #111113;
   --code-ink: #e4e5e9;
   --backdrop: #030811b3;
-  --panel-shadow: 0 4px 20px #0000001a;
+  --panel-shadow: 0 1px 2px #0003, 0 8px 28px #0004;
 }
 html, body { color: var(--ink); background: var(--page); }
 
@@ -87,10 +87,11 @@ html, body { color: var(--ink); background: var(--page); }
   --lg: 16px;
   --xl: 20px;
   --xxl: 24px;
-  --radius: 6px;
-  --corner: 12px;
+  --radius: 10px;
+  --corner: 20px;
   --compact: 32px;
   --button: 36px;
+  --pill: 999px;
   --touch: 44px;
   --bar: 52px;
   --menu: 280px;

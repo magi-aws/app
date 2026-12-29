@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { Picker } from '../../components/Picker';
 import { ApiError, editRun, getEditSchema } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
+import { placeName } from '../../lib/words';
 
 type Value = string | boolean | number;
 type Field = { node: string; value: Value; label: string; default: Value | null; options?: string[]; limit?: number; component?: boolean; min?: number; max?: number };
@@ -100,6 +101,7 @@ export function useConfiguration(runId: string, version: number, onEdited: () =>
   function display(value: Value, key?: string) {
     if (key === 'delivery') return t(value === 'prepare' ? 'Prepare only' : 'Run a public Docker image');
     if ((key === 'image' || key === 'port') && !value) return '—';
+    if (key === 'region') return placeName(String(value), language);
     if (typeof value === 'boolean') return t(value ? 'Enabled' : 'Disabled');
     return value === '$prefix' ? t('Automatic name') : value;
   }

@@ -97,7 +97,7 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
       <div className="sidebar-bottom">
         <button type="button" className="guide-link" aria-label={t("Quick guide")} title={t("Quick guide")} onClick={onGuide}><Icon name="book" size={17} /><span className="sidebar-nav-label">{t("Quick guide")}</span></button>
         <button type="button" className="sidebar-collapse" aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} title={t("Toggle sidebar (t s)")} onClick={onCollapse}>
-          <Icon name="sidebar" size={18} /><span className="sidebar-nav-label">{collapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span><kbd>{t("t s")}</kbd></button>
+          <Icon name="sidebar" size={18} /><span className="sidebar-nav-label">{collapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span></button>
         <div className="workspace-identity" title={t("Personal workspace")}><span><Icon name="layers" size={18} /></span>
           <div className="sidebar-nav-label"><strong>{t("Personal workspace")}</strong><small>{canObserve ? t("Administrator") : t("Workspace member")}</small></div></div>
       </div>

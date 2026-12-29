@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { placeName } from '../lib/words';
 
 function inline(text: string) {
   return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) =>
@@ -21,7 +22,7 @@ export function MessageBody({ text, summary }: { text: string; summary?: boolean
         const rows = group[2].split(/, (?=[^,=]+ = )/).map(row => row.match(/^(.+?) = (.+)$/));
         if (rows.every(Boolean)) return <section key={key} className="choice-summary">
           <strong className={/^(Defaults|Mặc định)$/.test(group[1]) ? 'default-badge' : ''}>{group[1]}</strong>
-          <dl>{rows.map((row, i) => row && <div key={i}><dt>{row[1]}</dt><dd>{row[2]}</dd></div>)}</dl>
+          <dl>{rows.map((row, i) => row && <div key={i}><dt>{row[1]}</dt><dd>{placeName(row[2], /^[A-Z]/.test(group[1]) && !/^(Bạn|Mặc)/.test(group[1]) ? 'en' : 'vi')}</dd></div>)}</dl>
         </section>;
       }
       const lines = paragraph.split('\n');

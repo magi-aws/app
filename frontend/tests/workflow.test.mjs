@@ -219,9 +219,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     const recalculated = page.waitForResponse((response) => response.url().endsWith('/cost') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
     assert.equal((await recalculated).status(), 200);
-    await page.getByText('500 GB-Mo', { exact: true }).waitFor();
+    await page.getByText('500 GB per month', { exact: true }).waitFor();
     await page.getByText('Price lookup is not configured.', { exact: false }).waitFor();
-    assert.match(await page.locator('.cost-breakdown').innerText(), /500 GB-Mo/);
+    assert.match(await page.locator('.cost-breakdown').innerText(), /500 GB per month/);
     assert.equal(await page.getByRole('link', { name: 'Open AWS Calculator' }).getAttribute('href'), 'https://calculator.aws/#/');
     await page.reload();
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
@@ -355,7 +355,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Vừa, cần thêm bộ nhớ (t3.small)', exact: true }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
-    await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
+    await page.getByText('Mình đã viết xong mã Terraform cho máy chủ web t3.small', { exact: false }).waitFor();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     const source = await page.locator('.code:visible').innerText();
@@ -391,7 +391,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await send('S3 la gi?', 'Amazon S3 lưu trữ');
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
-    await page.getByText('Đã tạo Terraform cho bucket S3 riêng tư tại ap-northeast-1.', { exact: false }).waitFor();
+    await page.getByText('Đã tạo Terraform cho kho tệp S3 riêng tư tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');
     await send('Create a new separate package for S3 public', 'The current AWS catalog');

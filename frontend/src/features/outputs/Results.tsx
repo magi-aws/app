@@ -66,7 +66,7 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
               </div>
               <span className={`badge check-${row.status.toLowerCase()}`}>{t(statusLabels[row.status])}</span>
               {run?.report && <button type="button" className="button secondary check-attach" aria-label={t('Add {{name}} to chat', { name: label(row) })}
-                onClick={() => onAttach({ kind: 'check', id: row.id })}>{t("Add")}</button>}
+                onClick={() => onAttach({ kind: 'check', id: row.id })}>{t("Ask about this")}</button>}
             </li>
           ))}
         </ul>
@@ -132,7 +132,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
     <>
       <nav className="tabs" aria-label={t("Workspace views")} onKeyDown={navigateViewKeys}>
         {outputViews.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
-          aria-current={view === item.id} onClick={() => onView(item.id)}>{t(item.label)}</button>)}
+          aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
       </nav>
       {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
         <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}

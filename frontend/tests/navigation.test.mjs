@@ -125,9 +125,31 @@ test('mobile menu remains full width after desktop collapse and opens real neste
   } finally { await page.close(); }
 });
 
+// The start page has no results to switch between, so open a saved chat first.
+async function openSavedChat(page) {
+  const response = await fetch(`${fixture.baseURL}/api/v1/conversations`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'What is S3?' }),
+  });
+  assert.ok(response.ok);
+  const { conversation_id: id } = await response.json();
+  await page.addInitScript(id => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    active: id, runs: [{ id, prompt: 'What is S3?', kind: 'conversation', status: 'READY' }],
+  })), id);
+}
+
+test('the start page shows no empty result tabs', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(fixture.baseURL);
+    await page.locator('.starter-prompt').first().waitFor();
+    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).count(), 0);
+  } finally { await page.close(); }
+});
+
 test('view controls support arrow keys, Home and End with visible button feedback', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
+    await openSavedChat(page);
     await page.goto(fixture.baseURL);
     const views = page.getByRole('navigation', { name: 'Workspace views' });
     await views.getByRole('button', { name: 'Architecture', exact: true }).focus();
@@ -157,6 +179,7 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
   try {
     let writes = 0;
     page.on('request', (request) => { if (request.url().includes('/api/') && request.method() === 'POST') writes++; });
+    await openSavedChat(page);
     await page.goto(fixture.baseURL);
     const input = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
     await input.fill('Keep this exact draft');

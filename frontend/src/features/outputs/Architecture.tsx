@@ -5,6 +5,7 @@ import { useI18n } from '../../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContextRef, DiagramGraph } from '../../lib/api';
 import { ResourceInspector, type SourceProps } from './ResourceInspector';
+import { diagramWords, resourceLabels } from '../../lib/words';
 import { Icon } from '../../components/Icon';
 import { useDiagramExport } from './diagram-export';
 
@@ -13,7 +14,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const editor = useConfiguration(runId, version, onEdited, onInterrupted, conversation);
   const received = useRef<typeof proposal>(undefined);
   useEffect(() => {
@@ -89,7 +90,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       <div className="board">
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
         {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={setSelection}
-          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => node.type !== 'internet').map((node): [string, string] => [node.id, node.id])]} /> : null}
+          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => node.type !== 'internet').map((node): [string, string] => [node.id, `${t(resourceLabels[node.type] ?? node.type)} · ${node.id.split('.').slice(1).join('.') || node.id}`])]} /> : null}
         <AddComponent editor={editor} select={setSelection} />
         {editor.schema?.undo && !editor.preview && !editor.busy && !editor.count && <button onClick={() => editor.submit('preview', true)}>{t('Undo')}</button>}
         <div className="zoom-controls">
@@ -115,8 +116,8 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
       {selected && cropped && <p className="canvas-crop">{t("More beyond the frame. Use Fit to see all.")}</p>}
-      <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
-        onLoad={() => send({ type: 'magi.drawio.open', xml })} />
+      <iframe key={language} ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
+        onLoad={() => send({ type: 'magi.drawio.open', xml: diagramWords(xml, language) })} />
       <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
       </div>

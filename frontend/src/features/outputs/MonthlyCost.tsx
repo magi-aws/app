@@ -2,10 +2,21 @@ import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, estimateMonthlyCost, getMonthlyCost, type MonthlyCost as Cost, type MonthlyUsage, type Snapshot } from '../../lib/api';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
+import { placeName } from '../../lib/words';
 import { Icon } from '../../components/Icon';
 
 function dollars(value: string, locale: string) {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(Number(value));
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: Number(value) >= 1 ? 2 : 4 }).format(Number(value));
+}
+
+const lineNames: Record<string, string> = {
+  'EBS root disk (gp3)': 'Root disk (EBS gp3)', 'S3 Standard storage': 'Files stored (S3 Standard)',
+};
+const units: Record<string, string> = { Hrs: 'hours', 'GB-Mo': 'GB per month', Requests: 'requests' };
+function lineName(label: string) {
+  if (label.startsWith('S3 PUT/')) return 'Uploads and listings (S3)';
+  if (label.startsWith('S3 GET')) return 'Downloads and reads (S3)';
+  return lineNames[label] ?? label;
 }
 
 const estimateNotice: Record<Cost['status'], string> = {
@@ -16,7 +27,7 @@ const estimateNotice: Record<Cost['status'], string> = {
 };
 
 export function MonthlyCost({ run }: { run: Snapshot | null }) {
-  const { t, locale } = useI18n();
+  const { t, locale, language } = useI18n();
   const [cost, setCost] = useState<Cost>();
   const [usage, setUsage] = useState<MonthlyUsage>();
   const [error, setError] = useState<unknown>(null);
@@ -87,6 +98,8 @@ export function MonthlyCost({ run }: { run: Snapshot | null }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const unpriced = [...new Set((cost?.lines ?? []).filter(line => line.monthly_cost == null).map(line => t(lineName(line.label))))];
+
   return <section className="card monthly-cost" aria-label={t("Monthly cost estimate")}>
     <header className="card-head"><h3>{t("Monthly cost estimate")}</h3>
       <div className="actions"><span className="badge">USD</span>{cost && <button className="icon-button" type="button" aria-label={t("Refresh estimate")} disabled={busy}
@@ -99,7 +112,8 @@ export function MonthlyCost({ run }: { run: Snapshot | null }) {
       <div className="cost-summary" aria-live="polite">
         <strong>{cost.monthly_subtotal !== null ? t('{{amount}} / month', { amount: dollars(cost.monthly_subtotal, locale) }) : t("Monthly cost not yet available")}</strong>
         <p>{cost.monthly_subtotal !== null ? t(cost.provider === 'aws-public' ? 'Public AWS On-Demand prices · USD · No AWS sign-in required' : 'Partial subtotal from AWS Pricing Calculator · public On-Demand rates · USD') : t(estimateNotice[cost.status])}</p>
-        <p>{t("Region: ")}{cost.region ?? t("Unresolved")}{cost.estimated_at && ` · ${t('Calculated {{date}}', { date: new Date(cost.estimated_at).toLocaleString(locale) })}`}</p>
+        <p>{t("Region: ")}{cost.region ? placeName(cost.region, language) : t("Unresolved")}{cost.estimated_at && ` · ${t('Calculated {{date}}', { date: new Date(cost.estimated_at).toLocaleString(locale) })}`}</p>
+        {cost.monthly_subtotal !== null && unpriced.length > 0 && <p className="cost-missing">{t('Not included yet: {{items}}. AWS prices were not found.', { items: unpriced.join(', ') })}</p>}
         {cost.monthly_subtotal !== null && <p>{t('Partial estimate for priced resources. Review excluded charges below.')}</p>}
         {dirty && <p role="status">{t("Usage changed. Recalculate to update the estimate below.")}</p>}
       </div>
@@ -126,8 +140,8 @@ export function MonthlyCost({ run }: { run: Snapshot | null }) {
       {!!cost.lines.length && <section className="cost-breakdown" aria-label={t("Cost breakdown")}>
         <h4>{t("Cost breakdown")}</h4>
         <ul>{cost.lines.map((line) => <li key={line.key}>
-          <div className="cost-line-resource"><strong>{line.label}</strong><code>{line.address}</code>
-            <span>{line.amount.toLocaleString(locale)} {line.unit}</span></div>
+          <div className="cost-line-resource"><strong>{t(lineName(line.label))}</strong><code>{line.address}</code>
+            <span>{line.amount.toLocaleString(locale)} {t(units[line.unit] ?? line.unit)}</span></div>
           <div className="cost-line-price">{line.monthly_cost != null ? <>
             <strong>{dollars(line.monthly_cost, locale)}</strong>
             {line.price_source && <a href={line.price_source} target="_blank" rel="noreferrer">{t("AWS price source")}</a>}

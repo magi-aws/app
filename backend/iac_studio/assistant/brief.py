@@ -265,21 +265,21 @@ def planning_reply(brief, text):
     ):
         question = "dr_mode"
         next_step = (
-            "Bước tiếp theo: DR dùng active-passive hay active-active? Mốc RTO/RPO là mục tiêu cần chứng minh bằng diễn tập failover."
+            "Câu hỏi tiếp theo: khi một khu vực gặp sự cố, bạn muốn có hệ thống dự phòng chờ sẵn (active-passive) hay hai nơi cùng chạy (active-active)?"
             if vi
             else "Next: should DR be active-passive or active-active? The RTO/RPO values are targets to verify with failover drills."
         )
     elif "network_ranges" not in decisions and "network_ranges" not in asked:
         question = "network_ranges"
         next_step = (
-            "Bạn đã có dải CIDR không chồng lấn cho các VPC chưa? Nếu chưa, mình giữ đây là mục cần thiết kế, không tự coi một VPC mẫu là thay thế."
+            "Câu hỏi tiếp theo: bạn đã có dải địa chỉ mạng (CIDR) cho hệ thống chưa? Chưa có thì cứ trả lời “chưa”."
             if vi
             else "Do you have non-overlapping CIDRs for the VPCs? If not, address allocation remains a design decision; one sample VPC is not a replacement."
         )
     else:
         question = None
         next_step = (
-            "Các việc tiếp theo: chốt CIDR, chế độ DR, runtime/image của ứng dụng và domain; sau đó đặc tả module và kế hoạch kiểm thử."
+            "Việc cần chốt tiếp: dải địa chỉ mạng (CIDR), cách dự phòng, cách chạy ứng dụng và tên miền."
             if vi
             else "Next decisions: CIDRs, DR mode, application runtime/images and domain; then specify module interfaces and a validation plan."
         )
@@ -287,9 +287,9 @@ def planning_reply(brief, text):
         brief["questions_asked"] = [*brief.get("questions_asked", []), question]
     if vi:
         return (
-            f"Mình vẫn giữ nguyên mục tiêu gốc tại {locations or 'các region đã nêu'}; không thay bằng một EC2/S3 đơn lẻ.{identity}\n\n"
-            "Đề xuất cấu trúc thiết kế: tách mạng theo vai trò và AZ; kết nối liên vùng; compute/database; bảo mật; quan sát; DR và CI/CD thành các module riêng. "
-            f"Bộ sinh hiện chưa triển khai đầy đủ: {excluded}. Đây là lập kế hoạch thiết kế, chưa sinh đủ Terraform hay deploy.\n\n{next_step}"
+            f"MAGI chưa tạo được đầy đủ yêu cầu này, vì còn thiếu: {excluded}. Mình chưa viết mã, để bạn không nhận một bản thiếu phần.{identity}\n\n"
+            f"Mình vẫn giữ mục tiêu của bạn tại {locations or 'các khu vực đã nêu'} và có thể giúp lên thiết kế trước: mạng, máy chủ, cơ sở dữ liệu, bảo mật, theo dõi và dự phòng. "
+            f"Nếu muốn có mã ngay, bạn hãy yêu cầu riêng phần được hỗ trợ, như kho tệp S3, mạng riêng hoặc máy chủ web.\n\n{next_step}"
         )
     return (
         f"I am keeping the original goal in {locations or 'the specified regions'}; a single EC2/S3 template is not a substitute.{identity}\n\n"

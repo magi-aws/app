@@ -5,16 +5,8 @@ import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { getResource, type ContextRef, type GraphNode, type IndexedSource, type SourceBlock, type ResourceDetails } from '../../lib/api';
 import { Icon } from '../../components/Icon';
+import { placeName, resourceLabels } from '../../lib/words';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
-
-const resourceLabels: Record<string, string> = {
-  vpc: 'Private network (VPC)', subnet: 'Network segment (subnet)', ec2: 'Virtual server (EC2)', s3: 'File storage (S3 bucket)',
-  dynamodb_table: 'DynamoDB table', eip: 'Elastic IP', nat_gateway: 'NAT gateway', route: 'Route',
-  route_table_association: 'Route table association', security_group_rule: 'Security group rule',
-  iam_role: 'IAM role', iam_policy: 'IAM policy', iam_role_policy: 'Inline role policy',
-  iam_role_policy_attachment: 'Role policy attachment', iam_instance_profile: 'Instance profile',
-  route_table: 'Network paths (route table)', security_group: 'Traffic filter (security group)', internet_gateway: 'Internet connection (Internet Gateway)',
-};
 
 const hints: Record<string, string> = {
   vpc: 'A VPC separates your network from other AWS networks.',
@@ -126,7 +118,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [tab, setTab] = useState('Configuration');
   const panel = useRef<HTMLElement>(null);
   const [detail, setDetail] = useState<ResourceDetails>();
@@ -170,7 +162,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         {!node.blueprint && <Controls editor={editor} node={node.id} />}
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
-          <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? detail.region : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
+          <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
           {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
             field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
             {hints[label] && <dd className="muted small">{t(hints[label])}</dd>}</div>)}
