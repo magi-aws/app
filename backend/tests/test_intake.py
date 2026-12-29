@@ -26,6 +26,18 @@ class IntakeTests(unittest.TestCase):
     send = understanding_tests.UnderstandingTests.send
     settle = understanding_tests.UnderstandingTests.settle
     model = understanding_tests.UnderstandingTests.model
+    def test_everyday_delegation_phrases_match_the_engine(self):
+        from iac_studio.assistant.choices import default_command
+        for text in ('ko biet', 'k biết nữa', 'khong ro nua, ban chon di', 'cái nào cũng được', 'mình không rành, chọn giúp',
+                     'thôi bạn chọn đại đi', 'tuỳ', 'up to you', "I don't know"):
+            with self.subTest(text=text):
+                self.assertEqual('one', default_command(text))
+        for text in ('không biết Tokyo có rẻ hơn không?', 'không dùng mặc định', 'chọn Tokyo', 'không biết gì về AWS',
+                     'bạn chọn Tokyo đi', 'not sure if Tokyo is cheaper'):
+            with self.subTest(text=text):
+                self.assertIsNone(default_command(text))
+        self.assertEqual('rest', default_command('Dùng mặc định cho phần còn lại nha'))
+
     def test_missing_region_waits_in_assistant_then_survives_restart_and_hands_off_once(self):
         first = interpretation(assessment=assessment('private_s3', questions=['Which AWS region should store the backups?']))
         second = interpretation(goal_change='refine', normalized_request='Create private S3 for backups in Singapore.',
@@ -231,3 +243,17 @@ class IntakeTests(unittest.TestCase):
         self.assertFalse(state['intake']['readiness']['blocking_questions'])
         self.assertEqual(['Do you have a domain?'], state['intake']['readiness']['design_questions'])
         self.assertIsNone(state['run'])
+
+    def test_checked_region_default_does_not_become_model_or_user_evidence(self):
+        model = self.model(interpretation(normalized_request='Create private S3 in Tokyo.',
+                                          assessment=assessment('private_s3')))
+        state = self.service.create({'text': 'Create private S3 for backups.'})
+        card = state['messages'][-1]['question']
+        self.assertEqual(['Singapore'], [o['value'] for o in card['options'] if o.get('recommended')])
+        state = self.send(state, 'you decide')
+        self.assertEqual('SUCCEEDED', state['run']['status'])
+        self.assertEqual(1, model.generate.call_count)
+        self.assertFalse(state['intake']['spec']['facts'])
+        requirements = state['run']['requirements']
+        self.assertNotIn('region', requirements['facts'])
+        self.assertEqual('ap-southeast-1', requirements['spec']['region'])

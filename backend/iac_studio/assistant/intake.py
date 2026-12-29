@@ -18,6 +18,7 @@ from .brief import planning_reply, regions_in
 from .routing import Decision
 from .understanding import reconcile
 from .text import normal
+from .choices import default_command
 
 
 PROFILES = {
@@ -168,6 +169,13 @@ class IntakeGraph:
         self.graph = builder.compile()
 
     def run(self, text, messages, previous_brief, brief, context):
+        command = default_command(text)
+        pending = context.get('pending_question')
+        previous = previous_brief.get('intake', {})
+        card = previous.get('readiness', {}).get('question')
+        if command and (pending or card):
+            context = {**context, 'default_command': command}
+            brief = {**previous_brief, 'language': brief['language']}
         state = self.graph.invoke({'text': text, 'messages': messages, 'previous_brief': previous_brief,
             'brief': brief, 'context': context, 'path': []}, config={'recursion_limit': 12})
         intake = {'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
@@ -183,6 +191,8 @@ class IntakeGraph:
 
     @observe('intake.interpret', 'agent')
     def _interpret(self, state):
+        if state['context'].get('default_command'):
+            return {'analysis': None, 'path': [*state['path'], 'interpret']}
         if _source_deployment_request(state['text']):
             language = state['brief'].get('language', 'en')
             previous_goal = state['previous_brief'].get('objective')
@@ -235,7 +245,18 @@ class IntakeGraph:
 
     @observe('intake.select_action', 'agent')
     def _select_action(self, state):
-        if _source_deployment_request(state['text']):
+        context = state['context']
+        if context.get('default_command') and context.get('pending_question'):
+            decision = Decision('answer', source='policy')
+        elif context.get('default_command'):
+            card = state['previous_brief']['intake']['readiness']['question']
+            if any(o.get('recommended') for o in card['options']):
+                spec = state['spec']
+                request = '\n'.join([spec['goal'], *(f['quote'] for f in spec['facts'])])
+                decision = Decision('generate', task_request=request, source='policy', diagnostic='DEFAULT_INTAKE')
+            else:
+                decision = Decision('advise', card['prompt'], source='policy', diagnostic='KEEP_QUESTION')
+        elif _source_deployment_request(state['text']):
             decision = Decision('advise', _source_deployment_reply(state['brief'].get('language', 'en')),
                                 source='policy', diagnostic='SOURCE_DEPLOYMENT_UNSUPPORTED')
         else:
@@ -262,6 +283,9 @@ class IntakeGraph:
             'blocking_questions': questions, 'capability_gaps': gaps,
             'checked_profile': spec['profile'], 'checks': []}
         source_gap = _source_deployment_request(state['text'])
+        if state['decision'].diagnostic == 'KEEP_QUESTION':
+            return {'readiness': deepcopy(state['previous_brief']['intake']['readiness']),
+                    'path': [*state['path'], 'assess']}
         if source_gap:
             message = ('Deploy từ mã nguồn ứng dụng chưa được hỗ trợ.' if state['brief'].get('language') == 'vi'
                        else 'Deploying application source code is not supported.')

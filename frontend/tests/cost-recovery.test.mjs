@@ -66,13 +66,13 @@ test('website choices explain region and instance resources and keep the selecte
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('Next.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const options = page.getByLabel('Suggested answers', { exact: true });
-    await options.getByText('Singapore · ap-southeast-1', { exact: true }).waitFor();
-    await options.getByRole('button', { name: 'Singapore', exact: true }).click();
+    await options.getByText('Starting point near Southeast Asian visitors.', { exact: true }).waitFor();
+    await options.getByRole('button', { name: 'Singapore (ap-southeast-1), Default', exact: true }).click();
     await options.getByText('2 vCPU · 2 GiB RAM', { exact: true }).waitFor();
     assert.equal(await page.getByText('2,000 daily users', { exact: false }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     const sent = page.waitForResponse(response => response.url().includes('/messages') && response.request().method() === 'POST');
-    await options.getByRole('button', { name: 'Larger (t3.medium)', exact: true }).click();
+    await options.getByRole('button', { name: 'Large, demanding apps (t3.medium)', exact: true }).click();
     const state = await (await sent).json();
     assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text, 'Lớn hơn / larger (t3.medium)');
     await page.getByText('Prepare the server first, or run your public Docker image?', { exact: false }).waitFor();

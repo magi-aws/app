@@ -43,7 +43,7 @@ export interface Question {
   id: string;
   prompt: string;
   reason: string;
-  options: { label: string; value: string; description?: string }[];
+  options: { label: string; value: string; description?: string; recommended?: boolean }[];
 }
 
 export interface Check {
@@ -69,7 +69,7 @@ export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] }
   { role: 'assistant'; language?: 'en' | 'vi' } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
-    | { kind: 'result'; region: string | null; workloads: string[]; passed: number; required: number }
+    | { kind: 'result'; choices?: string; region: string | null; workloads: string[]; passed: number; required: number }
     | { kind: 'text'; text: string }
   )
 );
@@ -114,7 +114,7 @@ export interface IntakeSnapshot {
   runtime: 'langgraph'; native_checkpointer: boolean; persistence: string; path: string[];
   spec: { revision: number; sha256: string; goal: string; request: string; workload: string; profile: string | null;
     facts: { name: string; quote: string; source_turn: number }[]; assumptions: string[]; changed_fields: string[] };
-  readiness: { status: string; branch: string; proposed_action: string; blocking_questions: string[];
+  readiness: { question?: Question; status: string; branch: string; proposed_action: string; blocking_questions: string[];
     design_questions?: string[]; capability_gaps: string[]; checks: { field: string; status: string }[] };
 }
 export interface ConversationBrief {

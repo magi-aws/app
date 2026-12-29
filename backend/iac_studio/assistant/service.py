@@ -15,6 +15,7 @@ from ..contracts import (
 
 from ..chat import _normalize, _resolve
 from .routing import IntentRouter
+from .choices import default_command, intake_question
 from .brief import from_messages, capabilities, planning_reply
 from ..tracing import observe, span, current_update, trace_id
 from ..budget import Budget, Limits
@@ -293,7 +294,11 @@ class AssistantService:
                 route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
             if decision.action == "generate":
-                if evaluated['readiness']['status'] == 'READY':
+                if decision.diagnostic == 'DEFAULT_INTAKE':
+                    task = decision.task_request
+                    card = previous_brief['intake']['readiness']['question']
+                    state['default_topic'] = 'rest' if default_command(body['text']) == 'rest' else card['id']
+                elif evaluated['readiness']['status'] == 'READY':
                     # The current versioned spec resolves changes/alternatives.
                     # Keep original user evidence in the audited handoff snapshot,
                     # rather than reintroducing superseded choices as engine input.
@@ -340,6 +345,12 @@ class AssistantService:
                 replies = [self._reply(reply)]
             else:
                 replies = [self._reply(decision.response)]
+                if decision.diagnostic == 'INTAKE_NEEDS_INPUT':
+                    readiness = evaluated['readiness']
+                    card = intake_question(readiness, decision.response, brief['language'] == 'vi')
+                    if card:
+                        readiness['question'] = card
+                        replies[0].update(kind='question', question=card)
         except (RequestError, AgentError) as error:
             route["error_code"] = error.code
             replies = [

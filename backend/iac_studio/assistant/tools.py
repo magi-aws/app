@@ -25,7 +25,10 @@ class AssistantTools:
         previous = self.active_run(state)
         if previous and previous['status'] in RUNNING:
             raise RequestError(409, 'RUN_IN_PROGRESS', 'Wait for the current generation before starting another task.')
-        accepted = self.engine.create_run({'text': task_request, 'reply_language': state['brief']['language']}, key)
+        body = {'text': task_request, 'reply_language': state['brief']['language']}
+        if state.get('default_topic'):
+            body['default_topic'] = state['default_topic']
+        accepted = self.engine.create_run(body, key)
         return {'active_run_id': accepted['run_id'], 'run_cursor': 1,
                 'runs': [*state['runs'], accepted['run_id']]}
 

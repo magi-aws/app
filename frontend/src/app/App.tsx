@@ -64,7 +64,7 @@ function AssistantWorkspace() {
   const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
   const outgoingVisible = outgoing?.scope === draftKey && !turns.slice(outgoing.before).some(turn =>
     turn.role === 'user' && turn.text === outgoing.draft.text);
-  const questionId = questionSet?.questions[0]?.id;
+  const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
   const activeQuestionIndex = questionId ? turns.map((turn) =>
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
   const processing = Boolean(conversation?.busy || (!conversation?.engine_error && status && isRunning(status)) || (entry && !snapshot && !conversation));

@@ -93,3 +93,4 @@
   .prompt-form { padding-block: 5px; }
   .prompt-form textarea { min-height: 36px; max-height: 72px; }
 }
+.default-badge { display: inline-block; margin-inline-start: 6px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 6px; font-size: .75rem; }

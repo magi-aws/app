@@ -342,14 +342,14 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Người dùng website chủ yếu ở đâu', { exact: false }).waitFor();
     await page.reload();
-    await page.getByRole('button', { name: 'Singapore', exact: true }).click();
+    await page.getByRole('button', { name: 'Singapore (ap-southeast-1), Mặc định', exact: true }).click();
     await page.getByText('Bạn muốn bắt đầu với cấu hình nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('t3.micro và t3.small khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('mình giữ nguyên câu hỏi cấu hình', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Cân bằng (t3.small)', exact: true }).click();
+    await page.getByRole('button', { name: 'Vừa, cần thêm bộ nhớ (t3.small)', exact: true }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Chuẩn bị server trước', exact: true }).click();
+    await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
     await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
@@ -385,7 +385,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await send('Create a private S3 bucket', 'Which AWS region should I use?');
     await send('S3 la gi?', 'Amazon S3 lưu trữ');
     await page.reload();
-    await page.getByRole('button', { name: 'Tokyo', exact: true }).click();
+    await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
     await page.getByText('Đã tạo Terraform cho bucket S3 riêng tư tại ap-northeast-1.', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');

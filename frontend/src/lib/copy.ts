@@ -77,7 +77,7 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
   const location = message.region ? t(' in {{region}}', { region: message.region }) : '';
   const verified = message.required ? t('{{passed}} of {{required}} required checks passed. ', { passed: message.passed, required: message.required }) : '';
   return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + '\n\n' + verified
-    + t('You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.');
+    + t('You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.') + (message.choices ? '\n\n' + message.choices : '');
 }
 
 export const checklistLabels: Record<string, string> = {
