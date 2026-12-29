@@ -52,8 +52,6 @@
 .resource-links h4 { margin-bottom: 6px; font-size: var(--body); font-weight: 650; }
 .resource-links ul { display: flex; flex-wrap: wrap; gap: 5px 10px; padding: 0; list-style: none; }
 .resource-link { padding: 0; border: 0; background: none; color: var(--muted); text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; font: .8125rem/1.8 'SFMono-Regular', Consolas, monospace; }
-.resource-configuration summary { color: var(--muted); font-size: var(--caption); cursor: pointer; }
-.resource-configuration .code { min-height: 0; max-height: 240px; padding: 10px; margin-top: 6px; border-radius: var(--corner); }
 .code { margin: 0; padding: 18px; min-height: 150px; max-height: 60vh; overflow: auto; background: var(--code-surface); color: var(--code-ink); font: .875rem/1.85 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
 .code code { overflow-wrap: normal; }
 .check-list { padding: 0; list-style: none; }
@@ -395,9 +393,20 @@
 }
 
 /* Dismiss belongs in the corner; the actions below apply to the resource. */
-.resource-inspector-head { position: relative; padding-right: var(--touch); }
-.resource-inspector-head .actions { margin-right: calc(-1 * var(--touch)); }
+.resource-inspector-head { position: relative; }
+.resource-inspector-head > :first-child { width: 100%; padding-right: var(--touch); overflow-wrap: anywhere; }
 .resource-inspector-head .actions > :last-child { position: absolute; top: calc(-1 * var(--xs)); right: calc(-1 * var(--xs)); width: var(--button); border-color: transparent; background: transparent; font-size: var(--heading); }
 .resource-inspector-head .actions > :last-child:hover { background: var(--hover); }
 .cost-field > :is(input, select) { border-radius: var(--radius); }
 .cost-summary > strong { letter-spacing: -.02em; }
+
+.resource-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sm); min-width: 0; }
+.resource-block .code { min-height: 0; max-height: none; padding: var(--sm); font-size: var(--caption); }
+.resource-block .source-line::before { margin-right: var(--sm); }
+.resource-block .actions { flex-wrap: wrap; }
+.resource-block .button { font-size: var(--caption); }
+.resource-fields dd.small { font-size: var(--caption); }
+.source-line.highlight { background: var(--accent-soft); box-shadow: inset 3px 0 var(--primary); }
+.source-line .declaration { display: inline; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; white-space: pre; }
+.source-line .declaration:hover, .source-line .declaration:focus-visible { text-decoration: underline; }
+.canvas-crop { margin: 0; padding: var(--xs) var(--sm); background: var(--surface); color: var(--muted); font-size: var(--caption); }

@@ -1,11 +1,14 @@
 """Read the configuration behind resources in a published architecture."""
 
+import hashlib
 import json
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import FastAPI, Path
 
 from .http import RunID
+from .identity import current_actor
 from .contracts import RequestError
 from .terraform import PUBLIC_ACCESS_FLAGS, load_hcl, ref
 
@@ -13,23 +16,88 @@ from .terraform import PUBLIC_ACCESS_FLAGS, load_hcl, ref
 ResourceAddress = Annotated[str, Path(pattern=r"^[a-z0-9_]+\.[a-z0-9_-]+$", max_length=160)]
 
 
-def describe_resource(run: dict, address: str) -> dict:
+# Auxiliary declarations belong to the referenced node, regardless of local name.
+CHILDREN = {
+    "aws_s3_bucket_public_access_block": ("bucket", "public_access"),
+    "aws_s3_bucket_server_side_encryption_configuration": ("bucket", "encryption"),
+    "aws_s3_bucket_versioning": ("bucket", "versioning"),
+    "aws_security_group_rule": ("security_group_id", "security_group_rule"),
+    "aws_vpc_security_group_ingress_rule": ("security_group_id", "ingress"),
+    "aws_vpc_security_group_egress_rule": ("security_group_id", "egress"),
+    "aws_route_table_association": ("route_table_id", "association"),
+    "aws_route": ("route_table_id", "route"),
+}
+
+
+def published_source(run):
     files = run.get("files", {})
-    if run["status"] != "SUCCEEDED" or "graph.json" not in files:
+    path = "main.tf" if "main.tf" in files else "main.tf.json"
+    if run["status"] != "SUCCEEDED" or "graph.json" not in files or path not in files:
         raise RequestError(404, "ARTIFACT_NOT_FOUND", "This run has no published architecture.")
-    graph = json.loads(files["graph.json"])
+    manifest = json.loads(files.get("manifest.json", "{}"))
+    hashes = manifest.get("artifacts", {})
+    digest = hashlib.sha256(files[path].encode()).hexdigest()
+    if (manifest.get("candidate_sha256") != digest
+            or hashes.get(path, {}).get("sha256") != digest
+            or hashes.get("graph.json", {}).get("sha256") != hashlib.sha256(files["graph.json"].encode()).hexdigest()):
+        raise RequestError(409, "SOURCE_MISMATCH", "Published source does not match the architecture.")
+
+    return _index(current_actor.get().id, run.get("run_id"), digest, files["graph.json"], path, files[path])
+
+
+# Authorization and both file hashes are checked on every read, including cache hits.
+@lru_cache(maxsize=8)
+def _index(actor_id, run_id, digest, graph_text, path, source):
+    graph = json.loads(graph_text)
+    if graph.get("candidate_sha256") != digest:
+        raise RequestError(409, "SOURCE_MISMATCH", "Published source does not match the architecture.")
+    nodes = {node["id"] for node in graph["nodes"]}
+    references = {ref(f"{address}.id"): address for address in nodes}
+    if path == "main.tf":
+        document, locations = load_hcl(source)
+    else:
+        document = json.loads(source)
+        locations = {f"{kind}.{name}": {"pointer": f"/resource/{kind}/{name}"}
+                     for kind, names in document["resource"].items() for name in names}
+
+    # In the web package the EC2 instance references its profile and role by name.
+    resources = document["resource"]
+    profiles = {config["iam_instance_profile"]: f"aws_instance.{name}"
+                for name, config in resources.get("aws_instance", {}).items()
+                if "iam_instance_profile" in config and f"aws_instance.{name}" in nodes}
+    roles = {config["role"]: profiles[ref(f"aws_iam_instance_profile.{name}.name")]
+             for name, config in resources.get("aws_iam_instance_profile", {}).items()
+             if "role" in config and ref(f"aws_iam_instance_profile.{name}.name") in profiles}
+    blocks = []
+    for address, location in locations.items():
+        kind, name = address.split(".", 1)
+        config = document["resource"][kind][name]
+        if "count" in config or "for_each" in config:
+            continue
+        if address in nodes:
+            owner, role = address, "primary"
+        elif kind in CHILDREN:
+            field, role = CHILDREN[kind]
+            owner = references.get(config.get(field))
+        elif kind == "aws_iam_instance_profile":
+            owner, role = profiles.get(ref(f"{address}.name")), "profile"
+        elif kind == "aws_iam_role":
+            owner, role = roles.get(ref(f"{address}.name")), "role"
+        elif kind == "aws_iam_role_policy_attachment":
+            owner, role = roles.get(config.get("role")), "policy"
+        else:
+            continue
+        if owner:
+            blocks.append(dict(address=address, node=owner, role=role, **location))
+    return graph, resources, dict(path=path, sha256=digest, blocks=blocks)
+
+
+def describe_resource(run: dict, address: str) -> dict:
+    graph, resources, index = published_source(run)
     nodes = {node["id"]: node for node in graph["nodes"]}
     node = nodes.get(address)
     if node is None:
         raise RequestError(404, "RESOURCE_NOT_FOUND", "This resource is not in the published architecture.")
-    if "main.tf" in files:
-        document = load_hcl(files["main.tf"])
-    elif "main.tf.json" in files:
-        document = json.loads(files["main.tf.json"])
-    else:
-        raise RequestError(404, "ARTIFACT_NOT_FOUND", "This run has no published Terraform configuration.")
-
-    resources = document["resource"]
     kind, name = address.split(".")
     configuration = resources.get(kind, {}).get(name)
     if configuration is None:
@@ -64,6 +132,8 @@ def describe_resource(run: dict, address: str) -> dict:
                                     if config.get("route_table_id") == target])
 
     result = {**node, "region": graph["region"], "configuration": configuration, "related": related}
+    result["source_blocks"] = [dict(block, path=index["path"], sha256=index["sha256"])
+                               for block in index["blocks"] if block["node"] == address]
     if kind == "aws_s3_bucket":
         def bucket_setting(resource_type):
             return next((config for config in resources.get(resource_type, {}).values() if config.get("bucket") == target), {})
@@ -80,6 +150,10 @@ def describe_resource(run: dict, address: str) -> dict:
 
 
 def add_resource_route(app: FastAPI, engine) -> None:
+    @app.get("/api/v1/runs/{run_id}/source-index")
+    def source_index(run_id: RunID):
+        return published_source(engine.get_run(run_id))[2]
+
     @app.get("/api/v1/runs/{run_id}/resources/{address}")
     def inspect_resource(run_id: RunID, address: ResourceAddress):
         return describe_resource(engine.get_run(run_id), address)

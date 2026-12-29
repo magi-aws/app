@@ -265,7 +265,32 @@ export interface DiagramGraph {
   edges?: { kind: string }[];
 }
 
+export interface SourceBlock {
+  address: string; node: string; role: string;
+  start_column: number; end_column: number; start_line: number; end_line: number; start_byte: number; end_byte: number;
+  pointer?: string;
+}
+
+export interface IndexedSource {
+  path: string; sha256: string; blocks: SourceBlock[]; text: string;
+}
+
+export async function getIndexedSource(path: string, signal: AbortSignal): Promise<IndexedSource> {
+  const [source, response] = await Promise.all([
+    request(path, { signal }),
+    request(path.split('/artifacts/')[0] + '/source-index', { signal }),
+  ]);
+  const index: Omit<IndexedSource, 'text'> = await response.json();
+  const bytes = await source.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  if (!path.endsWith('/' + index.path) || index.sha256 !== Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')) {
+    throw new ApiError(409, 'SOURCE_MISMATCH', 'Published source does not match the architecture.');
+  }
+  return { ...index, text: new TextDecoder().decode(bytes) };
+}
+
 export interface ResourceDetails extends GraphNode {
+  source_blocks: (SourceBlock & { path: string; sha256: string })[];
   region: string;
   configuration: Record<string, unknown>;
   related: { label: string; addresses: string[] }[];

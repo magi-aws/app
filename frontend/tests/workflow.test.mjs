@@ -161,14 +161,17 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
 
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
     await canvas.getByText('Security group', { exact: true }).click();
-    await inspector.getByRole('heading', { name: 'Security group', exact: true }).waitFor();
+    await inspector.getByRole('heading', { name: 'Traffic filter (security group)', exact: true }).waitFor();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     await inspector.getByText('No outbound rules configured.', { exact: true }).waitFor();
-    await inspector.getByText('Terraform attributes', { exact: true }).click();
-    assert.match(await inspector.getByText(/"ingress": \[\]/).innerText(), /"egress": \[\]/);
+    await inspector.getByRole('button', { name: 'Code', exact: true }).click();
+    const group = await inspector.locator('.source').innerText();
+    assert.match(group, /ingress\s*= \[\]/);
+    assert.match(group, /egress\s*= \[\]/);
+    await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     await inspector.getByRole('button', { name: 'aws_instance.app', exact: true }).click();
     await inspector.getByText('t3.micro', { exact: true }).waitFor();
-    assert.equal(await inspector.getByText('Public IPv4', { exact: true }).locator('..').locator('dd').innerText(), 'Disabled');
+    assert.equal(await inspector.getByText('Public address (IPv4)', { exact: true }).locator('..').locator('dd').innerText(), 'Disabled');
     await inspector.getByRole('button', { name: 'Close resource details' }).click();
     assert.equal(await inspector.count(), 0);
 

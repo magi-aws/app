@@ -297,6 +297,15 @@ test('selected resource and its configuration stay visible together without chan
       assert.ok(selected.y >= canvas.y && selected.y + selected.height <= canvas.y + canvas.height);
       assert.ok(width > 850 ? panel.x >= canvas.x + canvas.width - 1 : panel.y >= canvas.y + canvas.height - 1);
       assert.ok(panel.y + panel.height <= 901);
+      await page.getByRole("button", { name: "Fit", exact: true }).click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.locator(".canvas-crop").waitFor({ state: "hidden" });
+      for (const name of ["EC2", "Private S3"]) {
+        const box = await frame.getByText(name, { exact: true }).boundingBox();
+        const viewport = await page.locator(".drawio-frame").boundingBox();
+        assert.ok(box.x >= viewport.x && box.x + box.width <= viewport.x + viewport.width, JSON.stringify({ width, name, box, viewport }));
+        assert.ok(box.y >= viewport.y && box.y + box.height <= viewport.y + viewport.height);
+      }
       await page.getByLabel('Close resource details').click();
       await value.waitFor({ state: 'hidden' });
     }

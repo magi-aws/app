@@ -26,8 +26,9 @@ function fitDiagram() {
   const graph = viewer.graph;
   graph.maxFitScale = 1.35;
   try {
-    graph.fit(null, null, null, null, null, true);
+    graph.fit();
     viewer.centerGraph(true, true);
+    graph.container.scrollTo(0, 0);
     graph.initialViewState = { translate: graph.view.translate.clone(), scale: graph.view.scale };
   } finally { graph.maxFitScale = null; }
 }
@@ -77,6 +78,11 @@ const valueLabel = document.createElement('span');
 valueLabel.className = 'node-value';
 document.body.append(valueLabel);
 function positionValue() {
+  const bounds = viewer?.graph.getGraphBounds();
+  if (bounds) {
+    const cropped = bounds.width > container.clientWidth || bounds.height > container.clientHeight;
+    send('magi.drawio.crop', { cropped });
+  }
   valueLabel.hidden = true;
   if (!selectedId || !valueLabel.textContent) return;
   const graph = viewer.graph;
@@ -93,7 +99,10 @@ function highlightCell(id) {
   if (id !== selectedId) valueLabel.textContent = '';
   const cell = viewer?.graph.getModel().getCell(id);
   selectedId = cell?.vertex ? id : '';
-  if (selectedId) viewer.graph.scrollCellToVisible(cell, true);
+  const bounds = viewer.graph.getGraphBounds();
+  if (selectedId && (bounds.width > container.clientWidth || bounds.height > container.clientHeight)) {
+    viewer.graph.scrollCellToVisible(cell, true);
+  }
   positionValue();
   highlight?.highlight(cell && cell.vertex ? viewer.graph.view.getState(cell) : null);
 }

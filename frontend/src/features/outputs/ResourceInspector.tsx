@@ -1,12 +1,23 @@
+import { Source } from './Source';
+import { navigateViewKeys } from '../../app/navigation';
 import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { getResource, type ContextRef, type GraphNode, type ResourceDetails } from '../../lib/api';
+import { getResource, type ContextRef, type GraphNode, type IndexedSource, type SourceBlock, type ResourceDetails } from '../../lib/api';
 import { Icon } from '../../components/Icon';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
 const resourceLabels: Record<string, string> = {
-  vpc: 'VPC', subnet: 'Subnet', ec2: 'EC2 instance', s3: 'S3 bucket',
-  route_table: 'Route table', security_group: 'Security group', internet_gateway: 'Internet Gateway',
+  vpc: 'Private network (VPC)', subnet: 'Network segment (subnet)', ec2: 'Virtual server (EC2)', s3: 'File storage (S3 bucket)',
+  route_table: 'Network paths (route table)', security_group: 'Traffic filter (security group)', internet_gateway: 'Internet connection (Internet Gateway)',
+};
+
+const hints: Record<string, string> = {
+  vpc: 'A VPC separates your network from other AWS networks.',
+  subnet: 'A subnet divides a network into smaller address ranges.',
+  security_group: 'A security group controls which connections a server allows.',
+  'Address range (IPv4 CIDR)': 'The number after / sets the size of the address range.',
+  'Starting image (AMI)': 'An AMI supplies the operating system for a new server.',
+  'Access tokens for server information (IMDS)': 'IMDS lets software on the server read its own AWS details.',
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -24,19 +35,19 @@ function format(value: unknown): string {
 function properties(detail: ResourceDetails): [string, unknown][] {
   const config = detail.configuration;
   switch (detail.type) {
-    case 'vpc': return [['IPv4 CIDR', config.cidr_block], ['DNS support', config.enable_dns_support]];
-    case 'subnet': return [['IPv4 CIDR', config.cidr_block], ['Map public IPv4 on launch', config.map_public_ip_on_launch]];
+    case 'vpc': return [['Address range (IPv4 CIDR)', config.cidr_block], ['Resolve names to addresses (DNS)', config.enable_dns_support]];
+    case 'subnet': return [['Address range (IPv4 CIDR)', config.cidr_block], ['Give new servers a public address (IPv4)', config.map_public_ip_on_launch]];
     case 'ec2': return [
-      ['Instance type', config.instance_type], ['AMI', config.ami], ['Public IPv4', config.associate_public_ip_address],
-      ['Encrypted root volume', object(config.root_block_device).encrypted], ['IMDS tokens', object(config.metadata_options).http_tokens],
+      ['Server size (instance type)', config.instance_type], ['Starting image (AMI)', config.ami], ['Public address (IPv4)', config.associate_public_ip_address],
+      ['Encrypt the system disk (root volume)', object(config.root_block_device).encrypted], ['Access tokens for server information (IMDS)', object(config.metadata_options).http_tokens],
     ];
     case 'security_group': return [['Description', config.description]];
-    case 'route_table': return [['Custom routes', Array.isArray(config.route) ? config.route.length : 'None declared']];
-    case 'internet_gateway': return [['Attached VPC', config.vpc_id]];
+    case 'route_table': return [['Added network paths (routes)', Array.isArray(config.route) ? config.route.length : 'None declared']];
+    case 'internet_gateway': return [['Connected network (VPC)', config.vpc_id]];
     case 's3': return [
-      config.bucket === undefined ? ['Bucket name prefix', config.bucket_prefix] : ['Bucket name', config.bucket],
+      config.bucket === undefined ? ['Storage name prefix (bucket prefix)', config.bucket_prefix] : ['Storage name (bucket name)', config.bucket],
       ['Block public access', detail.bucket_settings?.public_access_blocked],
-      ['Default encryption', detail.bucket_settings?.encryption], ['Versioning', detail.bucket_settings?.versioning],
+      ['Encrypt new files by default', detail.bucket_settings?.encryption], ['Keep earlier copies (versioning)', detail.bucket_settings?.versioning],
     ];
     default: return [];
   }
@@ -63,12 +74,54 @@ function RuleList({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rul
   );
 }
 
-export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onClose, onPreview }: {
+export type SourceProps = {
+  file?: IndexedSource; sourceError?: boolean; onOpen: (block: SourceBlock) => void;
+};
+
+const roles: Record<string, string> = {
+  profile: "Server identity (IAM instance profile)", role: "Server permissions (IAM role)", policy: "Attached permissions (IAM policy)",
+  primary: 'Resource declaration', public_access: 'Block public access', encryption: 'Encrypt new files by default',
+  versioning: 'Keep earlier copies (versioning)', association: 'Route table association', route: 'Route',
+  ingress: 'Inbound rules', egress: 'Outbound rules', security_group_rule: 'Security group rule',
+};
+
+function ResourceCode({ detail, file, sourceError, onOpen }: SourceProps & { detail: ResourceDetails }) {
+  const { t } = useI18n();
+  const [notice, setNotice] = useState('');
+  if (sourceError) return <p role="alert">{t('Unable to verify this source.')}</p>;
+  if (!file) return <LoadingState label={t('Loading Terraform…')} />;
+  const blocks = detail.source_blocks;
+  if (blocks.some(block => block.sha256 !== file.sha256 || block.path !== file.path)) {
+    return <p role="alert">{t('Unable to verify this source.')}</p>;
+  }
+  if (!blocks.length) return <p>{t('No matching declaration.')}</p>;
+  const bytes = new TextEncoder().encode(file.text);
+  return <>{blocks.map(block => {
+    const text = new TextDecoder().decode(bytes.subarray(block.start_byte, block.end_byte));
+    return <section key={block.address} className="resource-block">
+      <h4>{t(block.role === 'primary' && detail.type === 'security_group' ? 'Security group and its rules' : roles[block.role])}</h4>
+      <div className="small muted">{block.path} · {block.pointer ?? `${block.start_line}–${block.end_line}`}</div>
+      {!block.pointer && <Source text={text} first={block.start_line} label={block.address} />}
+      <div className="actions">
+        {!block.pointer && <button type="button" className="button secondary" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setNotice(block.address);
+          } catch { setNotice('error'); }
+        }}>{t(notice === block.address ? 'Copied' : 'Copy')}</button>}
+        <button type="button" className="button secondary open-file" onClick={() => onOpen(block)}>{t('Open in full file')}</button>
+      </div>
+    </section>;
+  })}{notice === 'error' && <p role="alert">{t('Could not copy. You can download the Terraform file instead.')}</p>}</>;
+}
+
+export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onClose, onPreview, ...source }: SourceProps & {
   onPreview: (id: string, value: string) => void;
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
   const { t } = useI18n();
+  const [tab, setTab] = useState('Configuration');
   const panel = useRef<HTMLElement>(null);
   const [detail, setDetail] = useState<ResourceDetails>();
   const [error, setError] = useState<unknown>(null);
@@ -82,33 +135,36 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
-    if (panel.current) panel.current.scrollTop = 0;
-    void getResource(runId, node.id, controller.signal).then(setDetail).catch((problem) => {
+    if (panel.current) {
+      panel.current.scrollTop = 0;
+      panel.current.focus({ preventScroll: true });
+    }
+    void getResource(runId, node.id, controller.signal).then(value => { if (!controller.signal.aborted) setDetail(value); }).catch((problem) => {
       if (!controller.signal.aborted) setError(problem);
     });
     return () => controller.abort();
   }, [runId, node.id, refresh]);
 
   return (
-    <aside ref={panel} className="resource-inspector" aria-label={t("Resource details")}>
+    <aside ref={panel} tabIndex={-1} className="resource-inspector" aria-label={t("Resource details")}>
       <header className="resource-inspector-head">
         <div><h3>{t(resourceLabels[node.type] ?? node.type)}</h3><code>{node.id}</code></div>
         <div className="actions">
           <button type="button" className="button primary" onClick={() => ask(`Explain what ${node.id} does in this architecture and how it relates to the other resources.`)}><Icon name="chat" size={14} />{t("Ask MAGI")}</button>
           <button type="button" className="button secondary" onClick={() => onAttach({ kind: 'resource', id: node.id })}>{t("Add to chat")}</button>
-          <button type="button" className="button secondary" aria-label={t("Close resource details")} onClick={onClose}>×</button>
+          <button type="button" className="button secondary" aria-label={t("Close resource details")} onClick={onClose}><Icon name="close" size={18} /></button>
         </div>
       </header>
-      {/* Configuration and source controls belong between identity and actions. */}
-      <div className="resource-questions" aria-label={t("Questions about this resource")}>
-        <span>{t("Explore this resource")}</span>
-        <button type="button" onClick={() => ask(`How is ${node.id} connected to other resources in this Terraform configuration?`)}>{t("Connections ")}<Icon name="arrow" size={12} /></button>
-        <button type="button" onClick={() => ask(`Review the security settings declared for ${node.id}. Explain what is verified and what still needs checking.`)}>{t("Security settings ")}<Icon name="arrow" size={12} /></button>
-      </div>
-      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : <>
+      <nav className="tabs" aria-label={t("Resource details")} onKeyDown={navigateViewKeys}>
+        {['Configuration', 'Code'].map(label => <button type="button" key={label}
+          tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
+      </nav>
+      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <ResourceCode {...source} detail={detail} /> : <>
+        {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
-          <div><dt>{t("Scope")}</dt><dd>{detail.parent === 'region' ? detail.region : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
-          {properties(detail).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd></div>)}
+          <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? detail.region : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
+          {properties(detail).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
+            {hints[label] && <dd className="muted small">{t(hints[label])}</dd>}</div>)}
         </dl>
         {detail.type === 'security_group' && <div className="security-rules">
           <RuleList direction="Inbound" rules={detail.configuration.ingress} />
@@ -118,9 +174,11 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
           <h4>{t(label)}</h4>
           <ul>{addresses.map((address) => <li key={address}><button className="resource-link" type="button" onClick={() => onSelect(address)}>{address}</button></li>)}</ul>
         </section>)}
-        <details className="resource-configuration"><summary>{t("Terraform attributes")}</summary>
-          <pre className="code" tabIndex={0}><code>{JSON.stringify(detail.configuration, null, 2)}</code></pre>
-        </details>
+        <div className="resource-questions" aria-label={t("Questions about this resource")}>
+          <span>{t("Explore this resource")}</span>
+          <button type="button" onClick={() => ask(`How is ${node.id} connected to other resources in this Terraform configuration?`)}>{t("Connections ")}<Icon name="arrow" size={12} /></button>
+          <button type="button" onClick={() => ask(`Review the security settings declared for ${node.id}. Explain what is verified and what still needs checking.`)}>{t("Security settings ")}<Icon name="arrow" size={12} /></button>
+        </div>
       </>}
     </aside>
   );

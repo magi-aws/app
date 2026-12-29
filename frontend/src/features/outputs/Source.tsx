@@ -1,12 +1,51 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef } from "react";
+import type { SourceBlock } from "../../lib/api";
 
 // Highlight only complete tokens. Keep the exact source text selectable.
 const tokens = /("(?:[^"\\]|\\.)*"|#.*|\/\/.*|\b(?:resource|provider|variable|output|terraform|data|locals|true|false|null)\b)/g;
 
-export function Source({ text, label }: { text: string; label?: string }) {
-  return <pre aria-label={label} className="code source" tabIndex={0}><code>{text.split('\n').map((line, index) =>
-    <Fragment key={index}>{index > 0 && '\n'}<span className="source-line">{line.split(tokens).map((part, i) =>
-      i % 2 === 0 ? part : <span key={i} className={part.startsWith('"') ? 'literal' : /^[#/]/.test(part) ? 'comment' : 'keyword'}>{part}</span>
-    )}</span></Fragment>
-  )}</code></pre>;
+function highlight(line: string) {
+  return line.split(tokens).map((part, i) =>
+    i % 2 === 0 ? part : <span key={i} className={part.startsWith('"') ? 'literal' : /^[#/]/.test(part) ? 'comment' : 'keyword'}>{part}</span>
+  );
+}
+
+export function Source({ text, label, first = 1, blocks = [], active, onSelect }: {
+  text: string; label?: string; first?: number; blocks?: SourceBlock[];
+  active?: SourceBlock; onSelect?: (block: SourceBlock) => void;
+}) {
+  const pre = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (!active || !pre.current) return;
+    const start = pre.current.querySelector<HTMLElement>('.highlight');
+    if (!start) return;
+    const element = pre.current;
+    const reveal = () => {
+      element.scrollLeft = 0;
+      element.scrollTop += start.getBoundingClientRect().top - element.getBoundingClientRect().top - element.clientHeight / 4;
+    };
+    reveal();
+    start.querySelector<HTMLButtonElement>('button[aria-current="true"]')?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [active]);
+
+  return <pre ref={pre} aria-label={label} className="code source" tabIndex={0}
+    style={{ counterReset: 'line ' + (first - 1) }}><code>{text.split('\n').map((line, index) => {
+    const number = first + index;
+    const selected = active && number >= active.start_line && number <= active.end_line;
+    const declarations = blocks.filter(block => block.start_line === number);
+    const chars = declarations.length ? Array.from(line) : [];
+    let cursor = 0;
+    return <Fragment key={index}>{index > 0 && '\n'}<span className={'source-line' + (selected ? ' highlight' : '')}>
+      {declarations.map(block => {
+        const start = block.start_column - 1;
+        const prefix = chars.slice(cursor, start).join('');
+        cursor = block.end_line === number ? block.end_column - 1 : chars.length;
+        return <Fragment key={block.address}>{highlight(prefix)}<button className="declaration" type="button"
+          aria-label={block.address} aria-current={block.address === active?.address} onClick={() => onSelect?.(block)}>{highlight(chars.slice(start, cursor).join(''))}</button></Fragment>;
+      })}{highlight(cursor ? chars.slice(cursor).join('') : line)}
+    </span></Fragment>;
+  })}</code></pre>;
 }

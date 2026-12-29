@@ -125,7 +125,7 @@ class SupabaseHTTPTests(unittest.TestCase):
                 self.assertEqual(404, call(base, path + '/versions/' + commit, token='bob')[0])
                 self.assertEqual(404, call(base, path + '/versions/diff?target=' + commit, token='bob')[0])
                 self.assertEqual(404, call(base, path + '/versions', {'expected_run_id': run_id}, token='bob')[0])
-                for suffix in ['', '/artifacts/main.tf', '/resources/aws_s3_bucket.app', '/cost']:
+                for suffix in ['', '/artifacts/main.tf', '/resources/aws_s3_bucket.app', '/source-index', '/cost']:
                     self.assertEqual(404, call(base, '/api/v1/runs/' + run_id + suffix, token='bob')[0])
                 self.assertEqual(200, call(base, '/api/v1/runs/' + run_id + '/artifacts/main.tf', token='alice', raw=True)[0])
                 self.assertEqual(404, call(base, '/api/v1/conversations', {**body, 'run_id': run_id}, token='bob')[0])

@@ -2,7 +2,7 @@ import { Source } from "./Source";
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { getGraph, getTerraform, type Check, type ContextRef, type Snapshot } from '../../lib/api';
+import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type Check, type ContextRef, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
@@ -81,7 +81,12 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
 
   const graph = useArtifact(graphPath, getGraph, reload);
   const xml = useArtifact(xmlPath, getTerraform, reload);
-  const source = useArtifact(sourcePath, getTerraform, reload);
+  const source = useArtifact(sourcePath, getIndexedSource, reload);
+  const file = source && 'value' in source ? source.value : undefined;
+  const mismatch = source && 'error' in source && source.error instanceof ApiError && source.error.code === 'SOURCE_MISMATCH';
+  const [selected, select] = useState<{ run: string; node: string; block?: SourceBlock }>();
+  const current = selected?.run === run?.run_id ? selected : undefined;
+  const active = current?.block ?? file?.blocks.find(block => block.node === current?.node && block.role === 'primary');
   const wasUnavailable = useRef(engineUnavailable);
   useEffect(() => {
     if (wasUnavailable.current && !engineUnavailable) setReload((value) => value + 1);
@@ -97,7 +102,7 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
   async function copyTerraform() {
     if (!source || !('value' in source)) return;
     try {
-      await navigator.clipboard.writeText(source.value);
+      await navigator.clipboard.writeText(source.value.text);
       setCopyStatus('Terraform copied.');
     } catch {
       setCopyStatus('Could not copy. You can download the Terraform file instead.');
@@ -112,7 +117,13 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
       </nav>
       <div className="workspace-view">
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
-        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas runId={run.run_id} xml={xml.value} download={xmlPath} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} /> : <>
+        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas key={run.run_id} runId={run.run_id}
+          selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}
+          file={file} sourceError={source && 'error' in source}
+          onOpen={block => {
+            select({ run: run.run_id, node: block.node, block });
+            onView('terraform');
+          }} xml={xml.value} download={xmlPath} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} /> : <>
           <header className="card-head"><h3><Icon name="layers" size={16} />{t("AWS Architecture")}</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : t("Not generated")}</span><Download href={xmlPath}>{t("Download .drawio")}</Download></header>
           {xmlPath ? xml && 'error' in xml ? <ServiceState problem={xml.error} onRetry={() => setReload((value) => value + 1)} />
             : <LoadingState label={t("Loading architecture…")} /> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} onStart={onStart} />}
@@ -127,13 +138,18 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
             {!showHistory && source && 'value' in source && <button type="button" className="button secondary" onClick={() => onAttach({
               kind: 'terraform', id: run?.artifacts?.['main.tf'] ? 'main.tf' : 'main.tf.json',
             })}>{t("Add to chat")}</button>}
-            {!showHistory && <Download href={sourcePath}>{t("Download source")}</Download>}
+            {!showHistory && !mismatch && <Download href={sourcePath}>{t("Download source")}</Download>}
           </div>
         </header>
         {showHistory && conversationId ? <CodeHistory conversationId={conversationId} run={run} /> : <>
         {copyStatus && <p className="card-note muted" role="status">{t(copyStatus)}</p>}
-        {source && 'value' in source ? <Source text={source.value} /> : (
+        {source && 'value' in source ? <Source text={source.value.text} blocks={source.value.blocks}
+          active={view === 'terraform' ? active : undefined} onSelect={block => {
+            if (run) select({ run: run.run_id, node: block.node, block });
+            onView('architecture');
+          }} /> : (
           !sourcePath ? <p className="card-note muted">{t("Terraform source appears here after verification.")}</p>
+            : mismatch ? <p role="alert" className="card-note">{t('Unable to verify this source.')}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
       </section>{!showHistory && <DeploymentPanel key={run?.run_id} run={run} />}</div>}

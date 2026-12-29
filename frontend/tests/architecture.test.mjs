@@ -71,6 +71,21 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     assert.equal(graph.region, example.expected.region);
     assert.deepEqual(graph.nodes.map((node) => node.id).sort(), [...example.expected.nodes].sort());
     assert.equal(graph.candidate_sha256, manifest.candidate_sha256);
+    const index = await api(`/api/v1/runs/${run.run_id}/source-index`);
+    assert.equal(index.blocks.length, artifacts['main.tf'].split('\n').filter(line => line.startsWith('resource "')).length);
+    const lines = artifacts['main.tf'].split('\n');
+    for (const node of graph.nodes.filter(n => n.type !== 'internet')) {
+      const detail = await api(`/api/v1/runs/${run.run_id}/resources/${node.id}`);
+      assert.equal(detail.source_blocks.find(b => b.role === 'primary').address, node.id);
+      for (const block of detail.source_blocks) {
+        assert.equal(block.sha256, manifest.candidate_sha256);
+        assert.equal(block.path, 'main.tf');
+        assert.ok(index.blocks.some(b => b.address === block.address && b.node === node.id));
+        const slice = Buffer.from(artifacts['main.tf']).subarray(block.start_byte, block.end_byte).toString();
+        assert.equal(slice, lines.slice(block.start_line - 1, block.end_line).join('\n'));
+        assert.ok(slice.startsWith('resource "' + block.address.replace('.', '" "') + '"'));
+      }
+    }
     const xmlHash = createHash('sha256').update(artifacts['architecture.drawio']).digest('hex');
     assert.equal(xmlHash, manifest.artifacts['architecture.drawio'].sha256);
     assert.ok(checks.checks.every((check) => !check.required || check.status === 'PASS'));
@@ -122,6 +137,49 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await inspector.getByText('Loading resource details…', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
+    if (example.id === 'private-ec2-s3') {
+      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+      await page.locator('.declaration[aria-label="aws_security_group.app"]').click();
+      await inspector.locator('header code').getByText('aws_security_group.app', { exact: true }).waitFor();
+      await frame.getByText('Security group', { exact: true }).waitFor();
+      await inspector.getByRole('button', { name: 'aws_instance.app', exact: true }).click();
+    }
+    if (example.id === 'isolated-two-subnets') {
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      await page.route('**/resources/aws_subnet.isolated_1', async route => {
+        const response = await route.fetch();
+        await held;
+        await route.fulfill({ response });
+      });
+      const pending = page.waitForRequest(r => r.url().endsWith('/resources/aws_subnet.isolated_1'));
+      await pick(page.getByLabel('Select resource'), 'aws_subnet.isolated_1');
+      await pending;
+      try {
+        await pick(page.getByLabel('Select resource'), example.expected.selected);
+        await inspector.getByText('10.20.2.0/24', { exact: true }).waitFor();
+      } finally { release(); }
+      await inspector.getByRole('button', { name: 'Code', exact: true }).click();
+      const subnet = await inspector.locator('.source').innerText();
+      assert.ok(subnet.includes('10.20.2.0/24') && !subnet.includes('10.20.1.0/24'));
+      await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
+    }
+    if (example.id === 'private-s3-tokyo') {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await inspector.getByRole('button', { name: 'Configuration', exact: true }).press('ArrowRight');
+      const version = inspector.locator('.resource-block').filter({ hasText: 'aws_s3_bucket_versioning' });
+      await version.getByRole('button', { name: 'Copy' }).click();
+      await version.getByText('Copied').waitFor();
+      const block = index.blocks.find(b => b.role === 'versioning');
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), lines.slice(block.start_line - 1, block.end_line).join('\n'));
+      await version.getByText('Open in full file').click();
+      const declaration = page.locator('.highlight .declaration:visible');
+      assert.equal(await declaration.getAttribute('aria-label'), block.address);
+      await declaration.press('Enter');
+      await inspector.waitFor();
+      assert.equal(await inspector.locator('header code').innerText(), block.node);
+      await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
+    }
     await inspector.getByRole('button', { name: 'Security settings', exact: false }).click();
     assert.match(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), /security settings declared/);
     await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();

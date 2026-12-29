@@ -3,31 +3,36 @@ import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContextRef, DiagramGraph } from '../../lib/api';
-import { ResourceInspector } from './ResourceInspector';
+import { ResourceInspector, type SourceProps } from './ResourceInspector';
 import { Icon } from '../../components/Icon';
 import { useDiagramExport } from './diagram-export';
 
-export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAsk }: {
+export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
+  selection: string; setSelection: (node: string) => void;
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
   const { t } = useI18n();
   const frame = useRef<HTMLIFrameElement>(null);
+  const [cropped, setCropped] = useState(false);
   const [ready, setReady] = useState(false);
   const [format, setFormat] = useState<'drawio' | 'png' | 'svg'>('png');
   const [details, setDetails] = useState(false);
   const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
-  const [selection, setSelection] = useState('');
   const selected = graph?.nodes.find((node) => node.id === selection && node.type !== 'internet');
   const hasTraffic = graph?.edges?.some((edge) => edge.kind === 'traffic');
+  function closeInspector() {
+    setSelection('');
+    frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
+  }
+
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
     if (!selection) return;
     function close(event: KeyboardEvent) {
       if (event.key !== 'Escape' || frame.current?.offsetWidth === 0) return;
-      setSelection('');
-      frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
+      closeInspector();
     }
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
@@ -39,6 +44,7 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       if (event.data.type === 'magi.drawio.rendered' && event.data.width > 0 && event.data.height > 0) {
         setReady(true);
       }
+      if (event.data.type === 'magi.drawio.crop') setCropped(event.data.cropped === true);
       if (event.data.type === 'magi.drawio.details') setDetails(event.data.visible === true);
       if (event.data.type === 'magi.drawio.error') setError(true);
       if (event.data.type === 'magi.drawio.cell' && typeof event.data.id === 'string') {
@@ -85,13 +91,14 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       </div>
       {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
+      {selected && cropped && <p className="canvas-crop">{t("More beyond the frame. Use Fit to see all.")}</p>}
       <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => send({ type: 'magi.drawio.open', xml })} />
       <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
       </div>
-      {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
-        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
+      {selected && <ResourceInspector {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
+        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}
 
     </div>
   );

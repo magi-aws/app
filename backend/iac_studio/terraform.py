@@ -25,12 +25,25 @@ def _attributes(fields):
 
 
 def load_hcl(source):
-    parsed = hcl2.loads(source, serialization_options=SerializationOptions(with_comments=False, strip_string_quotes=True))
+    tree = hcl2.parses_to_tree(source)
+    declarations = [block for block in tree.children[0].children
+                    if block.data == "block" and block.children[0].children[0] == "resource"]
+    parsed = hcl2.serialize(hcl2.transform(tree), serialization_options=SerializationOptions(with_comments=False, strip_string_quotes=True))
     resources = {}
-    for block in parsed.get('resource', []):
+    locations = {}
+    cursor = offset = 0
+    for block, declaration in zip(parsed.get('resource', []), declarations, strict=True):
+        meta = declaration.meta
+        start = offset + len(source[cursor:meta.start_pos].encode())
+        cursor = meta.end_pos
+        offset = start + len(source[meta.start_pos:cursor].encode())
         for kind, names in block.items():
             group = resources.setdefault(kind, {})
             if group.keys() & names.keys():
                 raise ValueError('Duplicate Terraform resource')
             group.update({name: _attributes(fields) for name, fields in names.items()})
-    return {'resource': resources}
+            for name in names:
+                locations[f'{kind}.{name}'] = dict(start_line=meta.line, end_line=meta.end_line,
+                                                  start_column=meta.column, end_column=meta.end_column,
+                                                  start_byte=start, end_byte=offset)
+    return {'resource': resources}, locations
