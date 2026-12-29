@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -63,17 +63,18 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     await page.goto(fixture.baseURL);
-    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
+    await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
     await page.getByRole('heading', { name: 'Bạn muốn xây dựng hệ thống gì?' }).waitFor();
     const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI' });
     await input.fill('My exact draft');
-    await pick(page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }), 'en');
+    await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
     assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), 'My exact draft');
-    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
-    await page.getByRole('navigation', { name: 'Các khung làm việc' }).getByRole('button', { name: 'Kết quả', exact: true }).click();
+    await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
+    assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.reload();
-    await page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }).waitFor();
+    await page.locator('[popovertarget=settings]').click();
+    await page.getByRole('group', { name: 'Ngôn ngữ giao diện' }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }
 });

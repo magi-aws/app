@@ -67,6 +67,7 @@ test('a server refresh during a delayed follow-up response does not duplicate th
     await composer.fill(text);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await persisted.promise;
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');

@@ -1,6 +1,6 @@
 import { AddComponent, EditDialog, useConfiguration } from './Configuration';
 import { Picker } from '../../components/Picker';
-import { Download } from '../../components/Download';
+import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContextRef, DiagramGraph } from '../../lib/api';
@@ -9,9 +9,9 @@ import { diagramWords, resourceLabels } from '../../lib/words';
 import { Icon } from '../../components/Icon';
 import { useDiagramExport } from './diagram-export';
 
-export function ArchitectureCanvas({ conversation, proposal, version, onEdited, onInterrupted, runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
+export function ArchitectureCanvas({ conversation, proposal, version, onEdited, onInterrupted, runId, xml, menu, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
   version: number; onInterrupted: () => void; conversation?: string; proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; selection: string; setSelection: (node: string) => void;
-  runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
+  runId: string; xml: string; menu: HTMLDivElement | null; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
   const { t, language } = useI18n();
@@ -27,12 +27,10 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   const frame = useRef<HTMLIFrameElement>(null);
   const [cropped, setCropped] = useState(false);
   const [ready, setReady] = useState(false);
-  const [format, setFormat] = useState<'drawio' | 'png' | 'svg'>('png');
   const [details, setDetails] = useState(false);
   const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
   const selected = graph?.nodes.find((node) => node.id === selection && node.type !== 'internet');
-  const hasTraffic = graph?.edges?.some((edge) => edge.kind === 'traffic');
   function closeInspector() {
     setSelection('');
     frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
@@ -102,24 +100,17 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
         <button type="button" className="button secondary" disabled={!ready || exports.busy} aria-pressed={details} onClick={() => {
           setDetails(!details); send({ type: 'magi.drawio.details', visible: !details, id: selection });
         }} aria-label={t("Show configuration")} title={t("Show configuration")}><Icon name="layers" size={16} /></button>
-        <details className="diagram-export">
-          <summary aria-label={t("Export")} title={t("Export")}><Icon name="download" size={16} /></summary>
-          <div>
-          <Picker label={t("Export format")} value={format} disabled={exports.busy} onChange={next => setFormat(next as typeof format)}
-            options={[[ 'png', 'PNG' ], [ 'svg', 'SVG' ], [ 'drawio', 'Draw.io' ]]} />
-          {format === 'drawio' ? <Download href={download} className="diagram-download">{t("Download .drawio")}</Download>
-            : <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.download(format)}>{t(exports.busy ? 'Exporting…' : 'Download image')}</button>}
-          <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.copy()}>{t("Copy image")}</button>
-          </div>
-        </details>
+        {menu && createPortal(<>
+          {(['png', 'svg'] as const).map(format => <button key={format} className="button secondary" disabled={!ready || exports.busy}
+            onClick={() => void exports.download(format)}>{t("Download image")} {format.toUpperCase()}</button>)}
+          <button className="button secondary" disabled={!ready || exports.busy} onClick={() => void exports.copy()}>{t("Copy image")}</button>
+        </>, menu)}
       </div>
       {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
       {selected && cropped && <p className="canvas-crop">{t("More beyond the frame. Use Fit to see all.")}</p>}
       <iframe key={language} ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => send({ type: 'magi.drawio.open', xml: diagramWords(xml, language) })} />
-      <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
-      <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
       </div>
       {selected && <ResourceInspector editor={editor} {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
         onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}
@@ -127,14 +118,4 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       <EditDialog editor={editor} />
     </div>
   );
-}
-
-export function ArchitecturePlaceholder({ failed, onStart }: { failed: boolean; onStart: () => void }) {
-  const { t } = useI18n();
-  return <div className="architecture-empty">
-    <strong>{failed ? t("No architecture generated") : t("Your infrastructure starts here")}</strong>
-    <p>{failed ? t("Review the run error in the conversation, then adjust your request.") : t("Describe a workload in the assistant. Your architecture diagram will appear after the design is generated.")}</p>
-    <button className="button secondary" type="button" onClick={onStart}><Icon name="chat" size={16} />{failed ? t("Return to assistant") : t("Describe infrastructure")}</button>
-
-  </div>;
 }

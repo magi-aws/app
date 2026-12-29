@@ -1,14 +1,14 @@
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
-import { Composer, Turn, Progress, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
+import { Composer, Turn, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
 import { LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountControl } from '../features/auth/AccountControl';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, listConversations, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
-import { Results } from '../features/outputs/Results';
+import { availableViews, Results } from '../features/outputs/Results';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
 import { BrandMark } from '../components/BrandMark';
@@ -77,7 +77,8 @@ function AssistantWorkspace() {
   const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
   const activeQuestionIndex = questionId ? turns.map((turn) =>
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
-  const processing = Boolean(conversation?.busy || (!conversation?.engine_error && status && isRunning(status)) || (entry && !snapshot && !conversation));
+  const running = !!status && isRunning(status) && !conversation?.engine_error;
+  const processing = Boolean(conversation?.busy || running || (entry && !snapshot && !conversation));
   const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
   const formatKey = historyKey + '.cloudformation';
   const [cloud, setCloud] = useState(() => {
@@ -88,7 +89,13 @@ function AssistantWorkspace() {
     try { localStorage.setItem(formatKey, String(value)); } catch { /* Session only. */ }
   }
   const zip = snapshot?.artifacts?.[cloud ? 'cloudformation.zip' : 'terraform.zip'];
-  const zipLabel = t(cloud ? 'Download CloudFormation ZIP' : 'Download Terraform ZIP');
+  const hasResult = Boolean(running || conversation?.project || availableViews(snapshot).length);
+  const settings = useRef<HTMLDivElement>(null);
+  function openMemory(view: 'conversation' | 'account') {
+    settings.current?.hidePopover();
+    if (view === 'conversation') assistant.reload();
+    setMemoryView(view);
+  }
   const serviceGate = !connection.hasConnected && !connection.available;
   const loadingConversation = Boolean(entry && !snapshot && !conversation && !error);
 
@@ -148,7 +155,7 @@ function AssistantWorkspace() {
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
-  }, [history.active, turns.length, processing, busy, outgoingVisible]);
+  }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
 
   function selectRun(id: string | null) {
     showConversation();
@@ -262,8 +269,7 @@ function AssistantWorkspace() {
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
         account={user?.email}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
-        onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
-        onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }} />
+        onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }} />
 
       <div className="shell">
         <header className="topbar">
@@ -271,11 +277,16 @@ function AssistantWorkspace() {
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
             <div className="breadcrumb">
               <h1 title={entry?.prompt}>{entry?.prompt || t("New chat")}</h1></div></div>
-          <div className="topbar-actions"><button type="button" className="icon-button topbar-search" aria-label={t("Open quick search")} title={t("Quick search (/)")} onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /></button>
-            <LanguagePicker /><ThemePicker /><AccountControl onMemory={() => setMemoryView('account')} />
-            <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
-              {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>
-            <button type="button" className="icon-button guide-toggle" aria-label={t("Open quick guide")} onClick={() => guide.current?.showModal()}><Icon name="help" /></button>
+          <div className="topbar-actions">
+            {(!connection.available || error || loadingConversation || running || status === 'FAILED' || conversation?.engine_error) && <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
+              {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error || conversation?.engine_error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>}
+            <button className="icon-button" popoverTarget="settings" aria-label={t("Settings")} title={t("Settings")}><Icon name="settings" /></button>
+            <div popover="auto" id="settings" className="action-menu" ref={settings}>
+              <LanguagePicker inline /><ThemePicker inline />
+              <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
+              <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
+              <AccountControl onMemory={() => openMemory('account')} />
+            </div>
           </div>
         </header>
 
@@ -284,14 +295,15 @@ function AssistantWorkspace() {
           onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>)}
         {!serviceGate && !connection.available && <ServiceState variant="banner" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt} onRetry={connection.retry} />}
-        <main className="workspace" data-panel={mobilePanel} data-output={destination.output ?? 'architecture'} hidden={serviceGate}>
-          <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
+        <main className="workspace" data-panel={hasResult ? mobilePanel : 'conversation'} data-output={destination.output ?? 'architecture'} hidden={serviceGate}>
+          {hasResult && <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
             <button type="button" aria-pressed={mobilePanel === 'workspace'} onClick={() => { setMobilePanel('workspace'); navigate({ ...destination, output: destination.output ?? 'architecture', panel: 'workspace' }); }}><Icon name="layers" size={17} />{t("Results")}{zip && <span className="artifact-dot" />}</button>
-          </nav>
-          <div className="workspace-panels" data-chat-hidden={chatHidden} style={{ '--chat-width': width + 'px' } as React.CSSProperties}>
+          </nav>}
+          <div className="workspace-panels" data-results={hasResult} data-chat-hidden={hasResult && chatHidden} style={{ '--chat-width': width + 'px' } as React.CSSProperties}>
+          {hasResult && <>
           <button type="button" className="icon-button chat-toggle" aria-label={t("Toggle chat")} title={t("Toggle chat")}
-            aria-expanded={!chatHidden} onClick={() => setChatHidden(!chatHidden)}><Icon name="sidebar" size={16} /></button>
+            aria-expanded={!chatHidden} onClick={() => setChatHidden(!chatHidden)}><Icon name="chat" size={16} /></button>
           <div className="chat-resize" role="separator" tabIndex={0} aria-label={t("Chat width")} aria-orientation="vertical"
             aria-valuemin={280} aria-valuemax={640} aria-valuenow={width}
             onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
@@ -306,9 +318,9 @@ function AssistantWorkspace() {
                 resizeChat(width + (event.key === 'ArrowLeft' ? -16 : 16));
               }
             }} />
+          </>}
           <section className="assistant" aria-labelledby="assistant-title">
-            <header className="section-header"><h2 id="assistant-title">{t("Assistant")}</h2>
-              <button type="button" className="button secondary context-control" aria-label={t("Conversation context")} onClick={() => { assistant.reload(); setMemoryView('conversation'); }}><Icon name="book" size={15} />{t("Context")}</button></header>
+            <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{t("Assistant")}</h2>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
               {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
                 updateDraft((current) => ({ ...current, text }));
@@ -318,7 +330,7 @@ function AssistantWorkspace() {
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
-              {(processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
+              {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
                 <div className="turn-content"><strong className="speaker">MAGI</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -345,13 +357,9 @@ function AssistantWorkspace() {
               }))} />
           </section>
 
-          <section className="result" aria-labelledby="result-title">
+          {hasResult && <section className="result" data-status={status} aria-labelledby="result-title">
             <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
-            <div className="result-download">
-              {zip && <Download className="export-button" href={zip} label={zipLabel}><Icon name="download" size={15} /><span>{zipLabel}</span></Download>}
-            </div>
-            {snapshot && isRunning(snapshot.status) && <Progress run={snapshot} />}
-            {snapshot && isRunning(snapshot.status) && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
+            {snapshot && running && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
             {conversation?.project && <section className="card" aria-label={t("Imported Terraform project")}>
               <header className="card-head"><h3>{t("Imported project · revision ")}{conversation.project.revision}</h3></header>
               <p className="card-note">{conversation.project.nodes.length}{t(conversation.project.nodes.length === 1 ? " node · " : " nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>
@@ -362,8 +370,8 @@ function AssistantWorkspace() {
             <OutputFormat.Provider value={{ cloud, choose }}><Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
-              onStart={() => { setChatHidden(false); setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} /></OutputFormat.Provider>
-          </section>
+            /></OutputFormat.Provider>
+          </section>}
           </div>
         </main>
       </div>

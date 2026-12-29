@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
@@ -100,7 +100,8 @@ test('mobile menu remains full width after desktop collapse and closes after cho
     assert.ok((await sidebar.boundingBox()).width >= 280);
     await sidebar.getByRole('button', { name: 'New chat', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded'), 'false');
-    await page.getByRole('button', { name: 'Open quick search', exact: true }).click();
+    await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+    await page.getByRole('button', { name: 'Quick search', exact: true }).click();
     const search = page.getByRole('combobox', { name: 'Search pages and conversations' });
     await search.fill('Assistant');
     await search.press('Enter');
@@ -114,14 +115,15 @@ test('mobile menu remains full width after desktop collapse and closes after cho
 
 // The start page has no results to switch between, so open a saved chat first.
 async function openSavedChat(page) {
-  const response = await fetch(`${fixture.baseURL}/api/v1/conversations`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'What is S3?' }),
+  const prompt = 'Create a private S3 bucket in Tokyo.';
+  const response = await fetch(fixture.baseURL + '/api/v1/runs', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: prompt }),
   });
   assert.ok(response.ok);
-  const { conversation_id: id } = await response.json();
-  await page.addInitScript(id => localStorage.setItem('iac-studio.runs', JSON.stringify({
-    active: id, runs: [{ id, prompt: 'What is S3?', kind: 'conversation', status: 'READY' }],
-  })), id);
+  const { run_id: id } = await response.json();
+  await page.addInitScript(({ id, prompt }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    active: id, runs: [{ id, prompt }],
+  })), { id, prompt });
 }
 
 test('the start page shows no empty result tabs', async () => {
@@ -130,6 +132,22 @@ test('the start page shows no empty result tabs', async () => {
     await page.goto(fixture.baseURL);
     await page.locator('.starter-prompt').first().waitFor();
     assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).count(), 0);
+    assert.equal(await page.locator('.result, .connection-status, .chat-toggle').count(), 0);
+    const chat = await page.locator('.assistant').boundingBox();
+    const shell = await page.locator('.shell').boundingBox();
+    assert.equal(chat.x + chat.width / 2, shell.x + shell.width / 2);
+    const composer = page.locator('#message');
+    const initial = (await composer.boundingBox()).height;
+    assert.equal(initial, 32);
+    await composer.fill('line one\nline two');
+    assert.ok((await composer.boundingBox()).height > initial);
+    await composer.clear();
+    assert.equal((await composer.boundingBox()).height, initial);
+    const settings = page.getByRole('button', { name: 'Settings' });
+    await settings.press('Enter');
+    await page.getByRole('button', { name: 'Open quick guide' }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await settings.evaluate(button => button === document.activeElement), true);
   } finally { await page.close(); }
 });
 
@@ -184,7 +202,7 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
     assert.equal(await views.getByRole('button', { name: 'Checklist', exact: true }).getAttribute('aria-current'), 'true');
     assert.match(await page.title(), /^Checklist .* MAGI$/);
     await views.getByRole('button', { name: 'Monthly cost', exact: true }).click();
-    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
+    await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
     await page.waitForFunction(() => document.title.startsWith('Chi phí tháng |'));
     assert.equal(writes, 0);
   } finally { await page.close(); }
@@ -193,6 +211,7 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
 test('mobile output deep links and conversation switch share the same URL state', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
+    await openSavedChat(page);
     await page.goto(fixture.baseURL + '/#/assistant/terraform');
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).waitFor();
@@ -216,6 +235,7 @@ test('mobile output deep links and conversation switch share the same URL state'
 test('chat divider remembers its size and collapsing preserves the draft', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 } });
   try {
+    await openSavedChat(page);
     await page.goto(fixture.baseURL + "/#/assistant/terraform");
     const divider = page.getByRole('separator', { name: 'Chat width' });
     await divider.press('ArrowRight');
@@ -230,13 +250,15 @@ test('chat divider remembers its size and collapsing preserves the draft', async
     assert.equal(await chat.isVisible(), false);
     await toggle.click();
     assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
-    const appearance = page.getByRole('combobox', { name: 'Appearance' });
-    await appearance.press('d');
-    await appearance.press('Enter');
+    await page.locator('[popovertarget=settings]').click();
+    const appearance = page.getByRole('group', { name: 'Appearance' });
+    await appearance.getByRole('button', { pressed: true }).press('d');
+    await page.keyboard.press('Enter');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-    await appearance.press('Home');
-    await appearance.press('Escape');
-    assert.equal(await appearance.getAttribute('aria-expanded'), 'false');
+    await page.keyboard.press('Home');
+    assert.equal(await appearance.getByRole('button', { name: 'System theme' }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#settings').isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   } finally { await page.close(); }
 });

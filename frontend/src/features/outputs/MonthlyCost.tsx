@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, estimateMonthlyCost, getMonthlyCost, type MonthlyCost as Cost, type MonthlyUsage, type Snapshot } from '../../lib/api';
@@ -26,7 +27,7 @@ const estimateNotice: Record<Cost['status'], string> = {
   PARTIAL: 'Some resources could not be priced. Review the breakdown and exclusions.',
 };
 
-export function MonthlyCost({ run }: { run: Snapshot | null }) {
+export function MonthlyCost({ run, menu }: { menu: HTMLDivElement | null; run: Snapshot | null }) {
   const { t, locale, language } = useI18n();
   const [cost, setCost] = useState<Cost>();
   const [usage, setUsage] = useState<MonthlyUsage>();
@@ -187,7 +188,8 @@ export function MonthlyCost({ run }: { run: Snapshot | null }) {
         </table>
         </section>
       </form>}
-      <div className="cost-actions"><button type="button" className="button secondary" onClick={download}>{t("Download estimate")}</button>
+      {menu && createPortal(<button type="button" className="button secondary" onClick={download}>{t("Download estimate")}</button>, menu)}
+      <div className="cost-actions">
         <a className="button secondary" href="https://calculator.aws/#/" target="_blank" rel="noreferrer">{t("Open AWS Calculator")}</a></div>
       <details className="cost-notes"><summary>{t("Assumptions and costs not included")}</summary>
         <ul>{[...cost.assumptions, ...cost.exclusions].map((text) => <li key={text}>{t(text)}</li>)}</ul>

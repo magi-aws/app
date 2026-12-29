@@ -1,4 +1,4 @@
-import { Picker } from '../components/Picker';
+import { Picker, Preference } from '../components/Picker';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { vi } from '../locales/vi';
 
@@ -33,8 +33,9 @@ export function useI18n() {
   return value;
 }
 
-export function LanguagePicker() {
+export function LanguagePicker({ inline = false }: { inline?: boolean }) {
+  const Control = inline ? Preference : Picker;
   const { language, setLanguage, t } = useI18n();
-  return <Picker label={t('Interface language')} value={language} onChange={next => setLanguage(next as Language)}
+  return <Control label={t('Interface language')} value={language} onChange={next => setLanguage(next as Language)}
     options={[['en', 'EN'], ['vi', 'VI']]} />;
 }

@@ -81,10 +81,14 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
 
 export async function pick(control, value) {
   const page = control.page();
-  if (await control.getAttribute('aria-label') === 'Export format' && !await control.isVisible()) {
-    await page.locator('.diagram-export summary').click();
-  }
   await control.click();
   const options = page.getByRole('listbox').getByRole('option');
   await (typeof value === 'number' ? options.nth(value) : options.and(page.locator('[data-value="' + value + '"]'))).click();
+}
+
+export async function pickPreference(control, value) {
+  const page = control.page();
+  await page.locator('[popovertarget=settings]').click();
+  await control.locator('button[value="' + value + '"]').click();
+  await page.keyboard.press('Escape');
 }

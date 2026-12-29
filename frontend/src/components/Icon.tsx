@@ -27,6 +27,7 @@ const paths = {
   server: <><rect x="4" y="3" width="16" height="7" rx="2" /><rect x="4" y="14" width="16" height="7" rx="2" /><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4" /></>,
   bucket: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="m4 5 2 14c1 4 11 4 12 0l2-14M7 12c3 2 7 2 10 0" /></>,
   compass: <><circle cx="12" cy="12" r="9" /><path d="m16 8-2 6-6 2 2-6 6-2Z" /></>,
+  settings: <><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   sidebar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m7-12-3 4 3 4" /></>,
   close: <path d="m6 6 12 12M6 18 18 6" />,
@@ -40,7 +41,8 @@ export type IconName = keyof typeof paths;
 
 /** Small local SVGs keep controls consistent without a runtime icon dependency. */
 export function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
-  return <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none"
+  const dimension = size > 16 ? 20 : 16;
+  return <svg className={`icon ${className}`} width={dimension} height={dimension} viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {paths[name]}
   </svg>;

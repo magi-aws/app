@@ -1,38 +1,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { translate, useI18n, type Translate } from '../../lib/i18n';
-import type { ChatMessage, ContextRef, Snapshot, Status } from '../../lib/api';
+import type { ChatMessage, ContextRef, Status } from '../../lib/api';
 import { attachmentLabel, messageCopy } from '../../lib/copy';
 import { Icon } from '../../components/Icon';
 import { BrandMark } from '../../components/BrandMark';
 import { MessageBody } from '../../components/MessageBody';
 
-const stages = ['Requirements', 'Design', 'Terraform', 'Verification'];
-const stageIndex: Partial<Record<Status, number>> = {
-  RECEIVED: 0, REQUIREMENTS: 0, WAITING_FOR_INPUT: 0, DESIGN: 1, GENERATING: 2,
-  VALIDATING: 3, REPAIRING: 3, FINALIZING: 3, SUCCEEDED: 3,
-};
 export const progressText: Partial<Record<Status, string>> = {
   RECEIVED: 'Preparing your request…', REQUIREMENTS: 'Reading your requirements…', DESIGN: 'Planning the architecture…',
   GENERATING: 'Writing the Terraform configuration…', VALIDATING: 'Checking the configuration…',
   REPAIRING: 'Revising the configuration…', FINALIZING: 'Preparing the architecture and files…',
 };
-
-export function Progress({ run }: { run: Snapshot | null }) {
-  const { t } = useI18n();
-  const current = run ? stageIndex[run.stage ?? run.status] ?? 0 : -1;
-  return (
-    <ol className="progress" aria-label={t("Run progress")}>
-      {stages.map((stage, index) => {
-        const completed = run?.status === 'SUCCEEDED' || index < current;
-        const active = !completed && index === current;
-        const state = completed ? 'complete' : active ? run?.status === 'FAILED' ? 'stopped' : 'active' : '';
-        return <li key={t(stage)} className={state} aria-current={active ? 'step' : undefined}>
-          <span aria-hidden="true">{completed ? '✓' : index + 1}</span>{t(stage)}
-        </li>;
-      })}
-    </ol>
-  );
-}
 
 function Chip({ reference, onRemove }: { reference: ContextRef; onRemove?: () => void }) {
   const { t } = useI18n();
@@ -70,6 +48,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
       const element = input.current;
       if (!element) return;
       element.style.height = 'auto';
+      if (!element.value) return;
       const maximum = parseFloat(getComputedStyle(element).maxHeight) || 140;
       element.style.height = `${Math.min(element.scrollHeight, maximum)}px`;
     }
@@ -92,7 +71,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
         </div>}
         <textarea ref={input} id="message" rows={1} maxLength={8000} value={text} disabled={busy}
-          placeholder={busy ? t('Preparing a reply…') : processing ? t("Write your next message while this run finishes…") : waiting ? t("Answer or ask about your options…") : followUp ? t("Ask a follow-up or describe another task…") : t("Describe infrastructure or ask an AWS question…")}
+          placeholder={waiting ? t("Your answer") : processing || followUp ? t("Message MAGI") : t("Describe infrastructure or ask an AWS question…")}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

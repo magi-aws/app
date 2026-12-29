@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture, run;
 before(async () => {
@@ -36,9 +36,9 @@ async function workspace() {
 }
 
 async function download(page, format) {
-  await pick(page.getByLabel('Export format'), format);
+  if (!await page.locator('#downloads').isVisible()) await page.locator('[popovertarget=downloads]').click();
   const done = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download image', exact: true }).click();
+  await page.getByRole('button', { name: 'Download image ' + format.toUpperCase(), exact: true }).click();
   const result = await done;
   assert.equal(result.suggestedFilename(), `architecture.${format}`);
   return readFile(await result.path());
@@ -84,7 +84,7 @@ test('export real SVG/PNG, copy an image and recover from denied clipboard acces
     await page.getByRole('button', { name: 'Copy image', exact: true }).click();
     await page.getByText('Could not copy the image. Download PNG instead.', { exact: true }).waitFor();
     await download(page, 'png');
-    await pick(page.getByLabel('Export format'), 'drawio');
+    if (!await page.locator('#downloads').isVisible()) await page.locator('[popovertarget=downloads]').click();
     const editable = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download .drawio', exact: true }).click();
     const xml = await readFile(await (await editable).path(), 'utf8');
@@ -172,8 +172,8 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     await page.getByRole('region', { name: 'Cost breakdown', exact: true }).waitFor();
     await mkdir(new URL('../../.iac-agent/output-interactions/', import.meta.url), { recursive: true });
     for (const language of ['en', 'vi']) {
-      await pick(page.getByLabel('Appearance'), language === 'en' ? 'light' : 'dark');
-      await pick(page.getByLabel('Interface language'), language);
+      await pickPreference(page.getByRole('group', { name: 'Appearance' }), language === 'en' ? 'light' : 'dark');
+      await pickPreference(page.getByRole('group', { name: 'Interface language' }), language);
       for (const [width, height] of [[320, 700], [390, 844], [768, 1024], [1440, 1000]]) {
         await page.setViewportSize({ width, height });
         if (width < 851) await page.getByRole('navigation', { name: language === 'en' ? 'Main panels' : 'Các khung làm việc' })
@@ -209,7 +209,7 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
       }, true);
     });
     for (const language of ['en', 'vi']) {
-      await pick(page.getByLabel('Interface language'), language);
+      await pickPreference(page.getByRole('group', { name: 'Interface language' }), language);
       for (const width of [1440, 1251, 1250, 1051, 1050, 851, 850, 390, 320]) {
         await page.setViewportSize({ width, height: width < 851 ? 844 : 900 });
         if (width < 851) await page.locator('.mobile-panels button').nth(1).click();

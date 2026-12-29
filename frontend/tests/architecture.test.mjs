@@ -112,9 +112,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       assert.equal(await frame.getByText('Security group', { exact: true }).count(), 0);
       assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 2);
       // Both the default preview and the image export must retain traffic paths.
-      await pick(page.getByLabel('Export format'), 'svg');
+      await page.locator('[popovertarget=downloads]').click();
       const downloaded = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Download image', exact: true }).click();
+      await page.getByRole('button', { name: 'Download image SVG', exact: true }).click();
       const source = await readFile(await (await downloaded).path(), 'utf8');
       assert.match(source, /Internet \/ clients/);
       assert.match(source, /SG allows ingress/);

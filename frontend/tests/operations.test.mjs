@@ -100,6 +100,10 @@ test('larger chat type is readable, and the admin app lists the activity without
     assert.equal(await composer.inputValue(), 'My unfinished message');
     await page.setViewportSize({ width: 390, height: 844 });
     await noOverflow(page);
+    assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
+    await composer.fill('Create a private S3 bucket in Tokyo.');
+    await composer.press('Enter');
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
     await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await noOverflow(page);
     await page.screenshot({ path: join(output, 'mobile-workspace.png') });
@@ -184,8 +188,14 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       assert.ok(send.y >= 0 && send.y + send.height <= height, `${width}×${height}: Send stays on screen`);
       assert.ok(send.height >= 44, `${width}×${height}: Send touch target`);
       await noOverflow(page);
-      const panels = page.getByRole('navigation', { name: 'Main panels' });
-      if (await panels.isVisible()) {
+      assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
+      await page.screenshot({ path: join(output, `${width}-${height}-welcome.png`) });
+      if (width <= 850) {
+        await composer.fill('Create a private S3 bucket in Tokyo.');
+        await composer.press('Enter');
+        await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
+        await composer.fill('My unfinished message');
+        const panels = page.getByRole('navigation', { name: 'Main panels' });
         await panels.getByRole('button', { name: 'Results', exact: true }).click();
         const views = page.getByRole('navigation', { name: 'Workspace views' });
         for (const view of ['IaC', 'Checklist', 'Monthly cost', 'Architecture']) {
@@ -195,7 +205,6 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
         await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
         assert.equal(await composer.inputValue(), 'My unfinished message');
       }
-      await page.screenshot({ path: join(output, `${width}-${height}-welcome.png`) });
     } finally { await page.close(); }
   }
 });

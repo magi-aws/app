@@ -13,7 +13,7 @@ test('keyboard edits preview before changing the conversation and code history',
     await page.goto(fixture.baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.locator('.badge.status-succeeded').waitFor();
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');
     await select.press('Enter');

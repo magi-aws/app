@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -9,17 +9,19 @@ test('appearance follows the system, persists an override and switches back to a
   const page = await fixture.browser.newPage({ colorScheme: 'dark' });
   try {
     await page.goto(fixture.baseURL);
-    const picker = page.getByRole('combobox', { name: 'Appearance', exact: true });
+    const picker = page.getByRole('group', { name: 'Appearance', exact: true });
+    await page.locator('[popovertarget=settings]').click();
     await picker.waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
-    assert.equal(await picker.evaluate(element => element.value), 'system');
-    await pick(picker, 'light');
+    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'system');
+    await picker.getByRole('button', { name: 'Light' }).click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()), '#0866ff');
     await page.reload();
+    await page.locator('[popovertarget=settings]').click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    assert.equal(await picker.evaluate(element => element.value), 'light');
-    await pick(picker, 'system');
+    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'light');
+    await picker.getByRole('button', { name: 'System theme' }).click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');

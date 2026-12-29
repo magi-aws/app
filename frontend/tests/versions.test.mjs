@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -12,7 +12,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.locator('.badge.status-succeeded').waitFor();
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     const versions = page.getByRole('combobox', { name: 'Code version', exact: true });
@@ -24,7 +24,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
       && new URL(response.url()).pathname.endsWith('/messages'));
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     assert.ok((await sent).ok());
-    await page.locator('.badge.status-succeeded').waitFor();
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     // A newly generated run opens its own output panel.
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
@@ -34,7 +34,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     await diff.getByText('-  region = "ap-northeast-1"', { exact: false }).waitFor();
     assert.match(await diff.innerText(), /ap-southeast-1/);
     const original = await diff.innerText();
-    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
+    await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
     assert.equal(await page.getByLabel('Thay đổi mã Terraform được tạo', { exact: true }).innerText(), original);
     await page.getByRole('button', { name: 'Nguồn', exact: true }).click();
     const source = page.getByLabel('Mã Terraform đã lưu', { exact: true });
@@ -58,7 +58,7 @@ test('open history follows new versions until the user chooses a comparison', as
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await generate('Tokyo');
-    await page.locator('.badge.status-succeeded').waitFor();
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await version.waitFor();

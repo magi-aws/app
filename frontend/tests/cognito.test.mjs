@@ -50,6 +50,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     assert.equal(new URL(page.url()).searchParams.has('code'), false);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.evaluate(() => {
       const key = Object.keys(sessionStorage).find(name => name.startsWith('oidc.user:'));
@@ -57,6 +58,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
       sessionStorage.setItem(key, JSON.stringify({ ...stored, expires_at: Math.floor(Date.now() / 1000) - 5 }));
     });
     await page.reload();
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     assert.equal(redeemed, 1);
     assert.equal(refreshed, 1);
@@ -72,7 +74,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.equal((await request('conversations/' + id, bob.access_token)).status, 404);
     assert.equal((await request('conversations/' + id, alice.id_token)).status, 401);
     assert.equal((await request('operations', alice.access_token)).status, 404);
-    await page.getByLabel('Account', { exact: true }).click();
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
     assert.equal(loggedOut, true);

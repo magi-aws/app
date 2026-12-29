@@ -94,7 +94,7 @@ test('registration, validation, forgot password, login, session headers and logo
     await authorized;
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(await page.locator('.sidebar-account').textContent(), user.email);
-    await page.getByLabel('Account', { exact: true }).click();
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('heading', { name: 'Sign in to MAGI' }).waitFor();
     assert.equal(await page.locator('.layout').count(), 0);
@@ -215,9 +215,11 @@ test('source and ZIP downloads carry the session token through the authenticated
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const zip = page.getByRole('link', { name: 'Download Terraform ZIP' });
+    await page.locator('[popovertarget=downloads]').click();
     await zip.waitFor();
     for (const [label, filename] of [['Download Terraform ZIP', 'terraform.zip'], ['Download source', 'main.tf']]) {
       if (filename === 'main.tf') await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
+      if (filename === 'main.tf') await page.locator('[popovertarget=downloads]').click();
       const authenticated = page.waitForRequest((request) => request.url().endsWith('/artifacts/' + filename) && request.headers().authorization === 'Bearer ' + token);
       const downloaded = page.waitForEvent('download');
       await page.getByRole('link', { name: label, exact: true }).click();

@@ -9,8 +9,7 @@ export function AccountControl({ onMemory }: { onMemory?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   if ((!client && !signOut) || !user) return null;
-  return <details className="account-control"><summary aria-label={t('Account')} title={user.email}><Icon name="user" size={17} /></summary>
-    <div className="account-menu"><strong>{t('Signed in as')}</strong><span>{user.email}</span>
+  const actions = <><strong>{t('Signed in as')}</strong><span>{user.email}</span>
       {onMemory && <button type="button" className="button secondary" onClick={onMemory}>{t('Saved memory')}</button>}
       {failed && <p role="alert">{t('Could not sign out. Please try again.')}</p>}
       <button className="button secondary" type="button" disabled={busy} onClick={async () => {
@@ -19,6 +18,9 @@ export function AccountControl({ onMemory }: { onMemory?: () => void }) {
           : await client!.auth.signOut({ scope: 'local' });
         if (error) { setFailed(true); setBusy(false); }
         else { try { localStorage.removeItem('iac-studio.runs.' + user.id); } catch { /* Session is already cleared. */ } }
-      }}>{t(busy ? 'Signing out…' : 'Sign out')}</button></div>
+      }}>{t(busy ? 'Signing out…' : 'Sign out')}</button></>;
+  if (onMemory) return actions;
+  return <details className="account-control"><summary aria-label={t('Account')} title={user.email}><Icon name="user" size={17} /></summary>
+    <div className="account-menu">{actions}</div>
   </details>;
 }

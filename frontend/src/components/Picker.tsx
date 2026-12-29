@@ -4,10 +4,26 @@ import { Icon } from './Icon';
 
 type Option = [string, string];
 
-export function Picker({ label, value, options, onChange, disabled, children }: {
+type PickerProps = {
   label: string; value: string; options: Option[]; onChange: (value: string) => void;
   disabled?: boolean; children?: ReactNode;
-}) {
+};
+
+/** Short preference lists fit directly in the settings popover. */
+export function Preference({ label, value, options, onChange }: PickerProps) {
+  return <fieldset className="preference" onKeyDown={event => {
+    const buttons = event.currentTarget.querySelectorAll('button');
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+      : options.findIndex(([, name]) => name.toLowerCase().startsWith(event.key.toLowerCase()));
+    if (index >= 0) { event.preventDefault(); buttons[index].focus(); }
+  }}>
+    <legend>{label}</legend>
+    {options.map(([key, name]) => <button className="button secondary" key={key} type="button" value={key}
+      aria-pressed={key === value} onClick={() => onChange(key)}>{name}</button>)}
+  </fieldset>;
+}
+
+export function Picker({ label, value, options, onChange, disabled, children }: PickerProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef({ text: '', time: 0 });

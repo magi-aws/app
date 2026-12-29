@@ -34,6 +34,9 @@ async function capture(page, name) {
 async function result(page, text) {
   await page.getByText(text, { exact: false }).last().waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  const summary = page.locator('.choices summary').last();
+  assert.equal(await summary.locator('..').getAttribute('open'), null);
+  await summary.press('Enter');
   await page.getByText(text, { exact: false }).last().scrollIntoViewIfNeeded();
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture, browser, baseURL;
 before(async () => {
@@ -182,6 +182,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await canvas.getByText('Private S3', { exact: true }).click();
     await inspector.getByText('AES256', { exact: true }).waitFor();
     await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByText('Draw.io XML', { exact: true }).click();
     assert.match(await page.locator('.xml-source pre').innerText(), /<mxfile/);
     assert.match(await page.locator('.xml-source pre').innerText(), /magi-aws\.drawio\.v1/);
@@ -255,6 +256,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.ok(await page.getByText('Not priced', { exact: true }).count() > 0);
 
     const downloaded = page.waitForEvent('download');
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).click();
     assert.equal((await downloaded).suggestedFilename(), 'terraform.zip');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -281,6 +283,7 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
     await page.getByRole('dialog', { name: 'How MAGI works' }).waitFor();
     await page.keyboard.press('Escape');
@@ -291,10 +294,7 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     await page.getByRole('dialog', { name: 'Recent chats' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-expanded'), 'false');
-    const panels = page.getByRole('navigation', { name: 'Main panels' });
-    await panels.getByRole('button', { name: 'Results', exact: true }).click();
-    await page.getByRole('heading', { name: 'AWS Architecture', exact: true }).waitFor();
-    await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
+    assert.equal(await page.locator('.mobile-panels, .result').count(), 0);
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole('button', { name: 'Web server infrastructure', exact: false }).click();
@@ -311,10 +311,11 @@ test('continue broader AWS design advice without falsely generating unsupported 
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('This is design planning, not complete Terraform or a deployment.', { exact: false }).waitFor();
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
     assert.equal(await page.locator('.memory-goal').innerText(), 'Create S3 and DynamoDB for Terraform state.');
     await page.keyboard.press('Escape');
-    assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP', includeHidden: true }).count(), 0);
   } finally {
     await page.close();
   }
@@ -327,7 +328,7 @@ test('answer an options question without consuming the pending generation answer
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
-    assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP', includeHidden: true }).count(), 0);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
@@ -337,6 +338,7 @@ test('answer an options question without consuming the pending generation answer
     await page.reload();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
   } finally { await page.close(); }
 });
@@ -362,6 +364,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
     await page.getByText('Mình đã viết xong mã Terraform cho máy chủ web t3.small', { exact: false }).waitFor();
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     const source = await page.locator('.code:visible').innerText();
@@ -373,6 +376,7 @@ test('assist a website request through clarification to a real public server pac
     await canvas.getByText('Public subnet', { exact: true }).waitFor();
     await canvas.getByText('Internet Gateway', { exact: true }).waitFor();
     await page.reload();
+    await page.locator('.choices summary').last().click();
     await page.getByText('chưa có code website của bạn', { exact: false }).waitFor();
   } finally { await page.close(); }
 });
@@ -419,9 +423,9 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
       await card.getByText(new RegExp('^' + count[0] + ' ')).waitFor();
       assert.ok((await card.innerText()).includes(count + ' · '));
       assert.ok((await page.getByRole('log').innerText()).includes(count + ','));
-      await pick(page.getByLabel('Interface language'), 'vi');
+      await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
       assert.ok((await page.getByLabel('Dự án Terraform đã nhập').innerText()).includes(count[0] + ' nút · '));
-      await pick(page.getByLabel('Ngôn ngữ giao diện'), 'en');
+      await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
     }
   } finally { await page.close(); }
 });

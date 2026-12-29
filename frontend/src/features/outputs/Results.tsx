@@ -4,7 +4,7 @@ import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type Check, type ContextRef, type Snapshot } from '../../lib/api';
-import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
+import { ArchitectureCanvas } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
 import { Icon } from '../../components/Icon';
@@ -75,16 +75,31 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
   );
 }
 
-export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
-  onAsk: (ref: ContextRef, question: string) => void; onStart: () => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
+export function availableViews(run: Snapshot | null) {
+  const artifacts = run?.artifacts;
+  return outputViews.filter(({ id }) => {
+    if (id === 'architecture') return artifacts?.['architecture.drawio'];
+    if (id === 'terraform') return artifacts?.['main.tf'] || artifacts?.['main.tf.json'] || artifacts?.['template.yaml'];
+    if (id === 'checklist') return run?.report?.checks.length;
+    return artifacts?.['monthly-cost.json'];
+  });
+}
+
+export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, onAsk, conversationId, view: requested, onView, showHistory, onHistory }: { proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
+  onAsk: (ref: ContextRef, question: string) => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
   const { t } = useI18n();
   const [interrupted, setInterrupted] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [reload, setReload] = useState(0);
-  const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
-  useEffect(() => { setVisited((current) => current.has(view) ? current : new Set([...current, view])); }, [view]);
+  const [menu, setMenu] = useState<HTMLDivElement | null>(null);
+  const available = availableViews(run);
+  // A conversation's open comparison survives the gap between generated files.
+  const comparing = showHistory && conversationId;
+  const view = comparing ? 'terraform' : available.find(item => item.id === requested)?.id ?? available[0]?.id;
+  const [visited, setVisited] = useState(() => new Set<OutputView>(view ? [view] : []));
+  useEffect(() => { setVisited((current) => !view || current.has(view) ? current : new Set([...current, view])); }, [view]);
   const { cloud, choose } = useContext(OutputFormat);
-  const costUnavailable = run?.report?.checks.some(check => check.id === 'blueprint.coverage') && !run.artifacts?.['monthly-cost.json'];
+  const zip = run?.artifacts?.[cloud ? 'cloudformation.zip' : 'terraform.zip'];
   const templatePath = cloud ? run?.artifacts?.['template.yaml'] : undefined;
   const revision = String(run?.run_version);
   const template = useArtifact(templatePath, getTerraform, reload, revision);
@@ -113,7 +128,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   useEffect(() => {
     setCopyStatus('');
     select(undefined);
-    setVisited(new Set([view]));
+    setVisited(new Set(view ? [view] : []));
   }, [run?.run_id, run?.report?.candidate_sha256]);
 
   useEffect(() => setCopyStatus(''), [cloud]);
@@ -128,15 +143,23 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
     }
   }
 
+  if (!view) return null;
   return (
     <>
-      <nav className="tabs" aria-label={t("Workspace views")} onKeyDown={navigateViewKeys}>
-        {outputViews.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
+      {available.length > 0 && run?.artifacts && <button className="icon-button result-download" popoverTarget="downloads" aria-label={t("Export")} title={t("Export")}><Icon name="download" /></button>}
+      <div popover="auto" id="downloads" className="action-menu" ref={setMenu}>
+        <Download href={zip}>{t(cloud ? 'Download CloudFormation ZIP' : 'Download Terraform ZIP')}</Download>
+        {!showHistory && (cloud || !mismatch) && <Download href={cloud ? templatePath : sourcePath}>{t("Download source")}</Download>}
+        <Download href={xmlPath}>{t("Download .drawio")}</Download>
+        {xml && 'value' in xml && <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml.value}</code></pre></details>}
+      </div>
+      <nav className="tabs" hidden={!available.length} aria-label={t("Workspace views")} onKeyDown={navigateViewKeys}>
+        {available.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
           aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
       </nav>
       {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
         <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}
-      <div className="workspace-view">
+      <div className="workspace-view" hidden={!available.length}>
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
         {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas onInterrupted={() => setInterrupted(true)} conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
           selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}
@@ -145,11 +168,9 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
             select({ run: run.run_id, node: block.node, block });
             choose(false);
             onView('terraform');
-          }} xml={xml.value} download={xmlPath} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} /> : <>
-          <header className="card-head"><h3><Icon name="layers" size={16} />{t("AWS Architecture")}</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : t("Not generated")}</span><Download href={xmlPath}>{t("Download .drawio")}</Download></header>
-          {xmlPath ? xml && 'error' in xml ? <ServiceState problem={xml.error} onRetry={() => setReload((value) => value + 1)} />
-            : <LoadingState label={t("Loading architecture…")} /> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} onStart={onStart} />}
-        </>}
+          }} xml={xml.value} menu={view === 'architecture' ? menu : null} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} />
+          : xml && 'error' in xml ? <ServiceState problem={xml.error} onRetry={() => setReload((value) => value + 1)} />
+            : <LoadingState label={t("Loading architecture…")} />}
       </section></div>}
       {(visited.has('terraform') || view === 'terraform') && <div className="output-panel" hidden={view !== 'terraform'}><section className="card" aria-label={t(cloud ? 'CloudFormation source' : 'Terraform source')}>
         <header className="card-head">
@@ -161,7 +182,6 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
               kind: 'terraform', id: run?.artifacts?.['main.tf'] ? 'main.tf' : 'main.tf.json',
             })}>{t("Add to chat")}</button>}
             <FormatPicker />
-            {!showHistory && (cloud || !mismatch) && <Download href={cloud ? templatePath : sourcePath}>{t("Download source")}</Download>}
           </div>
         </header>
         {showHistory && conversationId ? <CodeHistory key={String(cloud)} conversationId={conversationId} run={run} /> : <>
@@ -183,9 +203,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
         )}</>}
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
-      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}>{costUnavailable
-        ? <p className="card-note muted">{t('Monthly cost is not available for this package.')}</p>
-        : <MonthlyCost key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} />}</div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>
   );

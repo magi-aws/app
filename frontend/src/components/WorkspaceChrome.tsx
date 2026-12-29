@@ -13,9 +13,9 @@ export function statusLabel(status?: Status) {
   return 'In progress';
 }
 
-export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, account, collapsed, onCollapse, onSearch }: {
+export function Sidebar({ history, busy, open, onClose, onSelect, account, collapsed, onCollapse, onSearch }: {
   history: History; busy: boolean; open: boolean; onClose: () => void;
-  onSelect: (id: string | null) => void; onGuide: () => void;
+  onSelect: (id: string | null) => void;
   account?: string;
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
 }) {
@@ -60,11 +60,11 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, accou
         <strong className="brand-copy">MAGI</strong>
         <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={onClose}><Icon name="close" /></button>
       </div>
-      <button type="button" className="sidebar-search" aria-label={t("Quick search")} onClick={onSearch} title={t("Quick search (/)")}>
-        <Icon name="search" size={18} /><span>{t("Quick search")}</span><kbd>/</kbd>
-      </button>
       <button className="button new-run" type="button" aria-label={t("New chat")} title={t("New chat")} onClick={() => onSelect(null)} disabled={busy}>
         <Icon name="plus" size={18} /><span className="sidebar-nav-label">{t("New chat")}</span><span className="new-chat-shortcut" aria-hidden="true"><Icon name="chat" size={15} /></span>
+      </button>
+      <button type="button" className="sidebar-search" aria-label={t("Quick search")} onClick={onSearch} title={t("Quick search (/)")}>
+        <Icon name="search" size={18} /><span>{t("Quick search")}</span><kbd>/</kbd>
       </button>
       <nav aria-label={t("Chat history")} className="recent">
         <h2 className="sidebar-label">{t("Recent conversations ")}<span>{history.runs.length ? history.runs.length : ''}</span></h2>
@@ -73,11 +73,10 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, accou
         {history.runs.map((run) => <button key={run.id} type="button" className="recent-run"
           aria-current={run.id === history.active ? 'page' : undefined} title={run.prompt}
           onClick={() => onSelect(run.id)} disabled={busy}>
-          <Icon name="chat" size={16} /><span className="recent-copy"><span>{run.prompt}</span><small>{t(statusLabel(run.status))}</small></span>
+          <Icon name="chat" size={16} /><span className="recent-copy"><span>{run.prompt}</span>{(run.status === 'FAILED' || run.status === 'WAITING_FOR_INPUT') && <small>{t(statusLabel(run.status))}</small>}</span>
         </button>)}
       </nav>
       <div className="sidebar-bottom">
-        <button type="button" className="guide-link" aria-label={t("Quick guide")} title={t("Quick guide")} onClick={onGuide}><Icon name="book" size={17} /><span className="sidebar-nav-label">{t("Quick guide")}</span></button>
         <button type="button" className="sidebar-collapse" aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} title={t("Toggle sidebar (t s)")} onClick={onCollapse}>
           <Icon name="sidebar" size={18} /><span className="sidebar-nav-label">{collapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span></button>
         {account && <div className="sidebar-account sidebar-nav-label" title={account}>{account}</div>}
@@ -100,10 +99,10 @@ export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => vo
     <h2>{t("What would you like to build?")}</h2>
     <p>{t("Describe your workload or ask about AWS. Review the generated Terraform before deploying.")}</p>
     <div className="starter-prompts" aria-label={t("Suggested starting points")}>
-      {starters.map((starter) => <button key={t(starter.title)} type="button" className="starter-prompt" disabled={disabled}
+      {starters.map((starter) => <button key={t(starter.title)} type="button" className="starter-prompt" disabled={disabled} title={t(starter.description)}
         onClick={() => onChoose(t(starter.prompt))}>
         <span className={`starter-icon ${starter.color}`}><Icon name={starter.icon} size={19} /></span>
-        <span><strong>{t(starter.title)}</strong><small>{t(starter.description)}</small></span>
+        <span><strong>{t(starter.title)}</strong><small className="visually-hidden">{t(starter.description)}</small></span>
       </button>)}
     </div>
     <p className="starter-hint">{t("Choose a starting point to edit your request.")}</p>

@@ -77,9 +77,9 @@ html, body { color: var(--ink); background: var(--page); }
 
 :root {
   --caption: .75rem;
-  --control: .8125rem;
-  --body: .875rem;
-  --heading: 1rem;
+  --control: .875rem;
+  --body: 1rem;
+  --heading: var(--body);
   --display: 1.5rem;
   --xs: 4px;
   --sm: 8px;
@@ -87,23 +87,20 @@ html, body { color: var(--ink); background: var(--page); }
   --lg: 16px;
   --xl: 20px;
   --xxl: 24px;
-  --radius: 10px;
-  --corner: 20px;
+  --radius: 8px;
+  --corner: 16px;
   --compact: 32px;
-  --button: 36px;
-  --pill: 999px;
-  --touch: 44px;
+  --button: 44px;
+  --pill: 24px;
+  --touch: var(--button);
   --bar: 52px;
   --menu: 280px;
   --dock: 304px;
   --chat-min: 280px;
   --chat-default: 360px;
-  --welcome: 640px;
-  --textarea-min: 64px;
+  --welcome: 768px;
+  --textarea-min: var(--compact);
   --measure: 70ch;
   --motion: 150ms ease;
   --paper: radial-gradient(var(--line-strong) .8px, transparent 1px) center / 18px 18px var(--page);
-}
-@media (max-width: 850px) {
-  :root { --button: var(--touch); --compact: var(--touch); }
 }

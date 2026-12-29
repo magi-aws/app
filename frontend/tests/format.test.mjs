@@ -15,7 +15,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     };
     await page.goto(fixture.baseURL);
     await send('Create a private S3 bucket in Tokyo.');
-    await page.locator('.badge.status-succeeded').waitFor();
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await button('IaC').click();
     assert.equal(await format.inputValue(), 'Terraform');
     const posts = [];
@@ -29,8 +29,10 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await page.getByText('CloudFormation copied.').waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), template);
     await format.press('Home');
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await send('give me CloudFormation');
+    await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download CloudFormation ZIP' }).waitFor();
     assert.deepEqual(posts, []);
     await page.reload();
