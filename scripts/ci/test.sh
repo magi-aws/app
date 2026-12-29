@@ -10,5 +10,6 @@ export IAC_TEST_ENGINE_MODE=http IAC_TEST_AWS_DOCS=0 IAC_TEST_VALIDATION=catalog
 "$IAC_TEST_PYTHON" -m unittest discover -s backend/tests
 cd frontend
 npm run build
+"$IAC_TEST_PYTHON" ../scripts/postgres_flow.py
 # Run one browser suite at a time on the CI runner.
 node --test --test-concurrency=1 tests/*.test.mjs

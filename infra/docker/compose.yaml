@@ -5,12 +5,12 @@ x-mcp: &mcp
   IAC_MCP_AWS_API_URL: http://aws-api-mcp:8000/mcp
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: magi
       POSTGRES_USER: magi
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-magi_test_only}
-    ports: ['127.0.0.1:55432:5432']
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run docker-stack.py}
+    ports: ['127.0.0.1:55434:5432']
     volumes: ['postgres-data:/var/lib/postgresql/data']
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U magi -d magi']
@@ -38,18 +38,31 @@ services:
       AWS_API_MCP_ALLOW_UNRESTRICTED_LOCAL_FILE_ACCESS: no-access
       AWS_API_MCP_TELEMETRY: 'false'
       AWS_EC2_METADATA_DISABLED: 'true'
+  migrate:
+    image: magi-aws:test
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      IAC_MIGRATION_DATABASE_URL: postgresql://magi:${POSTGRES_PASSWORD:?}@postgres:5432/magi
+      APP_PASSWORD: ${APP_PASSWORD:?}
+      ENGINE_PASSWORD: ${ENGINE_PASSWORD:?}
+    command: [python, /opt/app/scripts/postgres_setup.py]
   engine:
     image: magi-aws:test
-    command: ['python', '-m', 'iac_agent', '--host', '0.0.0.0', '--port', '8000', '--db', '/data/engine.sqlite']
+    command: ['python', '-m', 'iac_agent', '--host', '0.0.0.0', '--port', '8000']
     environment:
       <<: *mcp
+      IAC_ENGINE_DATABASE_URL: postgresql://magi_engine:${ENGINE_PASSWORD:?}@postgres:5432/magi
       IAC_LLM_PROVIDER: fixture
       IAC_VALIDATION: catalog
       IAC_WORKFLOW: python
       IAC_COST_PROVIDER: aws-public
       IAC_API_TOKEN: magi-test-engine-token
     volumes: ['engine-data:/data']
-    depends_on: [terraform-mcp, aws-api-mcp]
+    depends_on:
+      terraform-mcp: {condition: service_started}
+      aws-api-mcp: {condition: service_started}
+      migrate: {condition: service_completed_successfully}
     healthcheck:
       test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
       interval: 5s
@@ -62,7 +75,8 @@ services:
       IAC_ENGINE_MODE: http
       IAC_ENGINE_URL: http://engine:8000
       IAC_ENGINE_TOKEN: magi-test-engine-token
-      IAC_CONVERSATION_DATABASE_URL: postgresql://magi:${POSTGRES_PASSWORD:-magi_test_only}@postgres:5432/magi
+      IAC_INITIALIZE_SCHEMA: '0'
+      IAC_CONVERSATION_DATABASE_URL: postgresql://magi_app:${APP_PASSWORD:?}@postgres:5432/magi
       IAC_VERSION_DIRECTORY: /data/code-versions
       IAC_LLM_PROVIDER: fixture
       IAC_AUTH_PROVIDER: disabled
@@ -82,7 +96,7 @@ services:
     image: magi-aws:test
     profiles: [test]
     environment:
-      IAC_TEST_POSTGRES_URL: postgresql://magi:${POSTGRES_PASSWORD:-magi_test_only}@postgres:5432/magi
+      IAC_TEST_POSTGRES_URL: postgresql://magi:${POSTGRES_PASSWORD:?Run docker-stack.py}@postgres:5432/magi
       IAC_TEST_APP_URL: http://app:8000
       IAC_TEST_ADMIN_URL: http://app:8002
       IAC_AUTH_PROVIDER: disabled

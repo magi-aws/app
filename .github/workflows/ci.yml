@@ -56,7 +56,12 @@ jobs:
           export IAC_TEST_PYTHON="$RUNNER_TEMP/test/bin/python"
           bash scripts/ci/install.sh
           sudo apt-get update -qq
-          sudo apt-get install -y postgresql
+          if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+            sudo apt-get install -y postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          fi
+          sudo apt-get install -y postgresql-17 postgresql-client-17
+          export PG_BIN=/usr/lib/postgresql/17/bin
           (cd frontend && npx playwright install --with-deps chromium)
           make ci
 

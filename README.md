@@ -18,6 +18,12 @@ prepared Python 3.12 environment and `make ci` for the backend, disposable
 PostgreSQL and browser suites. Only this workflow publishes the web and backend
 images. See [setup and staging](https://github.com/magi-aws/infra/blob/main/ci/README.md).
 
+## PostgreSQL 17
+
+Follow the [local setup, SQLite cutover and RDS guide](docs/postgresql.md).
+Set `IAC_CONVERSATION_DATABASE_URL` on the backend and `IAC_ENGINE_DATABASE_URL`
+on the engine. The schemas and logins are separate. Back up the Git folder too.
+
 ## Compose riêng cho frontend và backend
 
 Chạy từ `app/` (Docker Compose v2.24+):
@@ -303,8 +309,7 @@ spans, and exporter delivery is not verified by these endpoints. Old/offline
 HTTP engines show an explicit missing-status state. Optional dashboard links can
 be set with `IAC_LANGSMITH_DASHBOARD_URL`, `IAC_LANGFUSE_DASHBOARD_URL`, `IAC_METRICS_DASHBOARD_URL` and
 `IAC_LOGS_DASHBOARD_URL`; URLs with credentials or query strings are excluded.
-PostgreSQL is available for app conversations through `IAC_CONVERSATION_DATABASE_URL`;
-the storage card reports the active adapter. Engine storage remains separate.
+The storage card reports the active app adapter. The engine reports its own storage separately.
 Restart the backend after this update to register the new read-only endpoints.
 
 The **Live system status** panel checks the backend, the configured conversation database,

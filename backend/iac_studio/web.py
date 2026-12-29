@@ -96,7 +96,7 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None, admin_
         raise ValueError("Managed PostgreSQL requires IAC_CONVERSATION_DATABASE_URL.")
     if conversation_url:
         from .assistant.postgres import PostgresConversationRepository
-        repository = PostgresConversationRepository(conversation_url, initialize_schema=not managed_db,
+        repository = PostgresConversationRepository(conversation_url, initialize_schema=not managed_db and os.getenv('IAC_INITIALIZE_SCHEMA', '1') == '1',
                                                     require_tls=managed_db)
     else:
         repository = ConversationRepository(database)

@@ -41,16 +41,18 @@ class EmbeddedEngine:
         try:
             from iac_agent.costs.service import CostRepository, MonthlyCostService
             from iac_agent.deployment import DeploymentService
-            from iac_agent.projects.repository import SQLiteProjectRepository
+            from iac_agent.projects.repository import ProjectRepository
             from iac_agent.projects.service import ProjectService
             from iac_agent.service import RunService, RunStore
+            from iac_agent.storage import configured_database
             from iac_agent.telemetry import configured_telemetry
             from iac_agent.workflow import configured_workflow
         except ImportError:
             raise ValueError('Embedded mode needs iac-agent. Install the embedded extra or use http mode.') from None
+        database = configured_database(database)
         runs = RunService(RunStore(database), configured_workflow(), telemetry=configured_telemetry())
         deployments = DeploymentService.configured(runs.store, api_token=os.getenv('IAC_API_TOKEN'))
-        return cls(runs, ProjectService(SQLiteProjectRepository(database)),
+        return cls(runs, ProjectService(ProjectRepository(database)),
                    MonthlyCostService(runs.store, CostRepository(database)), deployments)
 
     @translate

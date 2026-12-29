@@ -23,6 +23,63 @@ from iac_studio.engine.embedded import EmbeddedEngine
 
 
 class AssistantTests(unittest.TestCase):
+    def test_natural_needs_and_questions_offline(self):
+        cases = {
+            'website_size': ['Tôi cần một website giới thiệu công ty chạy trên máy chủ ở Singapore',
+                             'I need a company website in Tokyo'],
+            'website_application': ['Mình muốn có một trang web', 'Giúp mình làm web bán hàng',
+                                    'Tôi cần một website', 'Mình cần website cho cửa hàng',
+                                    'Giúp mình một website ở Tokyo', 'I need a website for my bakery',
+                                    'We need a blog', 'Help me host a website', 'I need a landing page'],
+            'server': ['Tôi cần một máy chủ', 'Giúp mình một máy chủ riêng', 'Mình muốn có server',
+                       'I need a server', 'We need a private server', 'Help me get a server'],
+            'storage': ['Tôi cần chỗ lưu tệp', 'Mình muốn có một kho file', 'Giúp mình lưu trữ ảnh',
+                        'Tôi cần kho tệp cho công ty', 'I need file storage', 'I need to store my files', 'We need to store our files',
+                        'Help me save files', 'I need file storage for my website'],
+            None: ['Tôi có cần máy chủ không?', 'Giúp mình so sánh website và blog',
+                   'Mình muốn biết giá máy chủ', 'Tôi cần website thì chi phí bao nhiêu',
+                   'Tôi không cần máy chủ', 'Mình muốn tìm hiểu về lưu trữ file',
+                   'Giúp mình báo giá kho tệp', 'Do I need a server', 'I need a price for file storage',
+                   'Help me compare website hosts', 'I need a server vs file storage comparison',
+                   'I need to know about file storage', 'How much does a website cost?', 'What is a server?'],
+        }
+        for expected, sentences in cases.items():
+            for text in sentences:
+                with self.subTest(text=text):
+                    state = self.settle(self.service.create({'text': text}))
+                    if not expected:
+                        self.assertIsNone(state['run'])
+                        continue
+                    run = state['run']
+                    question = run['question_set']['questions'][0]['id']
+                    if expected in ('server', 'storage'):
+                        self.assertEqual('region', question)
+                        state = self.send(state, 'Tokyo')
+                        if expected == 'storage':
+                            self.assertEqual('SUCCEEDED', state['run']['status'])
+                        else:
+                            self.assertEqual('WAITING_FOR_INPUT', state['run']['status'])
+                    else:
+                        self.assertEqual(expected, question)
+
+    def test_all_requested_website_parts_are_named(self):
+        for text, domain in [
+            ('Tạo website trên EC2 với CloudFront + HTTPS, Cognito, RDS, SageMaker và tên miền thứ hai', 'tên miền'),
+            ('I need a website on EC2 with CloudFront, HTTPS, Cognito, RDS, SageMaker and a second domain', 'custom domain'),
+        ]:
+            state = self.service.create({'text': text})
+            self.assertIsNone(state['run'])
+            for part in ['CloudFront', 'HTTPS', 'Cognito', 'RDS', 'SageMaker', domain]:
+                self.assertIn(part, state['messages'][-1]['text'])
+        for text, login, admin in [
+            ('Tôi cần website có đăng nhập, trang quản trị riêng, database PostgreSQL', 'đăng nhập', 'quản trị'),
+            ('I need a website with login, a separate admin page and a PostgreSQL database', 'sign-in', 'admin page'),
+        ]:
+            state = self.settle(self.service.create({'text': text}))
+            prompt = state['messages'][-1]['question']['prompt']
+            for part in [login, admin, 'database']:
+                self.assertIn(part, prompt)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.path = Path(self.temporary.name) / 'test.sqlite'

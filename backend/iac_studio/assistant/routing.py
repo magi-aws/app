@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 from .text import language, normal
-from .brief import CONTINUE, planning_reply, feedback, goal_request
+from .brief import CONTINUE, planning_reply, feedback, goal_request, workload_need
 from .workloads import static_hosting
 
 from ..budget import run_model
@@ -266,7 +266,10 @@ class IntentRouter:
         question = context.get("pending_question")
         asking = bool(
             re.search(
-                r"\?|\b(what|why|how|explain|compare|versus|khac nhau|la gi|giai thich|tai sao|nen chon)\b",
+                r"\?|\b(what|why|how|which|when|where|should i|do i need|explain|compare|comparison|"
+                r"versus|vs|help me choose|learn about|know about|so sanh|khac nhau|tu van|nhu the nao|"
+                r"co can|co nen|hay la|muon biet|tim hieu|la gi|giai thich|tai sao|nen chon)\b|"
+                r"^(?:(?:i|toi|minh) )?(?:khong can|don.t need|do not need)\b",
                 clean,
             )
         )
@@ -279,7 +282,7 @@ class IntentRouter:
                     text, context["attachments"], context.get("run") or {}, question, vi=vi
                 ),
             )
-        if re.search(r"\b(cost|price|monthly|chi phi|bao nhieu tien)\b", clean):
+        if re.search(r"\b(costs?|prices?|pricing|monthly|chi phi|bao nhieu|gia ca|bao gia|gia)\b", clean):
             return Decision("cost")
         if re.search(
             r"\b(topology|so do|kien truc hien tai|inspect|read this)\b", clean
@@ -331,7 +334,7 @@ class IntentRouter:
             )
         website = re.search(r"\b(?:web(?:site|shop)?|landing page|blog|online shop)\b", clean)
         storage = re.search(r"\b(?:store|save|keep|luu(?: tru)?) (?:my )?(?:files?|tep)\b", clean)
-        if storage or re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean) or (
+        if workload_need(clean) or storage or re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean) or (
             website and re.search(r"\b(make|want|lam|host|deploy)\b", clean)
         ):
             task = text

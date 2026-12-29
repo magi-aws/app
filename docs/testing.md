@@ -64,8 +64,12 @@ The second check uses a fixture model. Both disable Terraform deployment.
 Use the separate release check below to opt into public documentation.
 
 To exercise real PostgreSQL, set `IAC_TEST_POSTGRES_URL` to a disposable local
-database whose test role can create schemas. Each case creates and removes a
-unique schema. The suite skips those tests if the variable is unset.
+PostgreSQL 17 instance whose test role can create schemas, databases and roles.
+The import and browser tests create disposable databases with separate runtime roles.
+Run `make ci` with PostgreSQL 17 binaries to start two temporary clusters, or set
+`IAC_TEST_RESTORE_URL` to a second disposable server for the restore test.
+The browser flow in `scripts/postgres_flow.py` uses the HTTP engine, then checks
+all twelve tables after a dump and restore. Use test credentials only. The suite skips those tests if the variable is unset.
 
 ```bash
 uv pip install --python backend/.venv/bin/python --editable 'backend[postgres,cognito,sagemaker]'

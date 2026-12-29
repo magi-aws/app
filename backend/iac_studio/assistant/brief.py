@@ -21,6 +21,11 @@ FEATURES = {
     "nat": ("NAT gateways", r"\bnat gateways?\b"),
     "eks": ("EKS", r"\beks\b"),
     "aurora": ("Aurora Global Database", r"\baurora\b"),
+    "cloudfront": ("CloudFront", r"\bcloudfront\b"),
+    "cognito": ("Cognito", r"\bcognito\b"),
+    "sagemaker": ("SageMaker", r"\bsage ?maker\b"),
+    "domain": ("custom domain", r"\b(?:domains?|ten mien)\b"),
+    "https": ("HTTPS", r"\b(?:https(?!://)|tls)\b"),
     "rds": ("RDS", r"\brds\b"),
     "redis": ("ElastiCache / Redis", r"\b(?:elasticache|redis)\b"),
     "tgw": ("Transit Gateway", r"\b(?:transit gateway|tgw)\b"),
@@ -71,6 +76,12 @@ CONTINUE = re.compile(
 )
 
 
+def workload_need(clean):
+    need = re.search(r"\b(?:toi can|minh can|muon co|giup (?:minh|toi)|(?:i|we) need|help me)\b", clean)
+    return bool(need and re.search(r"\b(?:web(?: ?site|shop)?|blog|landing page|may chu|server|file storage|"
+                          r"luu(?: tru)? (?:file|tep|anh|tai lieu)|kho (?:file|tep)|(?:store|save|keep) (?:(?:my|our|the) )?files?)\b", clean))
+
+
 def goal_request(text):
     clean = normal(text)
     if re.search(r'\b(resource|module|terraform|provider)\s+["{]', text):
@@ -78,7 +89,7 @@ def goal_request(text):
     if re.search(r"\b(?:don.t|do not|khong)\s+(?:create|generate|deploy|host|publish|tao|sinh|trien khai)\b", clean):
         return False
     return bool(
-        re.search(
+        workload_need(clean) or re.search(
             r"\b(?:objective|requirements|create|generate|build|deploy|host|publish|i want|i need|"
             r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung|muon hosting|muon ha tang)\b",
             clean,
@@ -90,7 +101,7 @@ def capabilities(text):
     clean = normal(text)
     # Negative mentions do not request the corresponding feature.
     clean = re.sub(
-        r"\b(?:no|without|not|khong|khong can|khong dung)\s+(?:eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat|cloudformation|cfn)\b",
+        r"\b(?:no|without|not|khong|khong can|khong dung)\s+(?:(?:a )?(?:custom )?(?:domains?|ten mien)|cloudfront|cognito|sage ?maker|https|tls|eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat|cloudformation|cfn)\b",
         "",
         clean,
     )
@@ -233,7 +244,19 @@ def planning_reply(brief, text):
             'Switching format alone does not make an unsupported architecture supported.'
         )
     locations = ", ".join(brief.get("regions", []))
-    excluded = ", ".join(brief.get("unsupported", [])[:6])
+    parts = list(brief.get("unsupported", []))
+    # If a named service already blocks the handoff, include the website features
+    # that would otherwise be listed by the engine's website scope question.
+    goal = normal(brief.get("objective", ""))
+    for label, pattern in [("sign-in", r"sign[ -]?in|log[ -]?in|dang nhap"),
+                           ("separate admin page", r"admin (?:page|panel|dashboard)|trang quan tri"),
+                           ("database", r"database|postgresql|mysql|co so du lieu")]:
+        goal = re.sub(r"\b(?:no|without|khong(?: can| co)?)\s+(?:" + pattern + r")\b", "", goal)
+        if re.search(r"\b(?:" + pattern + r")\b", goal) and label not in parts:
+            parts.append(label)
+    translations = {"custom domain": "tên miền riêng", "sign-in": "đăng nhập",
+                    "separate admin page": "trang quản trị riêng", "database": "cơ sở dữ liệu"} if vi else {}
+    excluded = ", ".join(translations.get(part, part) for part in parts)
     audience = brief.get("decisions", {}).get("audience", {}).get("value")
     if feedback(text):
         return (

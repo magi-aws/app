@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 /** Real Studio + Chromium with isolated data and offline providers unless AWS public docs are explicitly requested. */
-export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_MODE || 'embedded', validation = 'catalog', awsDocs = false, cognito = false, demo = false } = {}) {
+export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_MODE || 'embedded', validation = 'catalog', awsDocs = false, cognito = false, demo = false, postgres = false } = {}) {
   const backend = fileURLToPath(new URL('../../../backend/', import.meta.url));
   const python = process.env.IAC_TEST_PYTHON || join(backend, '.venv', 'bin', 'python');
   await access(python);
@@ -51,11 +51,15 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
       IAC_VALIDATION: validation, IAC_WORKFLOW: 'python',
       IAC_ALLOWED_ORIGIN: '', IAC_COST_PROVIDER: 'disabled', IAC_LANGFUSE: '0', IAC_MAINTENANCE_MODE: '0',
       IAC_ADMIN_API_TOKEN: '', IAC_AUTH_PROVIDER: 'disabled', IAC_VERSION_DIRECTORY: join(directory, 'code-versions') };
+    const { TEST_IAC_CONVERSATION_DATABASE_URL: appDb, TEST_IAC_ENGINE_DATABASE_URL: engineDb } = env;
+    if (postgres && (!appDb || !engineDb || mode !== 'http')) throw new Error('Missing PostgreSQL flow settings');
+    for (const key of ['TEST_IAC_CONVERSATION_DATABASE_URL', 'TEST_IAC_ENGINE_DATABASE_URL',
+      'IAC_TEST_POSTGRES_URL', 'IAC_TEST_RESTORE_URL', 'IAC_ENGINE_DATABASE_URL']) delete env[key];
     let engineURL = '';
     if (mode === 'http') {
       const engineArgs = cognito ? [fileURLToPath(new URL('./sagemaker_engine.py', import.meta.url))] : ['-m', 'iac_agent'];
       engineServer = spawn(python, ['-B', ...engineArgs, '--port', '0', '--db', join(directory, 'engine.sqlite')], {
-        cwd: backend, env: { ...env, IAC_API_TOKEN: 'browser-fixture-engine-token' },
+        cwd: backend, env: { ...env, IAC_ENGINE_DATABASE_URL: postgres ? engineDb : '', IAC_API_TOKEN: 'browser-fixture-engine-token' },
       });
       engineURL = await ready(engineServer);
     }
@@ -69,7 +73,8 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
       args.push('--frontend', outDir);
     }
     server = spawn(python, args, {
-      cwd: backend, env: { ...env, IAC_ENGINE_MODE: mode, IAC_ENGINE_URL: engineURL,
+      cwd: backend, env: { ...env, IAC_CONVERSATION_DATABASE_URL: postgres ? appDb : '', IAC_INITIALIZE_SCHEMA: '0',
+        IAC_ENGINE_MODE: mode, IAC_ENGINE_URL: engineURL,
         IAC_ENGINE_TOKEN: 'browser-fixture-engine-token', IAC_API_TOKEN: '' },
     });
     const [baseURL, adminURL] = cognito ? [await ready(server)] : await ready(server, 2);
