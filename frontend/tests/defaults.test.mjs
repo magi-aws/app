@@ -52,8 +52,8 @@ test('choose one and then remaining website defaults by keyboard in Vietnamese',
 test('unknown answer chooses the private S3 region', async t => {
   const { page, send } = await chat(t, 'Tạo S3 riêng tư');
   await send('không biết');
-  await result(page, 'Mặc định —');
-  assert.match(await page.locator('.assistant-turn').last().innerText(), /Mặc định —.*ap-southeast-1/s);
+  await result(page, 'Mặc định');
+  assert.match(await page.locator('.assistant-turn').last().innerText(), /Mặc định.*ap-southeast-1/s);
   await capture(page, 's3-vi');
 });
 
@@ -63,7 +63,7 @@ test('keep explicit region when accepting remaining defaults', async t => {
   await options.getByRole('button', { name: /t3.micro/ }).waitFor();
   await options.getByRole('button', { name: 'Use defaults for the rest' }).click();
   await result(page, 'Type a message to change');
-  assert.match(await page.locator('.assistant-turn').last().innerText(), /You chose —.*ap-northeast-1.*Defaults —.*t3.micro/s);
+  assert.match(await page.locator('.assistant-turn').last().innerText(), /You chose.*ap-northeast-1.*Defaults.*t3.micro/s);
   await capture(page, 'mixed-en');
 });
 
@@ -94,7 +94,7 @@ test('legacy saved options still accept a region without new controls', async t 
   assert.equal(await page.getByRole('button', { name: 'Choose for me' }).count(), 0);
   await capture(page, 'legacy-en');
   await singapore.click();
-  await result(page, 'You chose —');
+  await result(page, 'You chose');
 });
 
 test('explicit and default Singapore choices generate identical main.tf', async t => {

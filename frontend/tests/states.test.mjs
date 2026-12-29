@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -62,13 +62,13 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     await page.goto(fixture.baseURL);
-    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
     await page.getByRole('heading', { name: 'Bạn muốn xây dựng hệ thống gì?' }).waitFor();
     const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI-AWS' });
     await input.fill('My exact draft');
-    await page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }).selectOption('en');
+    await pick(page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }), 'en');
     assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), 'My exact draft');
-    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
     await page.getByRole('navigation', { name: 'Các khung làm việc' }).getByRole('button', { name: 'Kết quả', exact: true }).click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.reload();
@@ -146,7 +146,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     const retry = page.getByRole('button', { name: 'Retry engine connection' });
     await retry.waitFor();
     if (automatic) {
-      await resource.selectOption({ index: 1 });
+      await pick(resource, 1);
       await page.getByRole('button', { name: 'Terraform', exact: true }).click();
     }
     await page.locator('.result .service-state-unavailable:visible').waitFor();
@@ -158,7 +158,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await resource.waitFor();
-    if (automatic) assert.equal(await resource.inputValue(), 'aws_s3_bucket.app');
+    if (automatic) assert.equal(await resource.evaluate(element => element.value), 'aws_s3_bucket.app');
     assert.deepEqual(requests, { 'graph.json': automatic ? 1 : 2, 'architecture.drawio': automatic ? 1 : 2, 'main.tf': 2 });
     assert.equal(writes, 0);
   } finally { await page.close(); }

@@ -1,3 +1,4 @@
+import { Picker } from '../components/Picker';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { useI18n } from '../lib/i18n';
@@ -26,8 +27,8 @@ export function ThemePicker() {
   const value = useContext(ThemeContext);
   const { t } = useI18n();
   if (!value) return null;
-  return <label className="theme-picker" title={t('Appearance')}><Icon name={value.theme === 'dark' ? 'moon' : value.theme === 'light' ? 'sun' : 'monitor'} size={17} />
-    <select aria-label={t('Appearance')} value={value.theme} onChange={(event) => value.setTheme(event.currentTarget.value as Theme)}>
-      <option value="system">{t('System theme')}</option><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option>
-    </select></label>;
+  return <Picker label={t('Appearance')} value={value.theme} onChange={theme => value.setTheme(theme as Theme)}
+    options={[['system', t('System theme')], ['light', t('Light')], ['dark', t('Dark')]]}>
+    <Icon name={value.theme === 'dark' ? 'moon' : value.theme === 'light' ? 'sun' : 'monitor'} size={17} />
+  </Picker>;
 }

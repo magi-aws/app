@@ -1,4 +1,7 @@
 export const vi: Record<string, string> = {
+  "Export": "Xuất",
+  "Chat width": "Chiều rộng trò chuyện",
+  "Toggle chat": "Ẩn hoặc hiện trò chuyện",
   "Environment changed to {{environment}}": "Đã đổi môi trường sang {{environment}}",
   "Production": "Chính thức",
   "Staging": "Tiền triển khai",

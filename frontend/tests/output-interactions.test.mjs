@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture, run;
 before(async () => {
@@ -36,7 +36,7 @@ async function workspace() {
 }
 
 async function download(page, format) {
-  await page.getByLabel('Export format').selectOption(format);
+  await pick(page.getByLabel('Export format'), format);
   const done = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download image', exact: true }).click();
   const result = await done;
@@ -84,7 +84,7 @@ test('export real SVG/PNG, copy an image and recover from denied clipboard acces
     await page.getByRole('button', { name: 'Copy image', exact: true }).click();
     await page.getByText('Could not copy the image. Download PNG instead.', { exact: true }).waitFor();
     await download(page, 'png');
-    await page.getByLabel('Export format').selectOption('drawio');
+    await pick(page.getByLabel('Export format'), 'drawio');
     const editable = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download .drawio', exact: true }).click();
     const xml = await readFile(await (await editable).path(), 'utf8');
@@ -151,7 +151,7 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
   try {
     const frame = page.frameLocator('.drawio-frame');
     await frame.locator('body').evaluate(() => { window.magiRetainedCanvas = true; });
-    await page.getByLabel('Select resource').selectOption('aws_security_group.app');
+    await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
     await frame.getByText('Security group', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Show configuration', exact: true }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('complementary', { name: 'Resource details' }).getByText('No inbound rules configured.').waitFor();
@@ -170,8 +170,8 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     await page.getByRole('region', { name: 'Cost breakdown', exact: true }).waitFor();
     await mkdir(new URL('../../.iac-agent/output-interactions/', import.meta.url), { recursive: true });
     for (const language of ['en', 'vi']) {
-      await page.getByLabel('Appearance').selectOption(language === 'en' ? 'light' : 'dark');
-      await page.getByLabel('Interface language').selectOption(language);
+      await pick(page.getByLabel('Appearance'), language === 'en' ? 'light' : 'dark');
+      await pick(page.getByLabel('Interface language'), language);
       for (const [width, height] of [[320, 700], [390, 844], [768, 1024], [1440, 1000]]) {
         await page.setViewportSize({ width, height });
         if (width < 851) await page.getByRole('navigation', { name: language === 'en' ? 'Main panels' : 'Các khung làm việc' })
@@ -207,7 +207,7 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
       }, true);
     });
     for (const language of ['en', 'vi']) {
-      await page.getByLabel('Interface language').selectOption(language);
+      await pick(page.getByLabel('Interface language'), language);
       for (const width of [1440, 1251, 1250, 1051, 1050, 851, 850, 390, 320]) {
         await page.setViewportSize({ width, height: width < 851 ? 844 : 900 });
         if (width < 851) await page.locator('.mobile-panels button').nth(1).click();
@@ -270,6 +270,35 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const reset = await label.boundingBox();
       assert.ok(Math.abs(reset.width - fitted.width) <= 1, 'Fit must restore the original diagram scale');
+    }
+  } finally { await page.close(); }
+});
+
+test('selected resource and its configuration stay visible together without changing zoom', async () => {
+  const page = await workspace();
+  try {
+    const frame = page.frameLocator('.drawio-frame');
+    const label = frame.getByText('EC2', { exact: true });
+    for (const width of [1152, 1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width <= 850) await page.locator('.mobile-panels button').nth(1).click();
+      await page.getByRole('button', { name: 'Fit', exact: true }).click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const fitted = await label.boundingBox();
+      await label.click();
+      const value = frame.locator('.node-value');
+      await value.waitFor();
+      assert.equal(await value.textContent(), await page.locator('.resource-fields dd').nth(1).textContent());
+      const selected = await label.boundingBox();
+      const canvas = await page.locator('.drawio-frame').boundingBox();
+      const panel = await page.locator('.resource-inspector').boundingBox();
+      assert.ok(Math.abs(selected.width - fitted.width) <= 1);
+      assert.ok(selected.x >= canvas.x && selected.x + selected.width <= canvas.x + canvas.width);
+      assert.ok(selected.y >= canvas.y && selected.y + selected.height <= canvas.y + canvas.height);
+      assert.ok(width > 850 ? panel.x >= canvas.x + canvas.width - 1 : panel.y >= canvas.y + canvas.height - 1);
+      assert.ok(panel.y + panel.height <= 901);
+      await page.getByLabel('Close resource details').click();
+      await value.waitFor({ state: 'hidden' });
     }
   } finally { await page.close(); }
 });

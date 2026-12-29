@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -245,7 +245,7 @@ test('Vietnamese account controls and validation fit phone and short viewports',
   try {
     await mockAuth(page, async () => ({ json: {} }));
     await page.goto(fixture.baseURL);
-    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
     await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
     await page.getByRole('heading', { name: 'Tạo tài khoản của bạn' }).waitFor();
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(user.email);

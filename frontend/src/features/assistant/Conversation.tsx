@@ -121,7 +121,7 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
-        <MessageBody text={messageCopy(message, reply, replyLanguage)} />
+        <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />
         {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
           <div className={`actions question-options${message.question.options.some(option => option.description) ? ' has-details' : ''}`} aria-label={t("Suggested answers")}>
@@ -131,7 +131,7 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
               onClick={() => onReply(option.value)}><span>{reply(option.label)}{option.recommended && <strong className="default-badge">{reply('Default')}</strong>}</span>{option.description && <small>{reply(option.description)}</small>}</button>)}
             {message.question.options.some(option => option.recommended) &&
               ['Choose for me', 'Use defaults for the rest'].map(action =>
-                <button className="button secondary" type="button" key={action}
+                <button className="delegate" type="button" key={action}
                   onClick={() => onReply(reply(action))}>{reply(action)}</button>)}
           </div>}
         {assistant && message.kind === 'error' && <code className="error-code">{message.error.code}</code>}

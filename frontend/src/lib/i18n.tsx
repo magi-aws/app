@@ -1,3 +1,4 @@
+import { Picker } from '../components/Picker';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { vi } from '../locales/vi';
 
@@ -34,8 +35,6 @@ export function useI18n() {
 
 export function LanguagePicker() {
   const { language, setLanguage, t } = useI18n();
-  return <label className="language-picker"><span className="visually-hidden">{t('Interface language')}</span>
-    <select aria-label={t('Interface language')} value={language} onChange={(event) => setLanguage(event.target.value as Language)}>
-      <option value="en" lang="en">EN</option><option value="vi" lang="vi">VI</option>
-    </select></label>;
+  return <Picker label={t('Interface language')} value={language} onChange={next => setLanguage(next as Language)}
+    options={[['en', 'EN'], ['vi', 'VI']]} />;
 }

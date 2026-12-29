@@ -1,21 +1,23 @@
 /* Neutral console surfaces keep diagrams, code and real status colors in focus. */
 :root, :root[data-theme='light'] {
   color-scheme: light;
+  --keyword: #6940b1;
+  --literal: #126446;
   --primary: #0866ff;
   --primary-hover: #0758d9;
   --primary-pressed: #064bb8;
   --on-primary: #fff;
   --ink: #202124;
   --muted: #62656b;
-  --subtle: #72767e;
-  --page: #fafafa;
+  --subtle: #616672;
+  --page: #f8fafd;
   --surface: #fff;
   --surface-muted: #f5f5f6;
   --hover: #eeeef0;
-  --line: #e4e4e7;
+  --line: #dfe4ec;
   --line-strong: #cdced3;
   --light-line: #efeff1;
-  --sidebar: #f6f6f7;
+  --sidebar: #f5f7fa;
   --accent-soft: #edf3ff;
   --accent-warm: #b65a17;
   --accent-warm-surface: #fff3e9;
@@ -29,13 +31,15 @@
   --success: #267045;
   --success-surface: #ecf8f0;
   --success-border: #bbdfc7;
-  --code-surface: #18191c;
-  --code-ink: #e4e5e9;
+  --code-surface: #f5f7fb;
+  --code-ink: #222e45;
   --backdrop: #0b142780;
   --panel-shadow: 0 1px 3px #18181b05;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --literal: #8edbbd;
+  --keyword: #c6abff;
   --primary: #5c98ff;
   --primary-hover: #77a9ff;
   --primary-pressed: #3d83fa;
@@ -70,3 +74,35 @@
   --panel-shadow: 0 4px 20px #0000001a;
 }
 html, body { color: var(--ink); background: var(--page); }
+
+:root {
+  --caption: .75rem;
+  --control: .8125rem;
+  --body: .875rem;
+  --heading: 1rem;
+  --display: 1.5rem;
+  --xs: 4px;
+  --sm: 8px;
+  --md: 12px;
+  --lg: 16px;
+  --xl: 20px;
+  --xxl: 24px;
+  --radius: 6px;
+  --corner: 12px;
+  --compact: 32px;
+  --button: 36px;
+  --touch: 44px;
+  --bar: 52px;
+  --menu: 280px;
+  --dock: 304px;
+  --chat-min: 280px;
+  --chat-default: 360px;
+  --welcome: 640px;
+  --textarea-min: 64px;
+  --measure: 70ch;
+  --motion: 150ms ease;
+  --paper: radial-gradient(var(--line-strong) .8px, transparent 1px) center / 18px 18px var(--page);
+}
+@media (max-width: 850px) {
+  :root { --button: var(--touch); --compact: var(--touch); }
+}

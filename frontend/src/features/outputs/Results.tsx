@@ -1,3 +1,4 @@
+import { Source } from "./Source";
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
@@ -107,7 +108,7 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
     <>
       <nav className="tabs" aria-label={t("Workspace views")} onKeyDown={navigateViewKeys}>
         {outputViews.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
-          aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
+          aria-current={view === item.id} onClick={() => onView(item.id)}>{t(item.label)}</button>)}
       </nav>
       <div className="workspace-view">
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
@@ -131,7 +132,7 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
         </header>
         {showHistory && conversationId ? <CodeHistory conversationId={conversationId} run={run} /> : <>
         {copyStatus && <p className="card-note muted" role="status">{t(copyStatus)}</p>}
-        {source && 'value' in source ? <pre className="code" tabIndex={0}><code>{source.value}</code></pre> : (
+        {source && 'value' in source ? <Source text={source.value} /> : (
           !sourcePath ? <p className="card-note muted">{t("Terraform source appears here after verification.")}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}

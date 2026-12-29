@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -34,7 +34,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     await diff.getByText('-  region = "ap-northeast-1"', { exact: false }).waitFor();
     assert.match(await diff.innerText(), /ap-southeast-1/);
     const original = await diff.innerText();
-    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
     assert.equal(await page.getByLabel('Thay đổi mã Terraform được tạo', { exact: true }).innerText(), original);
     await page.getByRole('button', { name: 'Nguồn', exact: true }).click();
     const source = page.getByLabel('Mã Terraform đã lưu', { exact: true });

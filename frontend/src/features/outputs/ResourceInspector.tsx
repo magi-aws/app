@@ -63,7 +63,8 @@ function RuleList({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rul
   );
 }
 
-export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onClose }: {
+export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onClose, onPreview }: {
+  onPreview: (id: string, value: string) => void;
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
@@ -72,11 +73,16 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
   const [detail, setDetail] = useState<ResourceDetails>();
   const [error, setError] = useState<unknown>(null);
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (!detail) return;
+    const value = properties(detail)[0]?.[1];
+    if (value != null) onPreview(node.id, t(format(value)));
+  }, [detail, node.id, onPreview, t]);
   const ask = (question: string) => onAsk({ kind: 'resource', id: node.id }, question);
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
-    panel.current?.scrollIntoView({ block: 'nearest' });
+    if (panel.current) panel.current.scrollTop = 0;
     void getResource(runId, node.id, controller.signal).then(setDetail).catch((problem) => {
       if (!controller.signal.aborted) setError(problem);
     });
@@ -93,6 +99,7 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
           <button type="button" className="button secondary" aria-label={t("Close resource details")} onClick={onClose}>×</button>
         </div>
       </header>
+      {/* Configuration and source controls belong between identity and actions. */}
       <div className="resource-questions" aria-label={t("Questions about this resource")}>
         <span>{t("Explore this resource")}</span>
         <button type="button" onClick={() => ask(`How is ${node.id} connected to other resources in this Terraform configuration?`)}>{t("Connections ")}<Icon name="arrow" size={12} /></button>

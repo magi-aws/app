@@ -58,7 +58,7 @@ export function ServiceState({ problem, kind, variant = 'panel', onRetry, onSeco
   const loading = type === 'connecting';
   const rateLimited = type === 'limited' && seconds > 0;
   return <section className={`service-state service-state-${variant} service-state-${type}`} role={loading ? 'status' : 'alert'} aria-busy={busy || loading}>
-    <div className={`service-state-symbol ${loading || busy ? 'is-loading' : ''}`}><Icon name={content.icon} size={variant === 'banner' ? 20 : 28} /></div>
+    <div className="service-state-symbol"><Icon name={content.icon} size={variant === 'banner' ? 20 : 28} /></div>
     <div className="service-state-copy"><span className="service-state-eyebrow">{t(loading ? 'APPLICATION SERVICE' : 'SERVICE NOTICE')}</span>
       {variant === 'page' ? <h1>{t(content.title)}</h1> : <h3>{t(content.title)}</h3>}
       <p>{t(content.description)}</p>
@@ -79,7 +79,7 @@ export function ServiceState({ problem, kind, variant = 'panel', onRetry, onSeco
 
 export function LoadingState({ label = 'Loading workspace data…' }: { label?: string }) {
   const { t } = useI18n();
-  return <div className="loading-state" role="status" aria-busy="true"><p><Icon name="refresh" size={18} />{t(label)}</p>
+  return <div className="loading-state" role="status" aria-busy="true"><p>{t(label)}</p>
     <div className="data-skeleton" aria-hidden="true"><span /><span /><span /></div></div>;
 }
 

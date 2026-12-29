@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
 const cases = JSON.parse(await readFile(new URL('./fixtures/architecture-cases.json', import.meta.url), 'utf8'));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -97,7 +97,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       assert.equal(await frame.getByText('Security group', { exact: true }).count(), 0);
       assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 2);
       // Both the default preview and the image export must retain traffic paths.
-      await page.getByLabel('Export format').selectOption('svg');
+      await pick(page.getByLabel('Export format'), 'svg');
       const downloaded = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download image', exact: true }).click();
       const source = await readFile(await (await downloaded).path(), 'utf8');
@@ -120,7 +120,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
     await inspector.locator('header code').getByText(example.expected.selected, { exact: true }).waitFor();
     await inspector.getByText('Loading resource details…', { exact: true }).waitFor({ state: 'hidden' });
-    assert.equal(await page.getByLabel('Select resource').inputValue(), example.expected.selected);
+    assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
     await inspector.getByRole('button', { name: 'Security settings', exact: false }).click();
     assert.match(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), /security settings declared/);
@@ -142,7 +142,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await page.setViewportSize({ width: 390, height: 844 });
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).click();
-    await page.getByLabel('Select resource').selectOption(example.expected.selected);
+    await pick(page.getByLabel('Select resource'), example.expected.selected);
     await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.ok((await composer.inputValue()).includes(example.expected.selected));

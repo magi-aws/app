@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
@@ -174,7 +174,7 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
     assert.equal(await views.getByRole('button', { name: 'Checklist', exact: true }).getAttribute('aria-current'), 'true');
     assert.match(await page.title(), /^Checklist .* MAGI-AWS$/);
     await views.getByRole('button', { name: 'Monthly cost', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Interface language' }).selectOption('vi');
+    await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
     await page.waitForFunction(() => document.title.startsWith('Chi phí tháng |'));
     assert.equal(writes, 0);
   } finally { await page.close(); }
@@ -200,5 +200,33 @@ test('mobile output deep links and conversation switch share the same URL state'
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  } finally { await page.close(); }
+});
+
+test('chat divider remembers its size and collapsing preserves the draft', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(fixture.baseURL + "/#/assistant/terraform");
+    const divider = page.getByRole('separator', { name: 'Chat width' });
+    await divider.press('ArrowRight');
+    const chat = page.locator('.assistant');
+    assert.equal((await chat.boundingBox()).width, 376);
+    await page.reload();
+    await divider.waitFor();
+    assert.equal((await chat.boundingBox()).width, 376);
+    await page.locator('#message').fill('Keep this draft');
+    const toggle = page.getByRole('button', { name: 'Toggle chat' });
+    await toggle.click();
+    assert.equal(await chat.isVisible(), false);
+    await toggle.click();
+    assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
+    const appearance = page.getByRole('combobox', { name: 'Appearance' });
+    await appearance.press('d');
+    await appearance.press('Enter');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await appearance.press('Home');
+    await appearance.press('Escape');
+    assert.equal(await appearance.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   } finally { await page.close(); }
 });

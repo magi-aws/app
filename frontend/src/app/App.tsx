@@ -45,6 +45,16 @@ function AssistantWorkspace() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [memoryView, setMemoryView] = useState<'conversation' | 'account' | null>(null);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const [chatHidden, setChatHidden] = useState(false);
+  const [width, setWidth] = useState(() => {
+    try { return Number(localStorage.getItem('magi.chat.width')) || 360; }
+    catch { return 360; }
+  });
+  function resizeChat(next: number) {
+    const size = Math.round(Math.min(640, Math.max(280, next)));
+    setWidth(size);
+    try { localStorage.setItem('magi.chat.width', String(size)); } catch { /* Session only. */ }
+  }
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
   const guide = useRef<HTMLDialogElement>(null);
@@ -89,7 +99,7 @@ function AssistantWorkspace() {
     let sequence = 0;
     function shortcuts(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
-      const editing = target.closest('input, textarea, select, [contenteditable="true"]');
+      const editing = target.closest('input, textarea, select, [role=combobox], [contenteditable="true"]');
       if (event.isComposing || event.repeat || document.querySelector('dialog[open]')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setNavigationOpen(false); setSearchOpen(true); return;
@@ -139,6 +149,7 @@ function AssistantWorkspace() {
     setMessage('');
     pending.current = null;
     setNavigationOpen(false);
+    setChatHidden(false);
     setMobilePanel('conversation');
     setHistory((current) => ({ ...current, active: id }));
   }
@@ -219,6 +230,7 @@ function AssistantWorkspace() {
         updateDraft((current) => ({ ...current, attachments: [...current.attachments, reference] }));
       }
     }
+    setChatHidden(false);
     setMobilePanel('conversation');
     window.requestAnimationFrame(() => document.getElementById('message')?.focus());
   }
@@ -229,6 +241,7 @@ function AssistantWorkspace() {
     updateDraft(() => ({ text: question, attachments: [reference] }));
     setFocusVersion((version) => version + 1);
     setMessage('');
+    setChatHidden(false);
     setMobilePanel('conversation');
   }
 
@@ -248,9 +261,8 @@ function AssistantWorkspace() {
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
             <div className="breadcrumb"><Icon name="layers" size={17} /><button type="button" className="breadcrumb-root" onClick={() => setPage('assistant')}>{t("Personal workspace")}</button><Icon name="chevron" size={12} />
               {page === 'observability' && <><button type="button" className="breadcrumb-parent" onClick={() => navigate({ page: 'observability', view: 'overview' })}>{t("Observability")}</button><Icon name="chevron" size={12} /></>}
-              <strong>{page === 'observability' ? t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview') : entry ? t("Conversation") : t("New conversation")}</strong></div></div>
+              {page === 'observability' ? <strong>{t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview')}</strong> : <h1 title={entry?.prompt}>{entry?.prompt || t("Infrastructure")}</h1>}</div></div>
           <div className="topbar-actions"><button type="button" className="icon-button topbar-search" aria-label={t("Open quick search")} title={t("Quick search (/)")} onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /></button>
-            <span className="cloud-chip"><Icon name="cloud" size={17} />{t("AWS")}</span>
             <LanguagePicker /><ThemePicker /><AccountControl onMemory={() => setMemoryView('account')} />
             <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
               {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>
@@ -266,19 +278,29 @@ function AssistantWorkspace() {
         {!serviceGate && !connection.available && page === 'assistant' && <ServiceState variant="banner" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt} onRetry={connection.retry} />}
         <main className="workspace" data-panel={mobilePanel} data-output={destination.output ?? 'architecture'} hidden={page !== 'assistant' || serviceGate}>
-          <header className="workspace-heading"><div>
-            <h1>{t("Infrastructure")}</h1>
-            <p>{t("Describe requirements, review the architecture, and export Terraform.")}</p></div>
-            <button type="button" className="button secondary workspace-guide" onClick={() => guide.current?.showModal()}><Icon name="book" size={16} />{t("Quick guide")}</button>
-          </header>
           <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
             <button type="button" aria-pressed={mobilePanel === 'workspace'} onClick={() => { setMobilePanel('workspace'); navigate({ ...destination, output: destination.output ?? 'architecture', panel: 'workspace' }); }}><Icon name="layers" size={17} />{t("Results")}{zip && <span className="artifact-dot" />}</button>
           </nav>
-          <div className="workspace-panels">
+          <div className="workspace-panels" data-chat-hidden={chatHidden} style={{ '--chat-width': width + 'px' } as React.CSSProperties}>
+          <button type="button" className="icon-button chat-toggle" aria-label={t("Toggle chat")} title={t("Toggle chat")}
+            aria-expanded={!chatHidden} onClick={() => setChatHidden(!chatHidden)}><Icon name="sidebar" size={16} /></button>
+          <div className="chat-resize" role="separator" tabIndex={0} aria-label={t("Chat width")} aria-orientation="vertical"
+            aria-valuemin={280} aria-valuemax={640} aria-valuenow={width}
+            onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerMove={event => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                resizeChat(event.clientX - event.currentTarget.parentElement!.getBoundingClientRect().left);
+              }
+            }}
+            onKeyDown={event => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                resizeChat(width + (event.key === 'ArrowLeft' ? -16 : 16));
+              }
+            }} />
           <section className="assistant" aria-labelledby="assistant-title">
-            <header className="section-header"><div className="panel-title"><span className="panel-icon"><Icon name="sparkles" size={19} /></span>
-              <div><h2 id="assistant-title">{t("Assistant")}</h2><p>{t("Plan your next build")}</p></div></div>
+            <header className="section-header"><h2 id="assistant-title">{t("Assistant")}</h2>
               <button type="button" className="button secondary context-control" aria-label={t("Conversation context")} onClick={() => { assistant.reload(); setMemoryView('conversation'); }}><Icon name="book" size={15} />{t("Context")}</button></header>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
               {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
@@ -317,12 +339,12 @@ function AssistantWorkspace() {
           </section>
 
           <section className="result" aria-labelledby="result-title">
-            <header className="result-heading">
-              <div className="panel-title"><span className="panel-icon neutral"><Icon name="layers" size={19} /></span>
-                <div><h2 id="result-title">{t("Results")}</h2><p>{t("Inspect before you deploy")}</p></div></div>
+            <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
+            <div className="result-download">
+              {/* Output format selector goes here. */}
               {zip && <Download className="export-button" href={zip} label={t("Download Terraform ZIP")}><Icon name="download" size={15} /><span>{t("Download Terraform ZIP")}</span></Download>}
-            </header>
-            {snapshot && <Progress run={snapshot} />}
+            </div>
+            {snapshot && isRunning(snapshot.status) && <Progress run={snapshot} />}
             {snapshot && isRunning(snapshot.status) && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
             {conversation?.project && <section className="card" aria-label={t("Imported Terraform project")}>
               <header className="card-head"><h3>{t("Imported project · revision ")}{conversation.project.revision}</h3></header>
@@ -334,7 +356,7 @@ function AssistantWorkspace() {
             <Results key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
-              onStart={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />
+              onStart={() => { setChatHidden(false); setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />
           </section>
           </div>
         </main>

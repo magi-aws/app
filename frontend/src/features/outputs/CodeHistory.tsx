@@ -1,3 +1,4 @@
+import { Source } from './Source';
 import { useEffect, useState } from 'react';
 import { getCodeDiff, getCodeHistory, getCodeVersion, saveCodeVersion, type CodeHistory as History, type Snapshot } from '../../lib/api';
 import { Icon } from '../../components/Icon';
@@ -97,7 +98,7 @@ export function CodeHistory({ conversationId, run }: { conversationId: string; r
           : <p className="card-note muted">{t('These versions contain identical code.')}</p>}
       </> : !files ? <LoadingState label={t("Loading saved code…")} /> : <>
         <label className="code-file-picker"><span>{t('File')}</span><select aria-label={t('Version file')} value={file} onChange={(event) => setFile(event.target.value)}>{Object.keys(files).map((name) => <option key={name}>{name}</option>)}</select></label>
-        <pre className="code" tabIndex={0} aria-label={t('Saved Terraform source')}><code>{files[file]}</code></pre>
+        <Source label={t('Saved Terraform source')} text={files[file]} />
       </>}
     </>}
   </section>;

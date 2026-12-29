@@ -1,6 +1,7 @@
+import { Picker } from '../../components/Picker';
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContextRef, DiagramGraph } from '../../lib/api';
 import { ResourceInspector } from './ResourceInspector';
 import { Icon } from '../../components/Icon';
@@ -22,7 +23,15 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
   const hasTraffic = graph?.edges?.some((edge) => edge.kind === 'traffic');
   useEffect(() => {
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
-  }, [selection]);
+    if (!selection) return;
+    function close(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || frame.current?.offsetWidth === 0) return;
+      setSelection('');
+      frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
+    }
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [selection, ready]);
 
   useEffect(() => {
     function receive(event: MessageEvent) {
@@ -40,59 +49,60 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
     return () => window.removeEventListener('message', receive);
   }, []);
 
+  const preview = useCallback((id: string, value: string) => {
+    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.value', id, value }, location.origin);
+  }, []);
+
   function send(data: object) {
     frame.current?.contentWindow?.postMessage(data, location.origin);
   }
 
   return (
-    <>
+    <div className="architecture">
+      <div className="board">
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
-        {graph?.nodes.length ? <select aria-label={t("Select resource")} value={selected?.id ?? ''} onChange={(event) => setSelection(event.target.value)}>
-          <option value="">{t("Select resource")}</option>
-          {graph.nodes.filter((node) => node.type !== 'internet').map((node) => <option key={node.id} value={node.id}>{node.id}</option>)}
-        </select> : null}
+        {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={setSelection}
+          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => node.type !== 'internet').map((node): [string, string] => [node.id, node.id])]} /> : null}
         <div className="zoom-controls">
           <button type="button" aria-label={t("Zoom out")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
           <button type="button" aria-label={t("Zoom in")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'in' })}>+</button>
           <button type="button" disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'fit' })}>{t("Fit")}</button>
         </div>
-      </div>
-      <div className="diagram-actions">
+
         <button type="button" className="button secondary" disabled={!ready || exports.busy} aria-pressed={details} onClick={() => {
           setDetails(!details); send({ type: 'magi.drawio.details', visible: !details, id: selection });
-        }}>{t("Show configuration")}</button>
-        <div className="diagram-export">
-          <select aria-label={t("Export format")} value={format} disabled={exports.busy} onChange={(event) => setFormat(event.target.value as typeof format)}>
-            <option value="png">PNG</option><option value="svg">SVG</option><option value="drawio">Draw.io</option>
-          </select>
+        }} aria-label={t("Show configuration")} title={t("Show configuration")}><Icon name="layers" size={16} /></button>
+        <details className="diagram-export">
+          <summary aria-label={t("Export")} title={t("Export")}><Icon name="download" size={16} /></summary>
+          <div>
+          <Picker label={t("Export format")} value={format} disabled={exports.busy} onChange={next => setFormat(next as typeof format)}
+            options={[[ 'png', 'PNG' ], [ 'svg', 'SVG' ], [ 'drawio', 'Draw.io' ]]} />
           {format === 'drawio' ? <Download href={download} className="diagram-download">{t("Download .drawio")}</Download>
             : <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.download(format)}>{t(exports.busy ? 'Exporting…' : 'Download image')}</button>}
           <button className="button secondary" type="button" disabled={!ready || exports.busy} onClick={() => void exports.copy()}>{t("Copy image")}</button>
-        </div>
+          </div>
+        </details>
       </div>
       {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
       <iframe ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => send({ type: 'magi.drawio.open', xml })} />
       <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
-      {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected}
-        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
-    </>
+      </div>
+      {selected && <ResourceInspector key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
+        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={() => setSelection('')} />}
+
+    </div>
   );
 }
 
 export function ArchitecturePlaceholder({ failed, onStart }: { failed: boolean; onStart: () => void }) {
   const { t } = useI18n();
   return <div className="architecture-empty">
-    <div className="architecture-empty-canvas" aria-hidden="true">
-      <span className="blueprint-node blueprint-node-cloud"><Icon name="cloud" size={22} /></span>
-      <span className="blueprint-connector" />
-      <div className="blueprint-branches"><span className="blueprint-node"><Icon name="server" size={22} /></span><span className="blueprint-node"><Icon name="bucket" size={22} /></span></div>
-    </div>
     <strong>{failed ? t("No architecture generated") : t("Your infrastructure starts here")}</strong>
     <p>{failed ? t("Review the run error in the conversation, then adjust your request.") : t("Describe a workload in the assistant. Your architecture diagram will appear after the design is generated.")}</p>
     <button className="button secondary" type="button" onClick={onStart}><Icon name="chat" size={16} />{failed ? t("Return to assistant") : t("Describe infrastructure")}</button>
-    <div className="output-formats"><span><Icon name="layers" size={14} />{t("Draw.io diagram")}</span><span><Icon name="code" size={14} />{t("Terraform source")}</span><span><Icon name="shield" size={14} />{t("Verification report")}</span></div>
+
   </div>;
 }

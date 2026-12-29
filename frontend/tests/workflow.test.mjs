@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture, browser, baseURL;
 before(async () => {
@@ -105,7 +105,9 @@ test('clear previous source and architecture while another run loads', async () 
     assert.equal(await page.locator('iframe[title="AWS architecture canvas"]').count(), 0);
     release();
     await frame.getByText('AWS Cloud · ap-northeast-1', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Select resource').locator('option').count(), 2);
+    await page.getByLabel('Select resource').click();
+    assert.equal(await page.getByRole('listbox').getByRole('option').count(), 2);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Terraform', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     assert.doesNotMatch(await page.locator('.code:visible').innerText(), /resource "aws_instance"/);
@@ -408,9 +410,9 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
       await card.getByText(new RegExp('^' + count[0] + ' ')).waitFor();
       assert.ok((await card.innerText()).includes(count + ' · '));
       assert.ok((await page.getByRole('log').innerText()).includes(count + ','));
-      await page.getByLabel('Interface language').selectOption('vi');
+      await pick(page.getByLabel('Interface language'), 'vi');
       assert.ok((await page.getByLabel('Dự án Terraform đã nhập').innerText()).includes(count[0] + ' nút · '));
-      await page.getByLabel('Ngôn ngữ giao diện').selectOption('en');
+      await pick(page.getByLabel('Ngôn ngữ giao diện'), 'en');
     }
   } finally { await page.close(); }
 });

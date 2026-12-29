@@ -3,13 +3,28 @@ const container = document.getElementById('diagram');
 const origin = window.location.origin;
 let viewer;
 let highlight;
+let selectedId = '';
+let manualZoom = false;
+
+function syncPalette() {
+  const palette = getComputedStyle(parent.document.documentElement);
+  for (const token of ['--ink', '--primary-hover', '--muted', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm']) {
+    document.documentElement.style.setProperty(token, palette.getPropertyValue(token));
+  }
+}
+if (parent !== window && document.referrer && new URL(document.referrer).origin === origin) {
+  syncPalette();
+  const observer = new MutationObserver(syncPalette);
+  observer.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
+}
 let pendingXml;
 let viewportWidth = 0;
 let viewportHeight = 0;
 
 function fitDiagram() {
   const graph = viewer.graph;
-  graph.maxFitScale = 1;
+  graph.maxFitScale = 1.35;
   try {
     graph.fit(null, null, null, null, null, true);
     viewer.centerGraph(true, true);
@@ -29,7 +44,7 @@ function setDetails(visible) {
   model.beginUpdate();
   try { for (const cell of detailCells()) model.setVisible(cell, visible); }
   finally { model.endUpdate(); }
-  fitDiagram();
+  if (!manualZoom) fitDiagram();
 }
 
 async function exportImage(format) {
@@ -57,8 +72,29 @@ async function exportImage(format) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// Keep inspector data outside the graph model and all exported images.
+const valueLabel = document.createElement('span');
+valueLabel.className = 'node-value';
+document.body.append(valueLabel);
+function positionValue() {
+  valueLabel.hidden = true;
+  if (!selectedId || !valueLabel.textContent) return;
+  const graph = viewer.graph;
+  const state = graph.view.getState(graph.getModel().getCell(selectedId));
+  const box = state?.text?.node?.getBoundingClientRect();
+  if (!box?.width) return;
+  valueLabel.style.left = (box.left + box.width / 2) + 'px';
+  valueLabel.style.top = box.bottom + 'px';
+  valueLabel.hidden = false;
+}
+container.addEventListener('scroll', positionValue, true);
+
 function highlightCell(id) {
+  if (id !== selectedId) valueLabel.textContent = '';
   const cell = viewer?.graph.getModel().getCell(id);
+  selectedId = cell?.vertex ? id : '';
+  if (selectedId) viewer.graph.scrollCellToVisible(cell, true);
+  positionValue();
   highlight?.highlight(cell && cell.vertex ? viewer.graph.view.getState(cell) : null);
 }
 
@@ -94,11 +130,16 @@ function openDiagram(xml) {
       border: 18,
       lightbox: false,
     });
+    selectedId = '';
+    valueLabel.textContent = '';
+    manualZoom = false;
     setDetails(false);
     highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
     viewer.graph.addMouseListener({
       mouseDown() {},
-      mouseMove() {},
+      mouseMove(_sender, mouse) {
+        container.style.cursor = mouse.getCell()?.vertex ? 'pointer' : '';
+      },
       mouseUp(_sender, mouse) {
         const cell = mouse.getCell();
         if (cell && cell.vertex && cell.id) {
@@ -129,6 +170,9 @@ window.addEventListener('message', async (event) => {
       send('magi.drawio.details', { visible: true });
     }
     highlightCell(event.data.id);
+  } else if (type === 'magi.drawio.value' && event.data.id === selectedId && typeof event.data.value === 'string') {
+    valueLabel.textContent = event.data.value;
+    positionValue();
   } else if (type === 'magi.drawio.details' && viewer) {
     setDetails(event.data.visible === true);
     highlightCell(event.data.id);
@@ -141,9 +185,11 @@ window.addEventListener('message', async (event) => {
       send('magi.drawio.exported', { requestId: event.data.requestId, error: true });
     }
   } else if (type === 'magi.drawio.zoom' && viewer) {
+    manualZoom = action !== 'fit';
     if (action === 'in') viewer.graph.zoomIn();
     if (action === 'out') viewer.graph.zoomOut();
     if (action === 'fit') fitDiagram();
+    positionValue();
   }
 });
 let resize;
@@ -159,7 +205,10 @@ function resizeDiagram() {
         // available space should reset the user's zoom to fit the diagram.
         viewportWidth = width;
         viewportHeight = height;
-        fitDiagram();
+        if (manualZoom || selectedId) {
+          viewer.centerGraph(true, true);
+          highlightCell(selectedId);
+        } else fitDiagram();
       }
     }
   });

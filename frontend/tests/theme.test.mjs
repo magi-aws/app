@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -12,14 +12,14 @@ test('appearance follows the system, persists an override and switches back to a
     const picker = page.getByRole('combobox', { name: 'Appearance', exact: true });
     await picker.waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
-    assert.equal(await picker.inputValue(), 'system');
-    await picker.selectOption('light');
+    assert.equal(await picker.evaluate(element => element.value), 'system');
+    await pick(picker, 'light');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()), '#0866ff');
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    assert.equal(await picker.inputValue(), 'light');
-    await picker.selectOption('system');
+    assert.equal(await picker.evaluate(element => element.value), 'light');
+    await pick(picker, 'system');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
@@ -39,7 +39,7 @@ for (const theme of ['light', 'dark']) test(`${theme} theme keeps EN/VI navigati
           await page.goto(fixture.baseURL+'/'+hash);
           await page.locator('.layout[data-connection="ready"]').waitFor();
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width,`${language} ${width} ${hash}`);
-          const controls=await page.locator('.topbar button:visible,.topbar select').evaluateAll(elements=>elements.map(element=>{
+          const controls=await page.locator('.topbar button:visible,.topbar [role=combobox]').evaluateAll(elements=>elements.map(element=>{
             const box=element.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom};
           }));
           assert.ok(controls.every(box=>box.left>=0 && box.right<=width && box.top>=0 && box.bottom<=height),`${language} ${width} ${hash} toolbar ${JSON.stringify(controls)}`);
