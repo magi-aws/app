@@ -215,9 +215,14 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     await page.getByRole('heading', { name: 'Monthly cost estimate', exact: true }).waitFor();
     await page.getByText('Monthly cost not yet available', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
+    await page.getByLabel('Average S3 Standard storage GiB per bucket').fill('9');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
+    assert.notEqual(await page.getByLabel('Average S3 Standard storage GiB per bucket').inputValue(), '9', 'Cancel discards the edit');
     await page.getByLabel('Average S3 Standard storage GiB per bucket').fill('500');
     const recalculated = page.waitForResponse((response) => response.url().endsWith('/cost') && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and recalculate', exact: true }).click();
     assert.equal((await recalculated).status(), 200);
     await page.getByText('500 GB per month', { exact: true }).waitFor();
     await page.getByText('Price lookup is not configured.', { exact: false }).waitFor();
@@ -225,6 +230,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.equal(await page.getByRole('link', { name: 'Open AWS Calculator' }).getAttribute('href'), 'https://calculator.aws/#/');
     await page.reload();
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     await page.getByLabel('Average S3 Standard storage GiB per bucket').waitFor();
     assert.equal(await page.getByLabel('Average S3 Standard storage GiB per bucket').inputValue(), '500');
     await page.setViewportSize({ width: 390, height: 844 });

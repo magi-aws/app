@@ -35,6 +35,7 @@ test('a price timeout preserves the scenario, keeps the app connected and reuses
         lines: cost.lines.map(line => ({ ...line, status: 'PRICED', monthly_cost: '0' })) } });
     });
     await page.goto(fixture.baseURL+'/#/assistant/cost');
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     const input = page.getByLabel('Average S3 Standard storage GiB per bucket', { exact: true });
     await input.fill('432');
     // Shorten only the estimate deadline, retaining real browser abort behavior.
@@ -43,15 +44,18 @@ test('a price timeout preserves the scenario, keeps the app connected and reuses
       window.restoreCostTimeout = () => { AbortSignal.timeout = timeout; };
       AbortSignal.timeout = milliseconds => timeout(milliseconds === 12000 ? 80 : milliseconds);
     });
-    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and recalculate', exact: true }).click();
     await page.getByText('Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.', { exact: true }).waitFor();
     assert.equal(await input.inputValue(), '432');
     assert.equal(await page.locator('.layout').getAttribute('data-connection'), 'ready');
     await page.evaluate(() => window.restoreCostTimeout());
-    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and recalculate', exact: true }).click();
     await page.getByText('$0.00 / month', { exact: true }).waitFor();
     assert.equal(keys.length, 2);
     assert.equal(keys[0], keys[1]);
+    assert.equal(await input.count(), 0, 'A saved edit closes');
+    await page.getByText('$0.00 for 12 months', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     assert.equal(await input.inputValue(), '432');
     await page.getByText('Partial estimate for priced resources. Review excluded charges below.', { exact: true }).waitFor();
   } finally { release(); await page.close(); }

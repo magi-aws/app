@@ -184,6 +184,8 @@ export interface MonthlyCost {
   usage: MonthlyUsage;
   has_ec2: boolean;
   has_s3: boolean;
+  /** False when every server's disk size is already set in the code. */
+  root_disk_editable?: boolean;
   assumptions: string[];
   exclusions: string[];
   message?: string;

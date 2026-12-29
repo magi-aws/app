@@ -100,6 +100,7 @@ test('a preview that first loads in a hidden tab initializes when shown', { time
     // Use the navigation controls to create a fresh, initially delayed iframe.
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     await page.reload();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     await page.getByLabel('Average S3 Standard storage GiB per bucket').waitFor();
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -159,6 +160,7 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     await panel.evaluate((element) => { element.scrollTop = 100; });
     const scroll = await panel.evaluate((element) => element.scrollTop);
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     const storage = page.getByLabel('Average S3 Standard storage GiB per bucket');
     await storage.fill('876');
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
@@ -166,7 +168,7 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     assert.equal(await page.locator('.output-panel:visible').evaluate((element) => element.scrollTop), scroll);
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     assert.equal(await storage.inputValue(), '876');
-    assert.equal(await page.getByRole('table').count(), 0);
+    await page.getByRole('table', { name: /^Cost breakdown/ }).waitFor();
     await page.getByRole('region', { name: 'Cost breakdown', exact: true }).waitFor();
     await mkdir(new URL('../../.iac-agent/output-interactions/', import.meta.url), { recursive: true });
     for (const language of ['en', 'vi']) {

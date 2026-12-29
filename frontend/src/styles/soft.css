@@ -98,8 +98,8 @@
 
 .cost-summary { padding: 22px 24px; border: 0; border-radius: var(--corner); background: var(--accent-soft); }
 .cost-summary > strong { color: var(--ink); font-size: 1.875rem; }
+.cost-summary .cost-year { margin-top: 0; color: var(--ink); font-weight: 600; }
 .cost-summary .cost-missing { color: var(--warning); font-weight: 600; }
-.cost-breakdown li { border-top-color: var(--light-line); }
 
 @media (max-width: 850px) {
   .mobile-panels { gap: 4px; margin: 0 12px 8px; padding: 4px; border-radius: var(--pill); }

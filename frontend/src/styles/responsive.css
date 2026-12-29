@@ -13,8 +13,7 @@ button, input, select, textarea { max-width: 100%; }
 .result, .workspace-view, .code-history, .card { min-width: 0; }
 .code-version-controls > label, .code-history-head > div { min-width: 0; }
 .card-head, .card-head .actions { flex-wrap: wrap; }
-.code, .code-diff, .xml-source, .cost-table-wrap { max-width: 100%; }
-.cost-table-wrap { overflow-x: auto; }
+.code, .code-diff, .xml-source { max-width: 100%; }
 .service-state { background: var(--surface); border-color: var(--line); }
 .operations-page { overscroll-behavior: contain; scrollbar-gutter: stable; }
 .operations-page > * { max-width: 1360px; margin-inline: auto; }
@@ -49,8 +48,6 @@ button, input, select, textarea { max-width: 100%; }
   .tabs button { min-height: 44px; font-size: var(--body); }
   .output-panel { padding: 0 12px 12px; }
   .card-head { padding: 12px; }
-  .cost-breakdown li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .cost-line-price { flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
   .auth-card { padding: 24px 18px; }
   .auth-header { gap: 10px; }
   .auth-brand { font-size: var(--body); }
