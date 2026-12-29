@@ -5,7 +5,7 @@
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--primary); }
 .brand-mark .icon { width: 21px; height: 21px; }
 .brand strong { color: var(--ink); font-size: var(--body); font-weight: 650; letter-spacing: -.035em; }
-.brand strong > span { color: var(--line-strong); margin-inline: 6px; font-weight: 400; }
+.brand strong > span { color: var(--muted); font-weight: 400; }
 .brand small { display: block; margin-top: 1px; font-size: var(--caption); color: var(--muted); }
 .sidebar-close { display: none; }
 .sidebar-search, .sidebar-collapse { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); text-align: left; font-size: var(--body); }

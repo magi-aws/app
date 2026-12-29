@@ -1,6 +1,6 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Icon } from '../../components/Icon';
+import { BrandMark } from '../../components/BrandMark';
 import { WorkspaceLoading } from '../../components/WorkspaceLoading';
 import { setAccessToken } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -76,7 +76,7 @@ export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSes
   if (user) return <AuthContext.Provider value={{ client: null, user: { id: user.profile.sub,
     email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut }}>{children}</AuthContext.Provider>;
   return <main className="auth-shell">
-    <header className="auth-header"><a className="auth-brand" href="/"><Icon name="logo" />MAGI-AWS</a></header>
+    <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI-AWS</a></header>
     <section className="auth-card"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
       <h1>{t('Sign in to MAGI-AWS')}</h1>
       <p>{t('Plan infrastructure, review Terraform and track code changes.')}</p>

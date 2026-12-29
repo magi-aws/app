@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Status } from '../lib/api';
 import type { History } from '../app/run-state';
 import { Icon, type IconName } from './Icon';
+import { BrandMark } from './BrandMark';
 import { operationViews, type OperationsView } from '../app/navigation';
 
 export function statusLabel(status?: Status) {
@@ -60,8 +61,8 @@ export function Sidebar({ history, busy, open, onClose, onSelect, onGuide, page,
       onFocus={() => { if (collapsed && innerWidth > 1050) setPeeking(true); }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setPeeking(false); }}
       role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
-      <div className="brand"><span className="brand-mark"><Icon name="logo" size={25} /></span>
-        <div className="brand-copy"><strong>{t("MAGI")}<span>/</span>{t("AWS")}</strong><small>{t("Infrastructure studio")}</small></div>
+      <div className="brand"><span className="brand-mark"><BrandMark size={34} /></span>
+        <div className="brand-copy"><strong>{t("MAGI")} <span>{t("AWS")}</span></strong><small>{t("Infrastructure studio")}</small></div>
         <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={onClose}><Icon name="close" /></button>
       </div>
       <button type="button" className="sidebar-search" aria-label={t("Quick search")} onClick={onSearch} title={t("Quick search (/)")}>
@@ -114,7 +115,7 @@ const starters: { icon: IconName; title: string; description: string; prompt: st
 export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => void; disabled: boolean }) {
   const { t } = useI18n();
   return <div className="chat-empty">
-    <div className="welcome-mark" aria-hidden="true"><Icon name="logo" size={26} /></div>
+    <div className="welcome-mark" aria-hidden="true"><BrandMark size={52} /></div>
     <span className="welcome-label">{t("Build with MAGI")}</span>
     <h2>{t("What would you like to build?")}</h2>
     <p>{t("Describe your workload or ask about AWS. Review the generated Terraform before deploying.")}</p>

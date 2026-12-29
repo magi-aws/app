@@ -34,7 +34,6 @@ const paths = {
   chevron: <path d="m9 5 7 7-7 7" />,
   download: <><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></>,
   book: <><path d="M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2Zm0 0v15" /></>,
-  logo: <><path d="M3 18V6l9 9 9-9v12M3 12l9 9 9-9" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

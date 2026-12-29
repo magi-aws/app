@@ -1,6 +1,16 @@
 /* The soft look: one tinted ground, floating white panels, round controls.
    Shape and depth live here; layout stays in the files above. */
 
+/* Brand */
+.brand-link { stroke: #4cc3ff; }
+.brand-left { stroke: #0866ff; opacity: .88; }
+.brand-right { stroke: #6b4dff; opacity: .88; }
+[data-theme=dark] .brand-link { stroke: #7dd3fc; }
+[data-theme=dark] .brand-left { stroke: #3d86ff; }
+[data-theme=dark] .brand-right { stroke: #8b70ff; }
+.brand .brand-mark, .chat-empty .welcome-mark { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
+.brand strong { font-size: 1.0625rem; font-weight: 700; }
+
 /* Controls */
 .button, .icon-button, .picker, .badge, .default-badge, .context-chip { border-radius: var(--pill); }
 .button { padding-inline: 16px; }

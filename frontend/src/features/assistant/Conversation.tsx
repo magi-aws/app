@@ -3,6 +3,7 @@ import { translate, useI18n, type Translate } from '../../lib/i18n';
 import type { ChatMessage, ContextRef, Snapshot, Status } from '../../lib/api';
 import { attachmentLabel, messageCopy } from '../../lib/copy';
 import { Icon } from '../../components/Icon';
+import { BrandMark } from '../../components/BrandMark';
 import { MessageBody } from '../../components/MessageBody';
 
 const stages = ['Requirements', 'Design', 'Terraform', 'Verification'];
@@ -115,7 +116,7 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
   const reply: Translate = (key, values) => translate(key, replyLanguage, values);
   return (
     <article lang={replyLanguage} className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
-      {assistant && <span className="assistant-avatar"><Icon name="logo" size={18} /></span>}
+      {assistant && <span className="assistant-avatar"><BrandMark size={18} /></span>}
       <div className="turn-content">
         <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI-AWS' : t("You")}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>

@@ -11,6 +11,7 @@ import { ApiError, listConversations, createConversation, sendConversationMessag
 import { Results } from '../features/outputs/Results';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
+import { BrandMark } from '../components/BrandMark';
 import { QuickGuide } from '../components/QuickGuide';
 import { Sidebar, statusLabel, Welcome } from '../components/WorkspaceChrome';
 import { Observability } from '../features/operations/Observability';
@@ -335,7 +336,7 @@ function AssistantWorkspace() {
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {(processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
-                <span className="assistant-avatar"><Icon name="logo" size={18} /></span>
+                <span className="assistant-avatar"><BrandMark size={18} /></span>
                 <div className="turn-content"><strong className="speaker">MAGI-AWS</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                     {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
