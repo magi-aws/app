@@ -13,7 +13,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.badge.status-succeeded').waitFor();
-    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     const versions = page.getByRole('combobox', { name: 'Code version', exact: true });
     await versions.waitFor();
@@ -26,7 +26,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     assert.ok((await sent).ok());
     await page.locator('.badge.status-succeeded').waitFor();
     // A newly generated run opens its own output panel.
-    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await versions.locator('option').nth(1).waitFor({ state: 'attached' });
     assert.equal(await versions.locator('option').count(), 2);
@@ -59,7 +59,7 @@ test('open history follows new versions until the user chooses a comparison', as
     };
     await generate('Tokyo');
     await page.locator('.badge.status-succeeded').waitFor();
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await version.waitFor();
     const first = await version.inputValue();

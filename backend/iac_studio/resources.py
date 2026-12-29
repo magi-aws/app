@@ -182,6 +182,10 @@ def edit_preview(engine, run_id, body):
                 for key, parts in groups.items()}
 
     before, after = map(groups, sources)
+    if all("template.yaml" in files for files in sources):
+        lines = [files["template.yaml"].splitlines() for files in sources]
+        result["cloud_diff"] = "\n".join(unified_diff(*lines, "template.yaml", "template.yaml", lineterm=""))
+        result["cloud_status"] = json.loads(sources[1]["cfn-lint.json"])["status"]
     result["diffs"] = {}
     for node in sorted(before.keys() | after.keys()):
         diff = list(unified_diff(before.get(node, []), after.get(node, []), "main.tf", "main.tf", lineterm=""))

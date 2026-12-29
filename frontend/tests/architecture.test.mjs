@@ -138,7 +138,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
     if (example.id === 'private-ec2-s3') {
-      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+      await page.getByRole('button', { name: 'IaC', exact: true }).click();
       await page.locator('.declaration[aria-label="aws_security_group.app"]').click();
       await inspector.locator('header code').getByText('aws_security_group.app', { exact: true }).waitFor();
       await frame.getByText('Security group', { exact: true }).waitFor();

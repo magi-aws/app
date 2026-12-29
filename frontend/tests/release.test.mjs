@@ -25,7 +25,7 @@ test('the default app exports the verified source from a separate HTTP engine wi
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.badge.status-succeeded').waitFor({ timeout: 90_000 });
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     const source = await page.getByRole('region', { name: 'Terraform source' }).locator('pre code').textContent();
     assert.match(source, /resource "aws_s3_bucket_versioning"/);
     assert.match(source, /region\s*=\s*"ap-northeast-1"/);

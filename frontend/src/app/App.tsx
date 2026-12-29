@@ -1,3 +1,4 @@
+import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
 import { Composer, Turn, Progress, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
@@ -79,7 +80,16 @@ function AssistantWorkspace() {
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
   const processing = Boolean(conversation?.busy || (!conversation?.engine_error && status && isRunning(status)) || (entry && !snapshot && !conversation));
   const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
-  const zip = snapshot?.artifacts?.['terraform.zip'];
+  const formatKey = historyKey + '.cloudformation';
+  const [cloud, setCloud] = useState(() => {
+    try { return localStorage.getItem(formatKey) === 'true'; } catch { return false; }
+  });
+  function choose(value: boolean) {
+    setCloud(value);
+    try { localStorage.setItem(formatKey, String(value)); } catch { /* Session only. */ }
+  }
+  const zip = snapshot?.artifacts?.[cloud ? 'cloudformation.zip' : 'terraform.zip'];
+  const zipLabel = t(cloud ? 'Download CloudFormation ZIP' : 'Download Terraform ZIP');
   const serviceGate = !connection.hasConnected && !connection.available;
   const canObserve = connection.role === 'admin';
   const loadingConversation = Boolean(entry && !snapshot && !conversation && !error);
@@ -195,6 +205,12 @@ function AssistantWorkspace() {
 
   async function send(text: string) {
     if (!connection.available || activeMutation.current) return;
+    if (/^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
+      choose(true);
+      setDrafts(current => ({ ...current, [draftKey]: emptyDraft }));
+      navigate({ ...destination, output: 'terraform', panel: 'workspace', codeHistory: false });
+      return;
+    }
     const scope = draftKey;
     const sent: Draft = { text, attachments: [...attachments] };
     setOutgoing({ scope, before: turns.length, draft: sent });
@@ -348,8 +364,7 @@ function AssistantWorkspace() {
           <section className="result" aria-labelledby="result-title">
             <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
             <div className="result-download">
-              {/* Output format selector goes here. */}
-              {zip && <Download className="export-button" href={zip} label={t("Download Terraform ZIP")}><Icon name="download" size={15} /><span>{t("Download Terraform ZIP")}</span></Download>}
+              {zip && <Download className="export-button" href={zip} label={zipLabel}><Icon name="download" size={15} /><span>{zipLabel}</span></Download>}
             </div>
             {snapshot && isRunning(snapshot.status) && <Progress run={snapshot} />}
             {snapshot && isRunning(snapshot.status) && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
@@ -360,10 +375,10 @@ function AssistantWorkspace() {
                 <Download key={name} href={href}>{name}</Download>)}</div>
             </section>}
             {conversation?.output_scope_mismatch && <p className="notice" role="status">{t("Current artifacts cover a smaller scope. They do not complete the goal saved in this conversation.")}</p>}
-            <Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
+            <OutputFormat.Provider value={{ cloud, choose }}><Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
-              onStart={() => { setChatHidden(false); setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />
+              onStart={() => { setChatHidden(false); setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} /></OutputFormat.Provider>
           </section>
           </div>
         </main>

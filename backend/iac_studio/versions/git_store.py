@@ -11,7 +11,7 @@ from typing import Protocol
 
 from ..contracts import RequestError
 
-FILES = {"main.tf", "main.tf.json", "README.md"}
+FILES = {"main.tf", "main.tf.json", "README.md", "template.yaml"}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
@@ -21,7 +21,7 @@ class VersionStore(Protocol):
         self, conversation_id: str, run_id: str, files: dict[str, bytes]
     ) -> dict: ...
     def read(self, conversation_id: str, commit: str) -> dict: ...
-    def diff(self, conversation_id: str, base: str | None, target: str) -> str: ...
+    def diff(self, conversation_id: str, base: str | None, target: str, cloud: bool = False) -> str: ...
 
 
 class LocalGitVersionStore:
@@ -233,7 +233,7 @@ class LocalGitVersionStore:
             }
             return {"commit": commit, "files": files}
 
-    def diff(self, conversation_id, base, target):
+    def diff(self, conversation_id, base, target, cloud=False):
         repository = self._path(conversation_id)
         with self.locks[conversation_id]:
             self._verify(repository, target)
@@ -248,5 +248,5 @@ class LocalGitVersionStore:
                 base or EMPTY_TREE,
                 target,
                 "--",
-                *sorted(FILES),
+                *sorted({"template.yaml"} if cloud else FILES - {"template.yaml"}),
             ).stdout.decode("utf-8")

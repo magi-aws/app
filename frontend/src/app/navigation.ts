@@ -12,7 +12,7 @@ export const operationViews = [
 export type OperationsView = typeof operationViews[number]['id'];
 export const outputViews = [
   { id: 'architecture', label: 'Architecture', icon: 'layers' },
-  { id: 'terraform', label: 'Terraform', icon: 'code' },
+  { id: 'terraform', label: 'IaC', icon: 'code' },
   { id: 'checklist', label: 'Checklist', icon: 'shield' },
   { id: 'cost', label: 'Monthly cost', icon: 'wallet' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];

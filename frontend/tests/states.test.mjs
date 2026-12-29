@@ -147,14 +147,14 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     await retry.waitFor();
     if (automatic) {
       await pick(resource, 1);
-      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+      await page.getByRole('button', { name: 'IaC', exact: true }).click();
     }
     await page.locator('.result .service-state-unavailable:visible').waitFor();
     offline = false;
     if (!automatic) await retry.click();
     await retry.waitFor({ state: 'hidden' });
     await page.locator('.result .service-state-unavailable').first().waitFor({ state: 'detached', timeout: 5000 });
-    if (!automatic) await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    if (!automatic) await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await resource.waitFor();

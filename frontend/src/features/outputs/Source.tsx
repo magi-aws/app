@@ -4,15 +4,17 @@ import type { SourceBlock } from "../../lib/api";
 // Highlight only complete tokens. Keep the exact source text selectable.
 const tokens = /("(?:[^"\\]|\\.)*"|#.*|\/\/.*|\b(?:resource|provider|variable|output|terraform|data|locals|true|false|null)\b)/g;
 
-function highlight(line: string) {
+function highlight(line: string, yaml = false): React.ReactNode {
+  const key = yaml && /^(\s*(?:- )?)([\w:.]+)(?=:(?:\s|$))/.exec(line);
+  if (key) return <>{key[1]}<span className="keyword">{key[2]}</span>{highlight(line.slice(key[0].length))}</>;
   return line.split(tokens).map((part, i) =>
     i % 2 === 0 ? part : <span key={i} className={part.startsWith('"') ? 'literal' : /^[#/]/.test(part) ? 'comment' : 'keyword'}>{part}</span>
   );
 }
 
-export function Source({ text, label, first = 1, blocks = [], active, onSelect }: {
+export function Source({ text, label, first = 1, blocks = [], active, onSelect, yaml = false }: {
   text: string; label?: string; first?: number; blocks?: SourceBlock[];
-  active?: SourceBlock; onSelect?: (block: SourceBlock) => void;
+  yaml?: boolean; active?: SourceBlock; onSelect?: (block: SourceBlock) => void;
 }) {
   const pre = useRef<HTMLPreElement>(null);
   useEffect(() => {
@@ -45,7 +47,7 @@ export function Source({ text, label, first = 1, blocks = [], active, onSelect }
         cursor = block.end_line === number ? block.end_column - 1 : chars.length;
         return <Fragment key={block.address}>{highlight(prefix)}<button className="declaration" type="button"
           aria-label={block.address} aria-current={block.address === active?.address} onClick={() => onSelect?.(block)}>{highlight(chars.slice(start, cursor).join(''))}</button></Fragment>;
-      })}{highlight(cursor ? chars.slice(cursor).join('') : line)}
+      })}{highlight(cursor ? chars.slice(cursor).join('') : line, yaml)}
     </span></Fragment>;
   })}</code></pre>;
 }

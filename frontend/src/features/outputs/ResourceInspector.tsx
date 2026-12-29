@@ -160,7 +160,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         {['Configuration', 'Code'].map(label => <button type="button" key={label}
           tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
       </nav>
-      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <ResourceCode {...source} detail={detail} /> : <>
+      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <><strong>Terraform</strong><ResourceCode {...source} detail={detail} /></> : <>
         <Controls editor={editor} node={node.id} />
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">

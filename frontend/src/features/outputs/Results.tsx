@@ -1,7 +1,8 @@
+import { FormatPicker, OutputFormat, Validation } from './Format';
 import { Source } from "./Source";
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type Check, type ContextRef, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas, ArchitecturePlaceholder } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
@@ -27,6 +28,10 @@ function useArtifact<T>(path: string | undefined, load: (path: string, signal: A
     return () => controller.abort();
   }, [path, load, reload, loaded, revision]);
   return current;
+}
+
+async function getValidation(path: string, signal: AbortSignal) {
+  return JSON.parse(await getTerraform(path, signal)).status as string;
 }
 
 type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
@@ -76,6 +81,11 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   const [reload, setReload] = useState(0);
   const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
   useEffect(() => { setVisited((current) => current.has(view) ? current : new Set([...current, view])); }, [view]);
+  const { cloud, choose } = useContext(OutputFormat);
+  const templatePath = cloud ? run?.artifacts?.['template.yaml'] : undefined;
+  const revision = String(run?.run_version);
+  const template = useArtifact(templatePath, getTerraform, reload, revision);
+  const lint = useArtifact(cloud ? run?.artifacts?.['cfn-lint.json'] : undefined, getValidation, reload, revision);
   const graphPath = run?.artifacts?.['graph.json'];
   const xmlPath = run?.artifacts?.['architecture.drawio'];
   const sourcePath = run?.artifacts?.['main.tf'] ?? run?.artifacts?.['main.tf.json'];
@@ -84,6 +94,8 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   const xml = useArtifact(xmlPath, getTerraform, reload, run?.report?.candidate_sha256);
   const source = useArtifact(sourcePath, getIndexedSource, reload, run?.report?.candidate_sha256);
   const file = source && 'value' in source ? source.value : undefined;
+  const yaml = template && 'value' in template ? template.value : undefined;
+  const code = cloud ? yaml : file?.text;
   const mismatch = source && 'error' in source && source.error instanceof ApiError && source.error.code === 'SOURCE_MISMATCH';
   const [selected, select] = useState<{ run: string; node: string; block?: SourceBlock }>();
   const current = selected?.run === run?.run_id ? selected : undefined;
@@ -101,13 +113,15 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
     setVisited(new Set([view]));
   }, [run?.run_id, run?.report?.candidate_sha256]);
 
-  async function copyTerraform() {
-    if (!source || !('value' in source)) return;
+  useEffect(() => setCopyStatus(''), [cloud]);
+
+  async function copyCode() {
+    if (!code) return;
     try {
-      await navigator.clipboard.writeText(source.value.text);
-      setCopyStatus('Terraform copied.');
+      await navigator.clipboard.writeText(code);
+      setCopyStatus(cloud ? 'CloudFormation copied.' : 'Terraform copied.');
     } catch {
-      setCopyStatus('Could not copy. You can download the Terraform file instead.');
+      setCopyStatus(cloud ? 'Could not copy.' : 'Could not copy. You can download the Terraform file instead.');
     }
   }
 
@@ -126,6 +140,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
           file={file} sourceError={source && 'error' in source}
           onOpen={block => {
             select({ run: run.run_id, node: block.node, block });
+            choose(false);
             onView('terraform');
           }} xml={xml.value} download={xmlPath} graph={graph && 'value' in graph ? graph.value : undefined} onAttach={onAttach} onAsk={onAsk} /> : <>
           <header className="card-head"><h3><Icon name="layers" size={16} />{t("AWS Architecture")}</h3><span className="canvas-label">{xmlPath ? 'DRAW.IO' : t("Not generated")}</span><Download href={xmlPath}>{t("Download .drawio")}</Download></header>
@@ -133,21 +148,28 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
             : <LoadingState label={t("Loading architecture…")} /> : <ArchitecturePlaceholder failed={run?.status === 'FAILED'} onStart={onStart} />}
         </>}
       </section></div>}
-      {(visited.has('terraform') || view === 'terraform') && <div className="output-panel" hidden={view !== 'terraform'}><section className="card" aria-label={t("Terraform source")}>
+      {(visited.has('terraform') || view === 'terraform') && <div className="output-panel" hidden={view !== 'terraform'}><section className="card" aria-label={t(cloud ? 'CloudFormation source' : 'Terraform source')}>
         <header className="card-head">
-          <h3><Icon name="code" size={16} />{showHistory ? t("Generated code versions") : run?.artifacts?.['main.tf'] ? 'main.tf' : 'Terraform'}</h3>
+          <h3><Icon name="code" size={16} />{showHistory ? t("Generated code versions") : cloud ? 'template.yaml' : run?.artifacts?.['main.tf'] ? 'main.tf' : 'Terraform'}</h3>
           <div className="actions">
             {conversationId && <button type="button" className="button secondary" aria-pressed={showHistory} onClick={() => onHistory(!showHistory)}><Icon name="git" size={15} />{showHistory ? t("Current source") : t("Version history")}</button>}
-            {!showHistory && source && 'value' in source && <button type="button" className="button secondary" onClick={copyTerraform}>{t("Copy")}</button>}
-            {!showHistory && source && 'value' in source && <button type="button" className="button secondary" onClick={() => onAttach({
+            {!showHistory && code && <button type="button" className="button secondary" onClick={copyCode}>{t("Copy")}</button>}
+            {!showHistory && !cloud && file && <button type="button" className="button secondary" onClick={() => onAttach({
               kind: 'terraform', id: run?.artifacts?.['main.tf'] ? 'main.tf' : 'main.tf.json',
             })}>{t("Add to chat")}</button>}
-            {!showHistory && !mismatch && <Download href={sourcePath}>{t("Download source")}</Download>}
+            <FormatPicker />
+            {!showHistory && (cloud || !mismatch) && <Download href={cloud ? templatePath : sourcePath}>{t("Download source")}</Download>}
           </div>
         </header>
-        {showHistory && conversationId ? <CodeHistory conversationId={conversationId} run={run} /> : <>
+        {showHistory && conversationId ? <CodeHistory key={String(cloud)} conversationId={conversationId} run={run} /> : <>
         {copyStatus && <p className="card-note muted" role="status">{t(copyStatus)}</p>}
-        {source && 'value' in source ? <Source text={source.value.text} blocks={source.value.blocks}
+        {cloud ? yaml ? <>
+          <p className="card-note muted"><Validation status={lint && 'value' in lint ? lint.value : undefined} /></p>
+          <Source text={yaml} yaml />
+        </> : !templatePath ? <p className="card-note muted">{t(run?.status === 'SUCCEEDED' ? 'This run has no saved CloudFormation template. Only Terraform is available.' : 'CloudFormation appears here after verification.')}</p>
+          : template && 'error' in template ? <ServiceState problem={template.error} onRetry={() => setReload(value => value + 1)} />
+          : <LoadingState label={t('Loading CloudFormation…')} />
+        : source && 'value' in source ? <Source text={source.value.text} blocks={source.value.blocks}
           active={view === 'terraform' ? active : undefined} onSelect={block => {
             if (run) select({ run: run.run_id, node: block.node, block });
             onView('architecture');
@@ -156,7 +178,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
             : mismatch ? <p role="alert" className="card-note">{t('Unable to verify this source.')}</p>
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
-      </section>{!showHistory && <DeploymentPanel key={run?.run_id} run={run} />}</div>}
+      </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>

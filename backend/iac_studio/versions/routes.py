@@ -29,12 +29,13 @@ def add_version_routes(app: FastAPI, service: CodeVersions):
         conversation_id: RunID,
         target: Annotated[str, Query(pattern="^[0-9a-f]{40}$")],
         base: Annotated[str | None, Query(pattern="^[0-9a-f]{40}$")] = None,
+        cloud: bool = False,
     ):
         service.assistant.repository.get(conversation_id)
         return {
             "base": base,
             "target": target,
-            "diff": service.store.diff(conversation_id, base, target),
+            "diff": service.store.diff(conversation_id, base, target, cloud),
         }
 
     @app.get(

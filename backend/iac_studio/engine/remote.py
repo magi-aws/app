@@ -12,7 +12,7 @@ from ..tracing import observe
 
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-CONTEXT_ARTIFACTS = {'main.tf', 'main.tf.json', 'graph.json', 'manifest.json', 'README.md'}
+CONTEXT_ARTIFACTS = {'main.tf', 'main.tf.json', 'graph.json', 'manifest.json', 'README.md', 'template.yaml'}
 
 
 class NoRedirect(HTTPRedirectHandler):

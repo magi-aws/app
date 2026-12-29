@@ -89,7 +89,7 @@ test('clear previous source and architecture while another run loads', async () 
     await page.goto(baseURL);
     const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await frame.getByText('EC2', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_instance' }).waitFor();
     const artifactPaths = Object.values(runs[1].artifacts);
     await page.route('**/api/**', async (route) => {
@@ -99,7 +99,7 @@ test('clear previous source and architecture while another run loads', async () 
     const loading = page.waitForRequest((request) => new URL(request.url()).pathname === runs[1].artifacts['main.tf']);
     await page.getByRole('navigation', { name: 'Chat history' }).getByRole('button', { name: examples[1], exact: false }).click();
     await loading;
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     assert.equal(await page.getByRole('region', { name: 'Terraform source' }).locator('.code').count(), 0);
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     assert.equal(await page.locator('iframe[title="AWS architecture canvas"]').count(), 0);
@@ -108,7 +108,7 @@ test('clear previous source and architecture while another run loads', async () 
     await page.getByLabel('Select resource').click();
     assert.equal(await page.getByRole('listbox').getByRole('option').count(), 2);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     assert.doesNotMatch(await page.locator('.code:visible').innerText(), /resource "aws_instance"/);
   } finally { release(); await page.close(); }
@@ -186,7 +186,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.match(await page.locator('.xml-source pre').innerText(), /<mxfile/);
     assert.match(await page.locator('.xml-source pre').innerText(), /magi-aws\.drawio\.v1/);
 
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
     assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
     await page.getByRole('button', { name: 'Checklist', exact: true }).click();
@@ -357,7 +357,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
     await page.getByText('Mình đã tạo Terraform cho web server t3.small', { exact: false }).waitFor();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
-    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
     const source = await page.locator('.code:visible').innerText();
     assert.match(source, /aws_internet_gateway/);
     assert.match(source, /associate_public_ip_address\s*= true/);

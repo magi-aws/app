@@ -260,7 +260,7 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const zoomed = await label.boundingBox();
       assert.ok(zoomed.width > fitted.width + 2, `${width}px: zoom must change rendered width: ${fitted.width} → ${zoomed.width}`);
-      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+      await page.getByRole('button', { name: 'IaC', exact: true }).click();
       await page.getByRole('button', { name: 'Architecture', exact: true }).click();
       // Include the resize animation frame that follows making the iframe visible.
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

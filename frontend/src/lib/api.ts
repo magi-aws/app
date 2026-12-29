@@ -358,8 +358,8 @@ export async function saveCodeVersion(conversationId: string, runId: string): Pr
 export async function getCodeVersion(conversationId: string, commit: string, signal: AbortSignal): Promise<{ commit: string; files: Record<string, string> }> {
   return (await request(`/api/v1/conversations/${conversationId}/versions/${commit}`, { signal })).json();
 }
-export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal): Promise<{ diff: string }> {
-  const query = new URLSearchParams({ target, ...(base ? { base } : {}) });
+export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal, cloud = false): Promise<{ diff: string }> {
+  const query = new URLSearchParams({ target, ...(cloud ? { cloud: "true" } : {}), ...(base ? { base } : {}) });
   return (await request(`/api/v1/conversations/${conversationId}/versions/diff?${query}`, { signal })).json();
 }
 

@@ -44,5 +44,7 @@ def snapshot(run: dict) -> dict:
     if run['status'] == 'SUCCEEDED':
         base = f"/api/v1/runs/{run['run_id']}/artifacts/"
         names = set(run.get('artifacts', {})) | set(run.get('files', {})) | {'terraform.zip'}
+        if 'template.yaml' in names:
+            names.add('cloudformation.zip')
         result['artifacts'] = {name: base + name for name in sorted(names)}
     return result

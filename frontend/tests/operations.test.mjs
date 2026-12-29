@@ -189,7 +189,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       if (await panels.isVisible()) {
         await panels.getByRole('button', { name: 'Results', exact: true }).click();
         const views = page.getByRole('navigation', { name: 'Workspace views' });
-        for (const view of ['Terraform', 'Checklist', 'Monthly cost', 'Architecture']) {
+        for (const view of ['IaC', 'Checklist', 'Monthly cost', 'Architecture']) {
           await views.getByRole('button', { name: view, exact: true }).click();
           await noOverflow(page);
         }

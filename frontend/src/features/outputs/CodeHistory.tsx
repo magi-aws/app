@@ -1,5 +1,6 @@
+import { OutputFormat } from './Format';
 import { Source } from './Source';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { getCodeDiff, getCodeHistory, getCodeVersion, saveCodeVersion, type CodeHistory as History, type Snapshot } from '../../lib/api';
 import { Icon } from '../../components/Icon';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
@@ -19,6 +20,7 @@ function diffRows(diff: string) {
 
 export function CodeHistory({ conversationId, run }: { conversationId: string; run: Snapshot | null }) {
   const { t, locale } = useI18n();
+  const { cloud } = useContext(OutputFormat);
   const [history, setHistory] = useState<History>();
   const [problem, setProblem] = useState<unknown>(null);
   const [detailProblem, setDetailProblem] = useState<unknown>(null);
@@ -49,14 +51,18 @@ export function CodeHistory({ conversationId, run }: { conversationId: string; r
     if (!selected || (view === 'diff' && !canCompare)) return;
     const controller = new AbortController();
     setDetailProblem(null); setDiff(undefined); setFiles(undefined);
-    const request = view === 'diff' ? getCodeDiff(conversationId, base, selected, controller.signal).then((value) => {
+    const request = view === 'diff' ? getCodeDiff(conversationId, base, selected, controller.signal, cloud).then((value) => {
       if (!controller.signal.aborted) setDiff(value.diff);
     }) : getCodeVersion(conversationId, selected, controller.signal).then((value) => {
-      if (!controller.signal.aborted) { setFiles(value.files); setFile(Object.keys(value.files).includes('main.tf') ? 'main.tf' : Object.keys(value.files)[0]); }
+      if (!controller.signal.aborted) {
+        const sources = Object.fromEntries(Object.entries(value.files).filter(([path]) => (path === 'template.yaml') === cloud));
+        setFiles(sources);
+        setFile('main.tf' in sources ? 'main.tf' : Object.keys(sources)[0]);
+      }
     });
     void request.catch((error) => { if (!controller.signal.aborted) setDetailProblem(error); });
     return () => controller.abort();
-  }, [conversationId, selected, base, canCompare, view, detailRefresh]);
+  }, [conversationId, selected, base, canCompare, view, detailRefresh, cloud]);
   async function save() {
     if (!run || run.status !== 'SUCCEEDED' || busy) return;
     setBusy(true); setProblem(null); setNotice('');
@@ -93,12 +99,12 @@ export function CodeHistory({ conversationId, run }: { conversationId: string; r
       {view === 'diff' && !canCompare ? <p className="card-note muted" role="status">{t('Only one version is available. There is nothing to compare yet.')}</p>
         : detailProblem ? <ServiceState problem={detailProblem} onRetry={() => setDetailRefresh((value) => value + 1)} /> : view === 'diff' ? diff === undefined ? <LoadingState label={t("Loading code diff…")} /> : <>
         <div className="diff-summary"><span className="diff-added">+{added} {t('added')}</span><span className="diff-removed">−{removed} {t('removed')}</span></div>
-        {diff ? <pre className="code-diff" tabIndex={0} aria-label={t('Generated Terraform diff')}><code>{rows.map((row, index) => <span key={index} className={`diff-line diff-${row.kind}`}>
+        {diff ? <pre className="code-diff" tabIndex={0} aria-label={t(cloud ? 'Generated CloudFormation diff' : 'Generated Terraform diff')}><code>{rows.map((row, index) => <span key={index} className={`diff-line diff-${row.kind}`}>
           <span className="diff-gutter" aria-hidden="true">{row.before}</span><span className="diff-gutter" aria-hidden="true">{row.after}</span><span>{row.text || ' '}</span></span>)}</code></pre>
           : <p className="card-note muted">{t('These versions contain identical code.')}</p>}
-      </> : !files ? <LoadingState label={t("Loading saved code…")} /> : <>
+      </> : !files ? <LoadingState label={t("Loading saved code…")} /> : !file ? <p>{t('This run has no saved CloudFormation template. Only Terraform is available.')}</p> : <>
         <label className="code-file-picker"><span>{t('File')}</span><select aria-label={t('Version file')} value={file} onChange={(event) => setFile(event.target.value)}>{Object.keys(files).map((name) => <option key={name}>{name}</option>)}</select></label>
-        <Source label={t('Saved Terraform source')} text={files[file]} />
+        <Source label={t(cloud ? 'Saved CloudFormation source' : 'Saved Terraform source')} text={files[file]} />
       </>}
     </>}
   </section>;

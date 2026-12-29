@@ -113,6 +113,10 @@ class PostgresTests(unittest.TestCase):
                     zip_path = "/api/v1/runs/" + run + "/artifacts/terraform.zip"
                     self.assertEqual(200, call(base, zip_path, token=owner, raw=True)[0])
                     self.assertEqual(404, call(base, zip_path, token=other, raw=True)[0])
+                    for name in ("cloudformation.zip", "template.yaml", "cfn-lint.json"):
+                        path = zip_path.replace("terraform.zip", name)
+                        self.assertEqual(200, call(base, path, token=owner, raw=True)[0])
+                        self.assertEqual(404, call(base, path, token=other, raw=True)[0])
                     self.assertEqual(404, call(base, chats + "/" + conversation, token=other)[0])
 
     def test_prepared_generation_receipt_and_budget_recover_transactionally(self):

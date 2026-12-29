@@ -216,7 +216,7 @@ test('source and ZIP downloads carry the session token through the authenticated
     const zip = page.getByRole('link', { name: 'Download Terraform ZIP' });
     await zip.waitFor();
     for (const [label, filename] of [['Download Terraform ZIP', 'terraform.zip'], ['Download source', 'main.tf']]) {
-      if (filename === 'main.tf') await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).click();
+      if (filename === 'main.tf') await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
       const authenticated = page.waitForRequest((request) => request.url().endsWith('/artifacts/' + filename) && request.headers().authorization === 'Bearer ' + token);
       const downloaded = page.waitForEvent('download');
       await page.getByRole('link', { name: label, exact: true }).click();

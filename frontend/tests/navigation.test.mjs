@@ -132,7 +132,7 @@ test('view controls support arrow keys, Home and End with visible button feedbac
     const views = page.getByRole('navigation', { name: 'Workspace views' });
     await views.getByRole('button', { name: 'Architecture', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
-    assert.equal(await views.getByRole('button', { name: 'Terraform', exact: true }).getAttribute('aria-current'), 'true');
+    assert.equal(await views.getByRole('button', { name: 'IaC', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('End');
     assert.equal(await views.getByRole('button', { name: 'Monthly cost', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('Home');
@@ -161,11 +161,11 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
     const input = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
     await input.fill('Keep this exact draft');
     const views = page.getByRole('navigation', { name: 'Workspace views' });
-    await views.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await views.getByRole('button', { name: 'IaC', exact: true }).click();
     assert.equal(new URL(page.url()).hash, '#/assistant/terraform');
     await views.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.goBack();
-    await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'Terraform');
+    await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'IaC');
     assert.equal(await input.inputValue(), 'Keep this exact draft');
     await page.goForward();
     await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'Checklist');
@@ -187,7 +187,7 @@ test('mobile output deep links and conversation switch share the same URL state'
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).waitFor();
     assert.equal(await panels.getByRole('button', { name: 'Results', exact: true }).getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Terraform', exact: true }).getAttribute('aria-current'), 'true');
+    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).getAttribute('aria-current'), 'true');
     await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
     assert.equal(new URL(page.url()).hash, '#/assistant/terraform?panel=conversation');
     await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('A draft while reviewing Terraform');

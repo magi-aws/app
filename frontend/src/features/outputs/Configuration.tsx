@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { OutputFormat, Validation } from './Format';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Picker } from '../../components/Picker';
 import { ApiError, editRun, getEditSchema } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -7,6 +8,7 @@ type Value = string | boolean | number;
 type Field = { node: string; value: Value; label: string; default: Value | null; options?: string[]; limit?: number; component?: boolean; min?: number; max?: number };
 type Schema = { fields: Record<string, Field>; version: number; undo: boolean };
 type Preview = {
+  cloud_diff?: string; cloud_status?: string;
   changed_files?: string[]; restored?: string; conversationVersion?: number; changes: Record<string, Value>; valid: boolean; replacement: boolean; affected: string[]; error?: string;
   public?: boolean; outside: string[]; effects: string[]; quotes: string[]; token: string; diffs?: Record<string, string>; checks?: { id: string; status: string }[];
 };
@@ -176,7 +178,9 @@ export function EditBar({ editor }: { editor: Editor }) {
 
 export function EditDialog({ editor }: { editor: Editor }) {
   const { t } = useI18n();
+  const { cloud } = useContext(OutputFormat);
   const { preview, display, busy, error } = editor;
+  const diffs = cloud ? (preview?.cloud_diff ? { 'template.yaml': preview.cloud_diff } : {}) : preview?.diffs ?? {};
   const fields = editor.schema?.fields ?? {};
   const shared = Object.keys(preview?.changes ?? {}).find(key => fields[key]?.node === '*' || key === 'vpc_cidr');
   const entries = Object.entries(preview?.changes ?? {});
@@ -200,7 +204,7 @@ export function EditDialog({ editor }: { editor: Editor }) {
       {preview.replacement && <p className="edit-warning">{t('Replacing or deleting storage or a server can lose data. This only changes the generated files.')}</p>}
       {preview.effects.length ? <section>
         <strong>{t('Affected components')}</strong>
-        {preview.effects.map(node => <div key={node} data-diff={preview.diffs?.[node] ? undefined : node}>
+        {preview.effects.map(node => <div key={node} data-diff={diffs[node] ? undefined : node}>
           <code>{node}</code>
           {preview.outside.some(key => fields[key].node === node) ? <>
             <p>{t('Outside the selected component')}</p>
@@ -212,7 +216,9 @@ export function EditDialog({ editor }: { editor: Editor }) {
             : <p>{t('Linked through the network configuration.')}</p>}
         </div>)}
       </section> : <p>{t('No other components affected.')}</p>}
-      {Object.entries(preview.diffs ?? {}).map(([node, diff]) => <section key={node} data-diff={node}>
+      {cloud && preview.valid && <Validation status={preview.cloud_status} />}
+      {cloud && preview.valid && !preview.cloud_diff && <p>{t(preview.cloud_diff === undefined ? 'This run has no saved CloudFormation template. Only Terraform is available.' : 'These versions contain identical code.')}</p>}
+      {Object.entries(diffs).map(([node, diff]) => <section key={node} data-diff={node}>
         <strong>{node}</strong><pre className="code edit-diff" tabIndex={0}><code>{diff.split('\n').slice(2).filter(line => !line.startsWith('@@')).map((line, index) =>
           <span key={index} className={line[0] === '+' ? 'added' : line[0] === '-' ? 'removed' : undefined}>{line + '\n'}</span>)}</code></pre></section>)}
       {preview.changed_files && <details><summary>{t('Changed files')} · {preview.changed_files.length}</summary>
