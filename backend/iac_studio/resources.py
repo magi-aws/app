@@ -190,4 +190,7 @@ def edit_preview(engine, run_id, body):
             if node != "Terraform" and node not in result["affected"]:
                 result["effects"].append(node)
                 result["affected"].append(node)
+    if "application" in result["changes"]:
+        lines = [files["design.json"].splitlines() for files in sources]
+        result["diffs"]["design.json"] = "\n".join(unified_diff(*lines, "design.json", "design.json", lineterm=""))
     return result

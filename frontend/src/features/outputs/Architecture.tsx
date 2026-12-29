@@ -8,13 +8,13 @@ import { ResourceInspector, type SourceProps } from './ResourceInspector';
 import { Icon } from '../../components/Icon';
 import { useDiagramExport } from './diagram-export';
 
-export function ArchitectureCanvas({ conversation, proposal, version, onEdited, runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
-  version: number; conversation?: string; proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; selection: string; setSelection: (node: string) => void;
+export function ArchitectureCanvas({ conversation, proposal, version, onEdited, onInterrupted, runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
+  version: number; onInterrupted: () => void; conversation?: string; proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; selection: string; setSelection: (node: string) => void;
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
   const { t } = useI18n();
-  const editor = useConfiguration(runId, version, onEdited, conversation);
+  const editor = useConfiguration(runId, version, onEdited, onInterrupted, conversation);
   const received = useRef<typeof proposal>(undefined);
   useEffect(() => {
     if (proposal && proposal !== received.current && editor.schema?.version === proposal.version && !editor.count) {

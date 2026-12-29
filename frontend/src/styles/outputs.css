@@ -418,8 +418,9 @@
   background: var(--surface); border-radius: var(--radius);
 }
 .edit-fields input[type=checkbox] { accent-color: var(--primary); }
-.edit-bar { position: sticky; bottom: 0; padding: var(--sm) 0; background: var(--surface); border-top: 1px solid var(--line); }
-.edit-bar span { font-size: var(--caption); flex: 1; }
+.resource-inspector:has(.edit-bar) { padding-bottom: 0; scroll-padding-bottom: 110px; }
+.edit-bar.actions { position: sticky; bottom: 0; margin-inline: calc(-1 * var(--lg)); padding: var(--sm) var(--lg); background: var(--surface); border-top: 1px solid var(--line); }
+.edit-bar span { font-size: var(--caption); flex-basis: 100%; }
 .edit-dialog { overflow: auto; max-height: 90dvh; padding: var(--lg); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner); overflow-wrap: anywhere; }
 .edit-dialog::backdrop { background: rgb(10 20 40 / 45%); }
 .edit-dialog .code { max-height: 34dvh; overflow: auto; }
@@ -429,7 +430,8 @@
 .canvas-tools { flex-wrap: wrap; }
 .edit-dialog > * + * { margin-top: var(--md); }
 .edit-dialog .edit-warning { display: block; padding: var(--sm) var(--md); border: 1px solid var(--warning-border); border-radius: var(--radius); background: var(--warning-surface); font-size: var(--body); }
-.edit-diff > span { display: block; width: max-content; min-width: 100%; }
+.edit-diff code { display: block; min-width: max-content; }
+.edit-diff span { display: block; }
 .edit-diff .added { background: var(--success-surface); color: var(--success); }
 .edit-diff .removed { background: var(--danger-surface); color: var(--danger); }
 .edit-fields small { line-height: 1.5; }

@@ -241,3 +241,54 @@ after(async () => {
     console.log(JSON.stringify({ passed: report.passed, total: report.total, output }));
   } finally { await fixture?.close(); }
 });
+
+async function openWebsite(page) {
+  const example = cases.find(item => item.id === 'public-web-container');
+  const run = await generate(example);
+  await page.addInitScript(({ id, text }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    active: id, runs: [{ id, prompt: text, status: 'SUCCEEDED' }],
+  })), { id: run.run_id, text: example.prompt });
+  await page.goto(fixture.baseURL);
+  await page.getByRole('button', { name: 'Results', exact: true }).click();
+  return run;
+}
+
+test('restricting website traffic applies cleanly and undo requires confirmation', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await openWebsite(page);
+    await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
+    await page.getByLabel('Allowed source for HTTP 80 (IPv4 CIDR)').fill('203.0.113.0/24');
+    await page.locator('.edit-bar .primary').click();
+    const dialog = page.locator('.edit-dialog');
+    await dialog.locator('pre').waitFor();
+    assert.equal(await dialog.locator('input[type=checkbox]').count(), 0);
+    await dialog.locator('.primary').click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await dialog.getByRole('checkbox', { name: /Allow more addresses/ }).waitFor();
+    assert.ok(await dialog.locator('.primary').isDisabled());
+  } finally { await page.close(); }
+});
+
+test('website preview keeps a stale disk draft after a concurrent edit', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    const run = await openWebsite(page);
+    await page.frameLocator('.drawio-frame').getByText('EC2', { exact: true }).click();
+    const disk = page.getByLabel('System disk (GiB)');
+    await disk.fill('40');
+    await page.locator('.edit-bar .primary').click();
+    const dialog = page.locator('.edit-dialog');
+    await dialog.locator('pre').waitFor();
+    assert.match(await dialog.innerText(), /volume_size = 40/);
+    assert.equal(await dialog.locator('input[type=checkbox]').count(), 0);
+    const path = '/api/v1/runs/' + run.run_id + '/edits';
+    const body = { scope: 'aws_instance.app', version: run.run_version, language: 'en', changes: { disk_size: 32 } };
+    const { token } = await api(path, { ...body, action: 'preview' });
+    await api(path, { ...body, token, action: 'apply' });
+    await dialog.locator('.primary').click();
+    await dialog.getByText(/A newer version exists/).waitFor();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    assert.equal(await disk.inputValue(), '40');
+  } finally { await page.close(); }
+});

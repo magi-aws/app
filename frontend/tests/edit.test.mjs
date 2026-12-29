@@ -17,6 +17,11 @@ test('keyboard edits preview before changing the conversation and code history',
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');
     await select.press('Enter');
+    const bucket = page.getByPlaceholder('Automatic name');
+    assert.equal(await bucket.inputValue(), '');
+    await bucket.fill('demo-bucket');
+    await bucket.clear();
+    assert.equal(await page.locator('.edit-bar').count(), 0);
     const toggle = page.getByRole('switch', { name: /versioning/ });
     await toggle.press('Space');
     await page.locator('.edit-bar .primary').press('Enter');

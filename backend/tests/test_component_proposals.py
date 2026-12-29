@@ -41,3 +41,30 @@ class ComponentProposalTests(unittest.TestCase):
         with self.assertRaises(RequestError):
             edit_preview(engine, "run", dict(body, action="apply", token=preview["token"]))
         store.apply_edit.assert_not_called()
+
+    def test_website_proposal_and_label_diff(self):
+        import json
+        workflow = Workflow()
+        text = "Create a server for a company website t3.micro in Singapore"
+        run = workflow.run(text, [{"question_id": "website_delivery", "value": "prepare"}], lambda *_: None)
+        run.update(run_version=1, requirements=json.loads(run["files"]["requirements.json"]),
+                   messages=[{"role": "user", "text": text}])
+        store = Mock()
+        store.get.return_value = run
+        service = SimpleNamespace(store=store, workflow=workflow)
+        engine = SimpleNamespace(edit_run=lambda identifier, body: edit(service, identifier, body))
+        fields = engine.edit_run("run", {"action": "schema"})["fields"]
+        scope = "aws_instance.app"
+        context = {"attachments": [{"id": scope}], "run": run, "conversation": run["messages"]}
+        self.assertEqual(component_proposal(None, "Increase disk to 40 GiB", context, fields), {"disk_size": 40})
+        model = Mock()
+        model.generate.return_value = {"changes": {"application": "Cửa hàng", "image": "nginx:stable",
+                                                  "delivery": "container", "port": 8080, "http_source": "10.0.0.0/8"}}
+        changes = component_proposal(model, "Change to Docker", context, fields)
+        body = dict(action="preview", version=1, scope=scope, changes=changes, language="en")
+        preview = edit_preview(engine, "run", body)
+        self.assertEqual(preview["outside"], ["http_source"])
+        self.assertEqual(set(preview["diffs"]), {"aws_security_group.app", scope, "design.json"})
+        self.assertIn("Cửa hàng", preview["diffs"]["design.json"])
+        self.assertFalse(preview["public"])
+        store.apply_edit.assert_not_called()

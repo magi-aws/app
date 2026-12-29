@@ -390,7 +390,9 @@ def component_proposal(model, text, context, fields, reasons=None):
                 (v in fields[k]["options"] if "options" in fields[k] else
                  isinstance(v, bool) or
                  isinstance(v, int) and fields[k]["min"] <= v <= fields[k]["max"] or
-                 isinstance(v, str) and len(v) <= fields[k]["limit"] and re.fullmatch(r"[a-z0-9./-]+", v))
+                 isinstance(v, str) and len(v) <= fields[k]["limit"] and (
+                     v.isprintable() if k == "application" else
+                     re.fullmatch(r"[a-zA-Z0-9._/@:-]+", v) if k == "image" else re.fullmatch(r"[a-z0-9./-]+", v)))
                 for k, v in changes.items()):
             if reasons is not None and isinstance(value.get("reasons"), dict):
                 for key, code in value["reasons"].items():
@@ -399,6 +401,11 @@ def component_proposal(model, text, context, fields, reasons=None):
             return changes
         return {}
     node = context["attachments"][0]["id"]
+    if "http_source" in fields:
+        if node == "aws_security_group.app" and (source := re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b", text)):
+            return {"http_source": source.group()}
+        if node == "aws_instance.app" and (disk := re.search(r"\b(\d{1,5})\s*gib\b", clean)):
+            return {"disk_size": int(disk.group(1))}
     if node == "aws_instance.app" and "instance_type" in fields:
         size = fields["instance_type"]
         choices = size["options"]

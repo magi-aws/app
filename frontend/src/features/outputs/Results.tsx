@@ -71,6 +71,7 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
 export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void; onStart: () => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
   const { t } = useI18n();
+  const [interrupted, setInterrupted] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [reload, setReload] = useState(0);
   const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
@@ -116,9 +117,11 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
         {outputViews.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
           aria-current={view === item.id} onClick={() => onView(item.id)}>{t(item.label)}</button>)}
       </nav>
+      {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
+        <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}
       <div className="workspace-view">
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
-        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
+        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas onInterrupted={() => setInterrupted(true)} conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
           selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}
           file={file} sourceError={source && 'error' in source}
           onOpen={block => {
