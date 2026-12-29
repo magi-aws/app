@@ -16,6 +16,14 @@ def published(source, *addresses):
 
 
 class SourceBlocks(unittest.TestCase):
+    def test_static_count_has_one_source_declaration(self):
+        address = "aws_instance.servers"
+        source = 'resource "aws_instance" "servers" { count = 2 }'
+        block, = describe_resource(published(source, address), address)["source_blocks"]
+        self.assertEqual(address, block["address"])
+        dynamic = published(source.replace("2", "var.count"), address)
+        self.assertEqual([], describe_resource(dynamic, address)["source_blocks"])
+
     def test_exact_utf8_slices(self):
         first = 'resource "aws_subnet" "one" { cidr_block = "10.20.1.0/24" }'
         second = '''resource "aws_subnet" "two" {

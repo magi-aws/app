@@ -48,7 +48,7 @@ export interface Question {
 
 export interface Check {
   id: string;
-  status: 'PASS' | 'FAIL' | 'SKIPPED' | 'UNKNOWN';
+  status: 'PASS' | 'FAIL' | 'SKIPPED' | 'UNKNOWN' | 'WARNING';
   required: boolean;
   description?: string;
   evidence?: { file?: string; terraform_address?: string; reason?: string };
@@ -255,6 +255,7 @@ export async function approveDeployment(value: DeploymentSnapshot): Promise<Depl
 }
 
 export interface GraphNode {
+  blueprint?: boolean;
   id: string;
   parent: string;
   type: string;

@@ -37,15 +37,16 @@ async function getValidation(path: string, signal: AbortSignal) {
 type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
 
 const statusLabels: Record<CheckRow['status'], string> = {
-  PASS: 'Passed', FAIL: 'Failed', SKIPPED: 'Skipped', UNKNOWN: 'Unknown', PENDING: 'Pending',
+  WARNING: 'Warning', PASS: 'Passed', FAIL: 'Failed', SKIPPED: 'Skipped', UNKNOWN: 'Unknown', PENDING: 'Pending',
 };
 const statusMarks: Record<CheckRow['status'], string> = {
-  PASS: '✓', FAIL: '×', SKIPPED: '–', UNKNOWN: '?', PENDING: '',
+  WARNING: '!', PASS: '✓', FAIL: '×', SKIPPED: '–', UNKNOWN: '?', PENDING: '',
 };
 
 function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void }) {
   const { t } = useI18n();
   const rows: CheckRow[] = run?.report?.checks ?? (run?.requirements?.dod ?? []).map((rule) => ({ ...rule, status: 'PENDING' }));
+  const label = (row: CheckRow) => t(row.status === 'WARNING' ? 'Review public access' : checklistLabels[row.id] ?? row.id);
   const mandatory = rows.filter((row) => row.required);
   const passed = mandatory.filter((row) => row.status === 'PASS').length;
   return (
@@ -59,11 +60,12 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
             <li key={row.id}>
               <span aria-hidden="true" className={`check-mark check-${row.status.toLowerCase()}`}>{statusMarks[row.status]}</span>
               <div className="check-item">
-                <strong>{t(checklistLabels[row.id] ?? row.id)}</strong>
+                <strong>{label(row)}</strong>
+                {row.status === 'WARNING' && row.evidence?.reason && <code>{t(row.evidence.reason)}</code>}
                 {row.evidence?.terraform_address && <code>{row.evidence.terraform_address}</code>}
               </div>
               <span className={`badge check-${row.status.toLowerCase()}`}>{t(statusLabels[row.status])}</span>
-              {run?.report && <button type="button" className="button secondary check-attach" aria-label={t('Add {{name}} to chat', { name: t(checklistLabels[row.id] ?? row.id) })}
+              {run?.report && <button type="button" className="button secondary check-attach" aria-label={t('Add {{name}} to chat', { name: label(row) })}
                 onClick={() => onAttach({ kind: 'check', id: row.id })}>{t("Add")}</button>}
             </li>
           ))}
@@ -82,6 +84,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   const [visited, setVisited] = useState(() => new Set<OutputView>([view]));
   useEffect(() => { setVisited((current) => current.has(view) ? current : new Set([...current, view])); }, [view]);
   const { cloud, choose } = useContext(OutputFormat);
+  const costUnavailable = run?.report?.checks.some(check => check.id === 'blueprint.coverage') && !run.artifacts?.['monthly-cost.json'];
   const templatePath = cloud ? run?.artifacts?.['template.yaml'] : undefined;
   const revision = String(run?.run_version);
   const template = useArtifact(templatePath, getTerraform, reload, revision);
@@ -180,7 +183,9 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
         )}</>}
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
-      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}>{costUnavailable
+        ? <p className="card-note muted">{t('Monthly cost is not available for this package.')}</p>
+        : <MonthlyCost key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} />}</div>}
       </div>
     </>
   );

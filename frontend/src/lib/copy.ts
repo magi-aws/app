@@ -85,6 +85,7 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
 }
 
 export const checklistLabels: Record<string, string> = {
+  'blueprint.coverage': 'Blueprint resources, counts, properties and links',
   'terraform.hcl': 'Valid Terraform HCL',
   'catalog.preflight': 'Supported resources and provider',
   'terraform.init': 'Terraform provider initialized',

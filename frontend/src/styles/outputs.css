@@ -2,7 +2,7 @@
 
 .check-pass { color: var(--success); background: var(--success-surface); }
 .check-fail { color: var(--danger); background: var(--danger-surface); }
-.check-unknown { color: var(--warning); background: var(--warning-surface); }
+.check-unknown, .check-warning { color: var(--warning); background: var(--warning-surface); }
 .result { min-width: 0; min-height: 0; background: var(--surface); }
 .result { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .export-button { font-size: var(--caption); min-height: 30px; padding: 6px 8px; }

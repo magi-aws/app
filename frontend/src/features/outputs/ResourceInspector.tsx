@@ -9,6 +9,10 @@ import { LoadingState, ServiceState } from '../../components/ServiceState';
 
 const resourceLabels: Record<string, string> = {
   vpc: 'Private network (VPC)', subnet: 'Network segment (subnet)', ec2: 'Virtual server (EC2)', s3: 'File storage (S3 bucket)',
+  dynamodb_table: 'DynamoDB table', eip: 'Elastic IP', nat_gateway: 'NAT gateway', route: 'Route',
+  route_table_association: 'Route table association', security_group_rule: 'Security group rule',
+  iam_role: 'IAM role', iam_policy: 'IAM policy', iam_role_policy: 'Inline role policy',
+  iam_role_policy_attachment: 'Role policy attachment', iam_instance_profile: 'Instance profile',
   route_table: 'Network paths (route table)', security_group: 'Traffic filter (security group)', internet_gateway: 'Internet connection (Internet Gateway)',
 };
 
@@ -39,18 +43,19 @@ function properties(detail: ResourceDetails): [string, unknown][] {
     case 'vpc': return [['Address range (IPv4 CIDR)', config.cidr_block], ['Resolve names to addresses (DNS)', config.enable_dns_support]];
     case 'subnet': return [['Address range (IPv4 CIDR)', config.cidr_block], ['Give new servers a public address (IPv4)', config.map_public_ip_on_launch]];
     case 'ec2': return [
+      ...(detail.blueprint && config.count !== undefined ? [['Instance count', config.count] as [string, unknown]] : []),
       ['Server size (instance type)', config.instance_type], ['Starting image (AMI)', config.ami], ['Public address (IPv4)', config.associate_public_ip_address],
       ['Encrypt the system disk (root volume)', object(config.root_block_device).encrypted], ['Access tokens for server information (IMDS)', object(config.metadata_options).http_tokens],
     ];
     case 'security_group': return [['Description', config.description]];
-    case 'route_table': return [['Added network paths (routes)', Array.isArray(config.route) ? config.route.length : 'None declared']];
+    case 'route_table': return detail.blueprint ? [['Connected network (VPC)', config.vpc_id]] : [['Added network paths (routes)', Array.isArray(config.route) ? config.route.length : 'None declared']];
     case 'internet_gateway': return [['Connected network (VPC)', config.vpc_id]];
     case 's3': return [
       config.bucket === undefined ? ['Storage name prefix (bucket prefix)', config.bucket_prefix] : ['Storage name (bucket name)', config.bucket],
       ['Block public access', detail.bucket_settings?.public_access_blocked],
       ['Encrypt new files by default', detail.bucket_settings?.encryption], ['Keep earlier copies (versioning)', detail.bucket_settings?.versioning],
     ];
-    default: return [];
+    default: return detail.blueprint ? Object.entries(config).map(([key, value]) => [key, typeof value === 'object' ? JSON.stringify(value) : value]) : [];
   }
 }
 
@@ -161,7 +166,8 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
           tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
       </nav>
       {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <><strong>Terraform</strong><ResourceCode {...source} detail={detail} /></> : <>
-        <Controls editor={editor} node={node.id} />
+        {node.blueprint && <p className="muted small">{t('Blueprint components cannot be edited yet.')}</p>}
+        {!node.blueprint && <Controls editor={editor} node={node.id} />}
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
           <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? detail.region : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>

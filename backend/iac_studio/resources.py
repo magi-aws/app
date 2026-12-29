@@ -72,7 +72,9 @@ def _index(actor_id, run_id, digest, graph_text, path, source):
     for address, location in locations.items():
         kind, name = address.split(".", 1)
         config = document["resource"][kind][name]
-        if "count" in config or "for_each" in config:
+        count = config.get("count")
+        static_count = address in nodes and type(count) is int and count > 0
+        if "for_each" in config or ("count" in config and not static_count):
             continue
         if address in nodes:
             owner, role = address, "primary"
