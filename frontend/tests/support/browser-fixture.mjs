@@ -23,14 +23,15 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
     }
     await rm(directory, { force: true, recursive: true });
   }
-  function ready(process) {
+  function ready(process, servers = 1) {
     return new Promise((resolve, reject) => {
       let output = '';
       const timeout = setTimeout(() => reject(new Error(`Backend did not start:\n${output}`)), 30_000);
       const listen = (chunk) => {
         output += chunk;
-        const match = output.match(/Uvicorn running on (http:\/\/127\.0\.0\.1:\d+)/);
-        if (match) { clearTimeout(timeout); resolve(match[1]); }
+        // The workspace starts first; the admin app, when requested, is second.
+        const urls = [...output.matchAll(/Uvicorn running on (http:\/\/127\.0\.0\.1:\d+)/g)].map((match) => match[1]);
+        if (urls.length >= servers) { clearTimeout(timeout); resolve(servers === 1 ? urls[0] : urls); }
       };
       process.stdout.on('data', listen);
       process.stderr.on('data', listen);
@@ -59,7 +60,7 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
       engineURL = await ready(engineServer);
     }
     const args = cognito ? ['-B', fileURLToPath(new URL('./cognito_server.py', import.meta.url)), directory]
-      : ['-B', '-m', 'iac_studio', '--port', '0', '--db', join(directory, 'app.sqlite')];
+      : ['-B', '-m', 'iac_studio', '--port', '0', '--admin-port', '0', '--db', join(directory, 'app.sqlite')];
     if (demo) {
       // Keep sample data out of dist, including when browser suites run concurrently.
       const { build } = await import('vite');
@@ -71,10 +72,10 @@ export async function startBrowserFixture({ mode = process.env.IAC_TEST_ENGINE_M
       cwd: backend, env: { ...env, IAC_ENGINE_MODE: mode, IAC_ENGINE_URL: engineURL,
         IAC_ENGINE_TOKEN: 'browser-fixture-engine-token', IAC_API_TOKEN: '' },
     });
-    const baseURL = await ready(server);
+    const [baseURL, adminURL] = cognito ? [await ready(server)] : await ready(server, 2);
     browser = await chromium.launch();
     const sessions = cognito ? JSON.parse(await readFile(join(directory, 'test-sessions.json'), 'utf8')) : null;
-    return { browser, baseURL, close, python, sessions };
+    return { browser, baseURL, adminURL, close, python, sessions };
   } catch (error) { await close(); throw error; }
 }
 

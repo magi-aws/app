@@ -342,7 +342,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   throw failure;
 }
 
-export async function getReadiness(signal: AbortSignal): Promise<{ status: 'ready'; engine_mode: string; role: 'admin' | 'user'; capabilities: { observability: boolean } }> {
+export async function getReadiness(signal: AbortSignal): Promise<{ status: 'ready'; engine_mode: string; role: 'admin' | 'user' }> {
   const response = await request('/api/v1/ready', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
   const value = await response.json().catch(() => null);
   if (value?.status !== 'ready' || !['admin', 'user'].includes(value?.role)) throw new ApiError(502, 'INVALID_RESPONSE', '');

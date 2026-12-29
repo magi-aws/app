@@ -21,7 +21,7 @@ class EnvironmentTests(unittest.TestCase):
             )
             observed = {}
 
-            def create_app(*_args):
+            def create_app(*_args, admin_frontend):
                 observed.update({key: os.getenv(key) for key in (
                     "IAC_LLM_PROVIDER", "DEEPSEEK_API_KEY", "IAC_API_TOKEN",
                 )})
@@ -31,10 +31,11 @@ class EnvironmentTests(unittest.TestCase):
                 patch.object(web_main, "__file__", str(root / "iac_studio" / "__main__.py")),
                 patch("sys.argv", ["iac_studio", "--api-only"]),
                 patch.object(web_main, "create_web_app", side_effect=create_app) as factory,
-                patch.object(web_main.uvicorn, "run"),
+                patch.object(web_main, "serve") as serve,
             ):
                 web_main.main()
-            factory.assert_called_once_with(Path("from-dotenv.sqlite"), None)
+            factory.assert_called_once_with(Path("from-dotenv.sqlite"), None, admin_frontend=None)
+            serve.assert_awaited_once_with(None, "127.0.0.1", 8000, None)
             self.assertEqual("deepseek", observed["IAC_LLM_PROVIDER"])
             self.assertEqual("local-test-key", observed["DEEPSEEK_API_KEY"])
             self.assertEqual("exported-token", observed["IAC_API_TOKEN"])

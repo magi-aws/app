@@ -126,7 +126,7 @@ export function OperationsConsole() {
   return <div className="ops-app" data-theme={theme}>
     <header className="ops-topbar">
       <button className="ops-icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={19} /></button>
-      <button className="ops-brand" onClick={() => { setProject(null); setPage('Projects'); }}><span className="ops-brand-mark"><Layers size={18} /></span><strong>MAGI<span>·</span>Cloud</strong></button>
+      <button className="ops-brand" onClick={() => { setProject(null); setPage('Projects'); }}><span className="ops-brand-mark"><Layers size={18} /></span><strong>MAGI</strong></button>
       <div className="ops-context"><button className="context-select"><span className="context-label">Organization</span><strong>Acme Inc.</strong><ChevronDown size={14} /></button><span className="context-divider" />
         <button className="context-select" onClick={() => { setContextOpen(value => !value); setContextSearch(''); }} aria-expanded={contextOpen}><span className="context-label">Project</span><strong>{project?.name ?? 'All projects'}</strong><ChevronDown size={14} /></button><span className="context-divider" />
         <label className="context-select environment-select"><span className="context-label">Environment</span><select aria-label="Environment" value={environment} onChange={e => { setEnvironment(e.target.value); notify(t("Environment changed to {{environment}}", { environment: t(e.target.value) })); }}><option>Production</option><option>Staging</option><option>Development</option></select><ChevronDown size={14} /></label></div>

@@ -8,7 +8,7 @@ import { I18nProvider } from './lib/i18n';
 import { AppErrorBoundary } from './components/ServiceState';
 
 const root = document.getElementById('root');
-if (!root) throw new Error('MAGI-AWS root element is missing.');
+if (!root) throw new Error('MAGI root element is missing.');
 
 function Workspace() {
   const { user } = useAuth();

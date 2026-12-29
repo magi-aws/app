@@ -24,13 +24,13 @@ export function failureKind(problem: unknown): FailureKind {
 
 const copy: Record<FailureKind, { icon: IconName; title: string; description: string }> = {
   pricing: { icon: 'refresh', title: 'Price lookup unavailable', description: 'Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.' },
-  connecting: { icon: 'server', title: 'Connecting to your workspace', description: 'Checking the application service before loading your conversations.' },
+  connecting: { icon: 'server', title: 'Connecting to MAGI', description: 'Checking the application service before loading your conversations.' },
   offline: { icon: 'cloud', title: 'You are offline', description: 'Check your internet connection. Your unsent message stays in this tab.' },
-  unavailable: { icon: 'server', title: 'Workspace temporarily unavailable', description: 'The application service cannot be reached right now. We will check the connection again shortly.' },
+  unavailable: { icon: 'server', title: 'MAGI is temporarily unavailable', description: 'The application service cannot be reached right now. We will check the connection again shortly.' },
   auth_unavailable: { icon: 'shield', title: 'Sign-in service temporarily unavailable', description: 'The service that checks your sign-in could not be reached. Try again shortly; your saved workspace data is unchanged.' },
   auth_setup: { icon: 'shield', title: 'Sign-in setup needs attention', description: 'The sign-in service is not configured correctly. Ask your workspace administrator to check the authentication settings.' },
-  starting: { icon: 'refresh', title: 'Workspace is getting ready', description: 'The service is running, but its data is not ready yet. Please wait while we check again.' },
-  maintenance: { icon: 'compass', title: 'Workspace maintenance', description: 'The workspace is temporarily paused for maintenance. Your draft stays in this tab while you wait.' },
+  starting: { icon: 'refresh', title: 'MAGI is getting ready', description: 'The service is running, but its data is not ready yet. Please wait while we check again.' },
+  maintenance: { icon: 'compass', title: 'MAGI is under maintenance', description: 'Your draft stays in this tab while you wait.' },
   access: { icon: 'shield', title: 'Access could not be verified', description: 'Check access again. If this continues, contact your workspace administrator.' },
   forbidden: { icon: 'shield', title: 'Access is restricted', description: 'Your request is not allowed for this workspace. Contact your workspace administrator to check access.' },
   limited: { icon: 'activity', title: 'Too many requests', description: 'The service needs a short pause. Wait before trying this action again.' },

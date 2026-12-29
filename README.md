@@ -1,4 +1,4 @@
-# MAGI-AWS
+# MAGI
 
 Multi-Agent-Generation-IaC-for-AWS
 
@@ -32,7 +32,7 @@ make logs SERVICE=backend
 make down                # giữ volume và lịch sử
 ```
 
-Mở http://127.0.0.1:8088; API trực tiếp ở http://127.0.0.1:8000/docs.
+Mở http://127.0.0.1:8088 để trò chuyện và http://127.0.0.1:8089 để quản trị. API trực tiếp ở http://127.0.0.1:8000/docs.
 FE là bản React build phục vụ qua Nginx, `/api` proxy cùng origin tới BE.
 Hai Dockerfile chỉ cần checkout `app`; backend HTTP không cài hoặc khởi động engine.
 Các giá trị `.env` phát triển cũ không được tự dùng làm model cho Compose.
@@ -78,14 +78,14 @@ Không dùng `down -v` nếu cần giữ dữ liệu. Stack test tích hợp cũ
 ## Docker test stack
 
 Run `python3 scripts/docker-stack.py build --wsl Ubuntu`, then
-`python3 scripts/docker-stack.py up --wsl Ubuntu`. Open http://127.0.0.1:8088/.
+`python3 scripts/docker-stack.py up --wsl Ubuntu`. Open http://127.0.0.1:8088/ for chat and http://127.0.0.1:8089/ for administration.
 The stack includes PostgreSQL, a separate generation engine, Terraform MCP and
 AWS API MCP, plus official AWS Knowledge access. Run
 `python3 scripts/docker-stack.py test --wsl Ubuntu` for containerized tests.
 See [Docker and MCP](docs/docker-and-mcp.md) for configuration and limits, and
 [code organization](docs/code-organization.md) for the revised module layout.
 
-## Run locally on one port
+## Run the workspace and admin app locally
 
 With `uv`, Node.js, and npm installed, set up dependencies from this repository's root:
 
@@ -110,10 +110,10 @@ Build the frontend and start the web app separately. Use Node.js 22.12+ (require
 npm run build
 
 # From app/backend
-.venv/bin/python -m iac_studio
+.venv/bin/python -m iac_studio --admin-port 8002
 ```
 
-Open `http://127.0.0.1:8000`. The default fixture model runs offline. Without an
+Open `http://127.0.0.1:8000` for chat and `http://127.0.0.1:8002` for administration. The default fixture model runs offline. Without an
 engine, chat can explain AWS choices and saves its history; generation and inspection
 report `ENGINE_NOT_CONFIGURED`. Enable `http` or `embedded` below to generate Terraform.
 Then request a private S3 bucket with versioning, answer the region question, and
@@ -121,7 +121,7 @@ inspect Architecture, Terraform or Checklist. Click a diagram resource and use
 **Ask MAGI** or **Add to chat**. Resource images come from the
 [AWS Architecture Icons package](https://aws.amazon.com/architecture/icons/).
 
-New diagrams follow the [MAGI-AWS generation architecture](../multi-agent-system/docs/architecture-v2.md). The preview uses the official draw.io viewer hosted with the app, so it can render the generated XML without contacting a third-party diagram server.
+New diagrams follow the [MAGI generation architecture](../multi-agent-system/docs/architecture-v2.md). The preview uses the official draw.io viewer hosted with the app, so it can render the generated XML without contacting a third-party diagram server.
 
 From `backend/`, the app stores conversations and last observed run context in
 `app/.iac-agent/runs.sqlite`. Override it with `--db` or `IAC_DATABASE`. In HTTP mode,
@@ -151,7 +151,7 @@ Start the app from `app/backend/`:
 ```bash
 IAC_ENGINE_MODE=http IAC_ENGINE_URL=http://127.0.0.1:8001 \
   IAC_ENGINE_TOKEN=local-engine-token IAC_LLM_PROVIDER=fixture \
-  .venv/bin/python -m iac_studio --port 8000
+  .venv/bin/python -m iac_studio --port 8000 --admin-port 8002
 ```
 
 Alternatively put the three engine variables in `backend/.env`. `IAC_ENGINE_TOKEN`
@@ -173,11 +173,13 @@ The UI checks the connection again; it never resubmits generation automatically.
 
 ## Develop the frontend
 
+Run `npm run dev` for the workspace on port 5173 and `npm run dev:admin` for the admin app on port 5174. The admin proxy targets port 8002.
+
 Run these commands in separate terminals.
 
 ```bash
 # app/backend
-IAC_ALLOWED_ORIGIN=http://127.0.0.1:5173 .venv/bin/python -m iac_studio --api-only
+IAC_ALLOWED_ORIGIN=http://127.0.0.1:5173 .venv/bin/python -m iac_studio --api-only --admin-port 8002
 
 # app/frontend
 npm run dev
@@ -270,9 +272,8 @@ The UI uses a 16px base size, 17px conversation text and 16px message inputs.
 Navigation, controls, workspace tabs and mobile layouts scale with the larger type.
 The dashboard sidebar can collapse to an icon rail and temporarily expand on
 hover or keyboard focus without moving the page. The collapse preference survives
-reloads; mobile keeps a full-width navigation drawer. Observability subpages have
-hash URLs such as `#/observability/metrics`, support browser Back/Forward and remain
-selected after reload. Breadcrumbs navigate to parent views.
+reloads. Mobile keeps a full-width navigation drawer. Admin URLs such as
+`#/metrics` support browser Back/Forward and remain selected after reload.
 
 Press `/` or `Ctrl/Cmd+K` to search pages, actions and saved conversations. Use
 Up/Down and Enter to choose a result, or Escape/click outside to dismiss. Plain
@@ -284,8 +285,8 @@ current [Kumo sidebar](https://kumo-ui.com/components/sidebar/),
 with the app's own blue palette. Run `npm run test:navigation` for the navigation
 and keyboard regressions.
 
-Administrators can open **Observability** from the sidebar (or mobile navigation) for five screens:
-Overview, Traces, Metrics, Logs and Connections. Trace selection/timeline/metadata,
+The separate admin app has six screens. The workspace has no admin routes for operations, status or MCP.
+Overview, Activity, Traces, Metrics, Logs and Connections are available to administrators. Trace selection/timeline/metadata,
 metric ranges and log search/level filters are interactive sample layouts. Connections
 show read-only server-managed configuration.
 Traces, charts and logs start with an empty state; **Preview sample data** switches

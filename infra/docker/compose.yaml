@@ -57,7 +57,7 @@ services:
       retries: 20
   app:
     image: magi-aws:test
-    command: ['python', '-m', 'iac_studio', '--host', '0.0.0.0', '--port', '8000', '--db', '/data/app.sqlite', '--frontend', '/opt/frontend']
+    command: ['python', '-m', 'iac_studio', '--host', '0.0.0.0', '--port', '8000', '--admin-port', '8002', '--admin-frontend', '/opt/frontend-admin', '--db', '/data/app.sqlite', '--frontend', '/opt/frontend']
     environment:
       IAC_ENGINE_MODE: http
       IAC_ENGINE_URL: http://engine:8000
@@ -67,7 +67,8 @@ services:
       IAC_LLM_PROVIDER: fixture
       IAC_AUTH_PROVIDER: disabled
       IAC_ALLOWED_HOSTS: 127.0.0.1,localhost,app
-    ports: ['127.0.0.1:8088:8000']
+      IAC_ADMIN_ALLOWED_HOSTS: 127.0.0.1,localhost,app
+    ports: ['127.0.0.1:8088:8000', '127.0.0.1:8089:8002']
     volumes: ['app-data:/data']
     depends_on:
       postgres: {condition: service_healthy}
@@ -83,6 +84,7 @@ services:
     environment:
       IAC_TEST_POSTGRES_URL: postgresql://magi:${POSTGRES_PASSWORD:-magi_test_only}@postgres:5432/magi
       IAC_TEST_APP_URL: http://app:8000
+      IAC_TEST_ADMIN_URL: http://app:8002
       IAC_AUTH_PROVIDER: disabled
       IAC_LLM_PROVIDER: fixture
       IAC_VALIDATION: catalog

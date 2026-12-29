@@ -35,11 +35,11 @@ for (const theme of ['light', 'dark']) test(`${theme} theme keeps EN/VI navigati
       await page.addInitScript(value=>{localStorage.setItem('magi.language',value);},language);
       for (const [width,height] of [[320,700],[390,420],[768,1024],[844,390],[1440,900]]) {
         await page.setViewportSize({width,height});
-        for (const hash of ['#/assistant','#/observability/connections','#/observability/metrics']) {
-          await page.goto(fixture.baseURL+'/'+hash);
-          await page.locator('.layout[data-connection="ready"]').waitFor();
+        for (const hash of ['#/assistant','#/connections','#/metrics']) {
+          await page.goto((hash==='#/assistant'?fixture.baseURL:fixture.adminURL)+'/'+hash);
+          await page.locator('[data-connection="ready"]').waitFor();
           assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width,`${language} ${width} ${hash}`);
-          const controls=await page.locator('.topbar button:visible,.topbar [role=combobox]').evaluateAll(elements=>elements.map(element=>{
+          const controls=await page.locator(':is(.topbar,.admin-topbar) button:visible,:is(.topbar,.admin-topbar) [role=combobox]').evaluateAll(elements=>elements.map(element=>{
             const box=element.getBoundingClientRect();return {left:box.left,right:box.right,top:box.top,bottom:box.bottom};
           }));
           assert.ok(controls.every(box=>box.left>=0 && box.right<=width && box.top>=0 && box.bottom<=height),`${language} ${width} ${hash} toolbar ${JSON.stringify(controls)}`);
@@ -59,7 +59,7 @@ test('MCP Connections reports actual probes and checks AWS account only on expli
       {id:'aws-knowledge',configured:true,status:'down',account_verified:false},
       {id:'aws-api',configured:true,status:'up',account_verified:false}]}}));
     await page.route('**/api/v1/integrations/mcp/aws-identity',route=>{identityCalls++;return route.fulfill({status:503,json:{error:{code:'AWS_IDENTITY_UNVERIFIED'}}});});
-    await page.goto(fixture.baseURL+'/#/observability/connections');
+    await page.goto(fixture.adminURL+'/#/connections');
     const section=page.getByRole('region',{name:'MCP connections',exact:true});
     await section.getByText('Connection unavailable',{exact:true}).waitFor();
     assert.equal(identityCalls,0);
@@ -85,7 +85,7 @@ test('starter actions provide hover and press feedback while preserving an edita
     await page.mouse.down();
     assert.notEqual(await starter.evaluate(element=>getComputedStyle(element).transform),'none');
     await page.mouse.up();
-    assert.match(await page.getByRole('textbox',{name:'Message MAGI-AWS'}).inputValue(),/S3/);
+    assert.match(await page.getByRole('textbox',{name:'Message MAGI'}).inputValue(),/S3/);
     assert.equal(await page.locator('.chat-turn').count(),0);
   } finally {await page.close();}
 });
@@ -95,7 +95,7 @@ test('overview scrolling stays inside its panel with no empty document area belo
   try {
     for (const [width,height] of [[1920,1080],[1440,900],[768,1024],[390,420],[320,700]]) {
       await page.setViewportSize({width,height});
-      await page.goto(fixture.baseURL+'/#/observability/overview');
+      await page.goto(fixture.adminURL+'/#/overview');
       await page.locator('.system-check').first().waitFor();
       const area=page.locator('.operations-page');
       await area.evaluate(element=>{element.scrollTop=element.scrollHeight;});

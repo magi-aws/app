@@ -47,7 +47,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     });
     await page.goto(baseURL);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     assert.equal(new URL(page.url()).searchParams.has('code'), false);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
@@ -71,7 +71,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.equal((await request(zip, bob.access_token)).status, 404);
     assert.equal((await request('conversations/' + id, bob.access_token)).status, 404);
     assert.equal((await request('conversations/' + id, alice.id_token)).status, 401);
-    assert.equal((await request('operations', alice.access_token)).status, 403);
+    assert.equal((await request('operations', alice.access_token)).status, 404);
     await page.getByLabel('Account', { exact: true }).click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();

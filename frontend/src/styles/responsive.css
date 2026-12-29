@@ -15,9 +15,6 @@ button, input, select, textarea { max-width: 100%; }
 .card-head, .card-head .actions { flex-wrap: wrap; }
 .code, .code-diff, .xml-source { max-width: 100%; }
 .service-state { background: var(--surface); border-color: var(--line); }
-.operations-page { overscroll-behavior: contain; scrollbar-gutter: stable; }
-.operations-page > * { max-width: 1360px; margin-inline: auto; }
-.operations-page:has(.logs-screen) > *, .operations-page:has(.metric-grid) > * { max-width: none; }
 .result { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 0; border-radius: 0; }
 .result > .tabs, .result > .progress { flex-shrink: 0; }
 .workspace-view { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1; min-height: 0; padding: 0; overflow: hidden; }
@@ -38,7 +35,6 @@ button, input, select, textarea { max-width: 100%; }
 @media (max-width: 1050px) {
   .topbar-start { flex: 1; overflow: hidden; }
   .breadcrumb { min-width: 0; overflow: hidden; }
-  .breadcrumb > strong { overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 850px) {
   .workspace-loading .result { display: none; }

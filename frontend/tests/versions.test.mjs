@@ -9,7 +9,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
     await page.goto(fixture.baseURL);
-    const input = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.badge.status-succeeded').waitFor();
@@ -54,7 +54,7 @@ test('open history follows new versions until the user chooses a comparison', as
     const base = page.getByLabel('Compare code version', { exact: true });
     const options = version.locator('option');
     const generate = async (city) => {
-      await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
+      await page.getByRole('textbox', { name: 'Message MAGI' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await generate('Tokyo');

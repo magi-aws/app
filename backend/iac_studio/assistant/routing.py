@@ -329,9 +329,13 @@ class IntentRouter:
                 "Mình có thể cùng bạn thiết kế nhu cầu này. Các máy/dịch vụ dùng để làm gì và ai cần truy cập? Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó."
                 if vi else "I can help design this infrastructure. What will the services do, and who needs access? The generator cannot build the complete design yet.",
             )
-        if re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean):
+        website = re.search(r"\b(?:web(?:site|shop)?|landing page|blog|online shop)\b", clean)
+        storage = re.search(r"\b(?:store|save|keep|luu(?: tru)?) (?:my )?(?:files?|tep)\b", clean)
+        if storage or re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean) or (
+            website and re.search(r"\b(make|want|lam|host|deploy)\b", clean)
+        ):
             task = text
-            if re.search(r"\b(cai do|that|it)\b", clean) and not re.search(
+            if not website and re.search(r"\b(cai do|that|it)\b", clean) and not re.search(
                 r"\b(s3|bucket|ec2|vpc|website)\b", clean
             ):
                 discussed = " ".join(

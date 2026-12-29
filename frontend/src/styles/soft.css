@@ -2,12 +2,12 @@
    Shape and depth live here; layout stays in the files above. */
 
 /* Brand */
-.brand-link { stroke: #4cc3ff; }
-.brand-left { stroke: #0866ff; opacity: .88; }
-.brand-right { stroke: #6b4dff; opacity: .88; }
-[data-theme=dark] .brand-link { stroke: #7dd3fc; }
-[data-theme=dark] .brand-left { stroke: #3d86ff; }
-[data-theme=dark] .brand-right { stroke: #8b70ff; }
+.brand-cloud { fill: #0b0d12; }
+.brand-prompt { stroke: #fff; }
+.brand-spark { fill: #6b4dff; stroke: #6b4dff; }
+[data-theme=dark] .brand-cloud { fill: #fff; }
+[data-theme=dark] .brand-prompt { stroke: #0b0d12; }
+[data-theme=dark] .brand-spark { fill: #a78bfa; stroke: #a78bfa; }
 .brand .brand-mark, .chat-empty .welcome-mark { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
 .brand strong { font-size: 1.0625rem; font-weight: 700; }
 
@@ -30,14 +30,13 @@
 /* Sidebar and top bar share the page's ground instead of being boxed in. */
 .sidebar { border-right: 0; }
 .brand, .topbar { border-bottom: 0; background: transparent; }
-.brand-mark, .welcome-mark, .assistant-avatar, .workspace-identity > span { border: 0; border-radius: 12px; box-shadow: var(--panel-shadow); }
+.brand-mark, .welcome-mark, .assistant-avatar { border: 0; border-radius: 12px; box-shadow: var(--panel-shadow); }
 .assistant-avatar { border-radius: 50%; }
 .sidebar-search { margin-bottom: 14px; border-color: transparent; border-radius: var(--pill); padding-inline: 14px; box-shadow: var(--panel-shadow); }
 .new-run { justify-content: center; border-color: transparent; background: var(--accent-soft); color: var(--primary-hover); font-weight: 600; }
 .new-chat-shortcut { display: none; }
-:is(.sidebar-current, .recent-run, .guide-link, .sidebar-collapse, .sidebar-subnav button) { border-radius: 14px; }
+:is(.recent-run, .guide-link, .sidebar-collapse) { border-radius: 14px; }
 .sidebar-collapse { border-color: transparent; }
-.workspace-identity { border-top: 0; }
 .topbar .picker { background: transparent; }
 .topbar .picker:is(:hover, [aria-expanded=true]) { background: var(--hover); }
 

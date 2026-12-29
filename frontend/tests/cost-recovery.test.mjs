@@ -65,7 +65,7 @@ test('website choices explain region and instance resources and keep the selecte
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     await page.goto(fixture.baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create a server for my website.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a server for my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('Next.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();

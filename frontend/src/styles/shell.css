@@ -5,8 +5,6 @@
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--primary); }
 .brand-mark .icon { width: 21px; height: 21px; }
 .brand strong { color: var(--ink); font-size: var(--body); font-weight: 650; letter-spacing: -.035em; }
-.brand strong > span { color: var(--muted); font-weight: 400; }
-.brand small { display: block; margin-top: 1px; font-size: var(--caption); color: var(--muted); }
 .sidebar-close { display: none; }
 .sidebar-search, .sidebar-collapse { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); text-align: left; font-size: var(--body); }
 .sidebar-search { flex-shrink: 0; margin: 16px 0 10px; }
@@ -16,20 +14,6 @@
 .new-run:hover:not(:disabled) { color: var(--on-primary); background: var(--primary-hover); border-color: var(--primary-hover); }
 .new-chat-shortcut { margin-left: auto; opacity: .7; }
 .sidebar-label { display: flex; justify-content: space-between; padding-inline: 10px; color: var(--muted); font-size: var(--caption); font-weight: 500; line-height: 1.5; }
-.sidebar-section { flex-shrink: 0; }
-.sidebar-section > .sidebar-label { margin-bottom: 6px; }
-.sidebar-current { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--muted); text-align: left; font-size: var(--body); font-weight: 500; }
-.sidebar-current:hover, .sidebar-subnav button:hover { background: var(--hover); color: var(--ink); }
-.sidebar-current[aria-current='page'] { background: var(--accent-soft); color: var(--primary-hover); font-weight: 600; }
-.sidebar-group-heading { display: flex; align-items: stretch; gap: 2px; margin-top: 3px; }
-.sidebar-group-heading > .sidebar-current { flex: 1; min-width: 0; }
-.sidebar-group-toggle { display: grid; place-items: center; flex: 0 0 30px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
-.sidebar-group-toggle:hover { background: var(--hover); color: var(--ink); }
-.sidebar-group-toggle > .icon { transition: transform .16s; }
-.sidebar-group-toggle[aria-expanded='true'] > .icon { transform: rotate(90deg); }
-.sidebar-subnav { display: grid; gap: 2px; margin: 4px 0 0 19px; padding: 2px 0 2px 11px; border-left: 1px solid var(--line-strong); }
-.sidebar-subnav button { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 36px; padding: 6px 9px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); text-align: left; font-size: var(--body); }
-.sidebar-subnav button[aria-current='page'] { color: var(--primary-hover); background: var(--accent-soft); font-weight: 500; }
 .recent { flex: 1; min-height: 56px; margin-top: 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .recent h2 { margin-bottom: 10px; }
 .history-empty { margin: 0 4px; padding: 13px 8px; color: var(--muted); }
@@ -43,22 +27,15 @@
 .recent-copy small { display: block; margin-top: 3px; font-size: var(--caption); color: var(--muted); }
 .recent-run:hover { color: var(--ink); background: var(--hover); }
 .recent-run[aria-current] { background: var(--accent-soft); color: var(--primary-hover); }
+.sidebar-account { padding: 10px; color: var(--muted); font-size: var(--control); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sidebar-bottom { flex-shrink: 0; padding-top: 12px; }
 .sidebar-collapse { gap: var(--sm); font-size: var(--control); margin-bottom: 9px; border-color: transparent; background: transparent; }
 .sidebar-nav-label { min-width: 0; }
-.workspace-identity { display: flex; align-items: center; gap: 9px; padding: 14px 6px 2px; border-top: 1px solid var(--line); }
-.workspace-identity > span { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); background: var(--surface); }
-.workspace-identity strong { display: block; color: var(--ink); font-size: var(--control); font-weight: 500; }
-.workspace-identity small { display: block; margin-top: 2px; font-size: var(--caption); color: var(--muted); }
 .shell { display: flex; flex-direction: column; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; background: var(--page); }
 .topbar { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; gap: 16px; height: var(--bar); padding: 0 var(--lg); border-bottom: 1px solid var(--line); background: var(--surface); }
 .topbar-start, .topbar-actions { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .breadcrumb { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--muted); font-size: var(--body); }
-.breadcrumb > .icon:first-child { color: var(--subtle); }
-.breadcrumb :is(h1, strong) { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: var(--body); font-weight: 500; white-space: nowrap; }
-.breadcrumb-root, .breadcrumb-parent { padding: 3px 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font-size: var(--body); white-space: nowrap; }
-.breadcrumb-root:hover, .breadcrumb-parent:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-.breadcrumb > .icon:not(:first-child) { color: var(--subtle); width: 10px; }
+.breadcrumb h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: var(--body); font-weight: 500; white-space: nowrap; }
 .connection-status { gap: 7px; padding: 0; background: transparent; font-size: var(--caption); font-weight: 500; }
 .connection-status i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .connection-status.status-idle { color: var(--success); }
@@ -78,10 +55,8 @@
   .layout[data-sidebar-collapsed='true'] { grid-template-columns: 64px minmax(0, 1fr); }
   .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) { padding-inline: 9px; }
   .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) .brand { margin-inline: -9px; padding-inline: 16px; }
-  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.brand-copy, .sidebar-nav-label, .sidebar-label, .new-chat-shortcut, .sidebar-search > span, .sidebar-search > kbd, .sidebar-collapse > kbd, .sidebar-group-toggle, .sidebar-subnav, .recent) { display: none; }
-  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) .sidebar-group-heading { display: block; }
+  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.brand-copy, .sidebar-nav-label, .sidebar-label, .new-chat-shortcut, .sidebar-search > span, .sidebar-search > kbd, .sidebar-collapse > kbd, .recent) { display: none; }
   .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) .sidebar-bottom { margin-top: auto; }
-  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) .workspace-identity { justify-content: center; padding-inline: 0; }
   .layout[data-sidebar-collapsed='true'] .sidebar-collapse > .icon { transform: rotate(180deg); }
   .layout[data-sidebar-collapsed='true'] .sidebar.is-peeking { position: relative; z-index: 25; width: 236px; }
 }
@@ -97,8 +72,6 @@
   .navigation-backdrop { display: block; position: fixed; inset: 0; z-index: 29; border: 0; background: var(--backdrop); }
   .menu-toggle, .topbar-search { display: inline-flex; }
   .sidebar-collapse { display: none; }
-  .sidebar-current, .sidebar-subnav button, .sidebar-group-toggle { min-height: 44px; }
-  .breadcrumb-root, .breadcrumb > .icon:first-child, .breadcrumb > .icon:nth-child(3) { display: none; }
 }
 @media (max-width: 850px) {
   .workspace-panels { display: flex; flex-direction: column; }
@@ -156,7 +129,5 @@
 }
 
 /* Keep navigation labels on one line and status text clear of the help button. */
-.sidebar-group-heading > .sidebar-current { padding-right: 0; white-space: nowrap; }
-.sidebar-group-toggle { flex-basis: 24px; }
 .connection-status { margin-inline: var(--xs) var(--sm); }
 .brand strong { letter-spacing: -.01em; }

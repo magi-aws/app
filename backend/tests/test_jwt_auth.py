@@ -158,10 +158,11 @@ class JwksTests(unittest.TestCase):
         }, clear=True):
             state['keys'] = [self.key(self.rsa, 'rsa-one', 'RS256')]
             token = self.token(url)
-            with serve(create_web_app(Path(directory) / 'app.sqlite', None)) as base:
+            app = create_web_app(Path(directory) / 'app.sqlite', None)
+            with serve(app) as base, serve(app.state.admin) as admin:
                 self.assertEqual('user', call(base, '/api/v1/ready', token=token)[1]['role'])
                 status, value = call(base, '/api/v1/conversations', {'text': 'What is S3?'}, token=token)
                 self.assertEqual(200, status)
                 self.assertEqual(value['conversation_id'], call(base, '/api/v1/conversations', token=token)[1]['conversations'][0]['id'])
-                self.assertEqual(403, call(base, '/api/v1/status', token=token)[0])
+                self.assertEqual(403, call(admin, '/api/v1/status', token=token)[0])
                 self.assertEqual(1, len(state['requests']))

@@ -9,13 +9,14 @@ import time
 import urllib.request
 import uuid
 
+ADMIN = os.getenv('IAC_TEST_ADMIN_URL', 'http://127.0.0.1:8089').rstrip('/')
 BASE = os.environ.get("IAC_TEST_APP_URL", "http://127.0.0.1:8088")
 
 
-def call(path, body=None):
+def call(path, body=None, *, base=BASE):
     payload = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(
-        BASE + path,
+        base + path,
         data=payload,
         headers={
             "Content-Type": "application/json",
@@ -47,12 +48,12 @@ def settled(value):
 
 
 assert call("/api/v1/ready")["status"] == "ready"
-operations = call("/api/v1/operations")
+operations = call("/api/v1/operations", base=ADMIN)
 assert operations["app"]["storage"] == "PostgreSQL"
 # A standalone invocation must also refuse a live provider before sending test prompts.
 assert operations["app"]["provider"] == "fixture", "Smoke tests require the fixture app provider."
 assert operations["engine"]["report"]["provider"] == "fixture", "Smoke tests require the fixture engine provider."
-checks = call("/api/v1/integrations/mcp")["checks"]
+checks = call("/api/v1/integrations/mcp", base=ADMIN)["checks"]
 assert len(checks) == 3 and all(item["status"] == "up" for item in checks), checks
 value = settled(
     call(

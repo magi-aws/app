@@ -181,9 +181,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     }
     await inspector.getByRole('button', { name: 'Security settings', exact: false }).click();
-    assert.match(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), /security settings declared/);
+    assert.match(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), /security settings declared/);
     await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     assert.ok((await composer.inputValue()).includes(example.expected.selected));
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     await page.screenshot({ path: join(output, file('ask.png')) });
@@ -226,9 +226,9 @@ after(async () => {
       passed: outcomes.filter((item) => item.passed).length, total: outcomes.length,
       aws_resources_created: false, live_llm_calls: false, cases: outcomes };
     await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
-    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>MAGI-AWS · Architecture checks</title>
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>MAGI · Architecture checks</title>
       <style>body{margin:0;padding:35px;background:#f2f7ff;color:#29486e;font:14px/1.6 system-ui,sans-serif}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:25px}h1{margin:0;font-size:28px;letter-spacing:-1px}header p{margin:5px 0;color:#7089ab}.badge{padding:8px 14px;border:1px solid #d2e4ff;border-radius:20px;background:#e4efff;color:#4d7dba}main{display:grid;grid-template-columns:1fr 1fr;gap:22px}article{padding:20px;border:1px solid #dce7f7;border-radius:16px;background:white}h2{font-size:17px;margin:0 0 5px}article p{color:#7890af;font-size:12px;margin:0 0 10px}img{display:block;width:100%;height:340px;object-fit:contain;border-radius:8px}footer{margin-top:25px;font-size:12px;color:#7f94b2}a{color:#4f80bf}</style>
-      <header><div><h1>Four ideas. Real Terraform. Clickable architecture.</h1><p>MAGI-AWS · Light blue workspace · Draw.io AWS shapes</p></div><span class="badge">${report.passed} / ${report.total} passed</span></header>
+      <header><div><h1>Four ideas. Real Terraform. Clickable architecture.</h1><p>MAGI · Light blue workspace · Draw.io AWS shapes</p></div><span class="badge">${report.passed} / ${report.total} passed</span></header>
       <main>${outcomes.map((item, index) => `<article><h2>0${index + 1} · ${escape(item.title)}</h2><p>${escape(item.region || '')} · ${item.nodes || 0} resources · ${item.passed ? 'PASS' : 'FAIL'}</p>${item.screenshots ? `<a href="${escape(item.screenshots.workspace)}"><img src="${escape(item.screenshots.diagram)}" alt="${escape(item.title)}"></a><a href="${escape(item.screenshots.ask)}">View resource question →</a>` : `<p>${escape(item.error)}</p>`}</article>`).join('')}</main>
       <footer>Generated and checked with the offline fixture. No AWS resources deployed. Arrows represent Terraform references; they do not prove network reachability. Full evidence: report.json.</footer></html>`;
     await writeFile(join(output, 'index.html'), html);

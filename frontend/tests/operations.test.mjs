@@ -10,13 +10,11 @@ const output = fileURLToPath(new URL(`../../.iac-agent/ui-refresh/${new Date().t
 before(async () => { await mkdir(output, { recursive: true }); fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); console.log(`UI previews: ${output}`); });
 
-async function openOperations(page) {
-  await page.locator('.layout[data-connection="ready"]').waitFor();
-  const button = page.getByRole('button', { name: 'Observability', exact: true });
-  if (!await button.isVisible()) await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
-  await button.click();
-  await page.getByRole('heading', { name: 'Your observability stack', exact: true }).waitFor();
+async function openAdmin(page, view = 'overview') {
+  await page.goto(fixture.adminURL + '/#/' + view);
+  await page.locator('.admin[data-connection="ready"]').waitFor();
 }
+const sections = (page) => page.getByRole('navigation', { name: 'Admin sections' });
 
 async function noOverflow(page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width,
@@ -36,9 +34,8 @@ test('configured Langfuse shows real saved trace links and fits mobile without t
       data.events = [{ conversation_id: conversationId, trace_id: traceId, at: '2026-12-02T12:00:00Z', action: 'advise', source: 'model', elapsed_ms: 123 }];
       await route.fulfill({ json: data });
     });
-    await page.goto(fixture.baseURL);
-    await openOperations(page);
-    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Traces', exact: true }).click();
+    await openAdmin(page);
+    await sections(page).getByRole('button', { name: 'Traces', exact: true }).click();
     const region = page.getByRole('region', { name: 'Trace explorer' });
     await region.getByRole('heading', { name: 'Langfuse traces', exact: true }).waitFor();
     assert.equal(await region.getByRole('link', { name: 'Open Langfuse', exact: true }).getAttribute('href'), 'http://localhost:3000/project/magi-local');
@@ -62,10 +59,10 @@ test('LangSmith shows its dashboard and saved trace IDs without inventing provid
       data.events = [{ conversation_id: 'd'.repeat(32), trace_id: traceId, at: '2026-12-03T12:00:00Z', action: 'generate', source: 'fixture', elapsed_ms: 123 }];
       await route.fulfill({ json: data });
     });
-    await page.goto(fixture.baseURL);
-    await openOperations(page);
-    await page.getByRole('heading', { name: 'LangSmith', exact: true }).waitFor();
-    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Traces', exact: true }).click();
+    await openAdmin(page);
+    await sections(page).getByRole('button', { name: 'Connections', exact: true }).click();
+    await page.getByRole('heading', { name: 'LangSmith', exact: true }).first().waitFor();
+    await sections(page).getByRole('button', { name: 'Traces', exact: true }).click();
     const region = page.getByRole('region', { name: 'Trace explorer' });
     await region.getByRole('heading', { name: 'LangSmith traces', exact: true }).waitFor();
     assert.equal(await region.getByRole('link', { name: 'Open LangSmith', exact: true }).getAttribute('href'), 'https://smith.langchain.com');
@@ -78,13 +75,13 @@ test('LangSmith shows its dashboard and saved trace IDs without inventing provid
   } finally { await page.close(); }
 });
 
-test('larger chat type, navigation and activity preserve the conversation draft', { timeout: 60_000 }, async () => {
+test('larger chat type is readable, and the admin app lists the activity without its content', { timeout: 60_000 }, async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.goto(fixture.baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
@@ -93,9 +90,13 @@ test('larger chat type, navigation and activity preserve the conversation draft'
     assert.ok(await page.locator('.assistant-turn .message-body').evaluate((element) => parseFloat(getComputedStyle(element).fontSize)) >= 16);
     assert.ok((await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()).height >= 44);
     await page.screenshot({ path: join(output, 'desktop-chat.png') });
-    await openOperations(page);
-    await page.getByRole('button', { name: 'AWS advice', exact: false }).click();
-    await page.getByRole('button', { name: 'Open conversation', exact: false }).click();
+    const admin = await fixture.browser.newPage();
+    try {
+      await admin.goto(fixture.adminURL + '/#/activity');
+      await admin.getByRole('button', { name: 'AWS advice', exact: false }).first().click();
+      await admin.locator('.activity-detail').waitFor();
+      assert.equal(await admin.getByText('EC2 và ECS', { exact: false }).count(), 0);
+    } finally { await admin.close(); }
     assert.equal(await composer.inputValue(), 'My unfinished message');
     await page.setViewportSize({ width: 390, height: 844 });
     await noOverflow(page);
@@ -110,8 +111,7 @@ test('live system checks refresh, expose dependency failures and mark stale resu
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   try {
     await page.clock.install();
-    await page.goto(fixture.baseURL);
-    await openOperations(page);
+    await openAdmin(page);
     const panel = page.getByRole('region', { name: 'Live system status' });
     await panel.waitFor();
     assert.equal(await panel.locator('.system-check').count(), 7);
@@ -156,8 +156,7 @@ test('system status recovers automatically when the initial backend request fail
       if (unavailable) return route.fulfill({ status: 503, json: { error: { code: 'STATUS_UNAVAILABLE' } } });
       await route.continue();
     });
-    await page.goto(fixture.baseURL);
-    await page.getByRole('button', { name: 'Observability', exact: true }).click();
+    await page.goto(fixture.adminURL);
     await page.getByRole('alert').waitFor();
     unavailable = false;
     await page.clock.runFor(30_000);
@@ -179,7 +178,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       assert.ok(log.height >= 80, `${width}×${height}: space to read messages`);
       assert.ok(heading.y >= log.y && heading.y + heading.height <= log.y + log.height,
         `${width}×${height}: welcome heading is visible without scrolling`);
-      const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+      const composer = page.getByRole('textbox', { name: 'Message MAGI' });
       await composer.fill('My unfinished message');
       const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox();
       assert.ok(send.y >= 0 && send.y + send.height <= height, `${width}×${height}: Send stays on screen`);
@@ -206,12 +205,11 @@ test('design previews support trace selection, metrics ranges, log filters and s
   const errors = [], external = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => {
-    if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== fixture.baseURL) external.push(request.url());
+    if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== fixture.adminURL) external.push(request.url());
   });
   try {
-    await page.goto(fixture.baseURL);
-    await openOperations(page);
-    const views = page.getByRole('navigation', { name: 'Observability views' });
+    await openAdmin(page);
+    const views = sections(page);
     await views.getByRole('button', { name: 'Traces', exact: true }).click();
     await page.getByRole('heading', { name: 'No trace source connected', exact: true }).waitFor();
     assert.equal(await page.locator('.trace-row').count(), 0);
@@ -242,13 +240,12 @@ test('design previews support trace selection, metrics ranges, log filters and s
 });
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
-  test(`all observability layouts fit ${viewport.width}px`, { timeout: 60_000 }, async () => {
+  test(`all admin layouts fit ${viewport.width}px`, { timeout: 60_000 }, async () => {
     const page = await fixture.browser.newPage({ viewport, reducedMotion: 'reduce' });
     try {
-      await page.goto(fixture.baseURL);
-      await openOperations(page);
-      const views = page.getByRole('navigation', { name: 'Observability views' });
-      for (const view of ['Overview', 'Traces', 'Metrics', 'Logs', 'Connections']) {
+      await openAdmin(page);
+      const views = sections(page);
+      for (const view of ['Overview', 'Activity', 'Traces', 'Metrics', 'Logs', 'Connections']) {
         await views.getByRole('button', { name: view, exact: true }).click();
         if (view === 'Traces') await page.getByRole('button', { name: 'Preview sample data', exact: true }).click();
         await page.evaluate(() => document.fonts.ready);
@@ -262,7 +259,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 768, height: 102
 test('empty filtered telemetry keeps its controls and clears stale trace details', async () => {
   const page = await fixture.browser.newPage();
   try {
-    await page.goto(fixture.baseURL + '/#/observability/traces');
+    await page.goto(fixture.adminURL + '/#/traces');
     await page.getByRole('button', { name: 'View sample layout', exact: true }).click();
     const query = page.getByRole('textbox', { name: 'Search traces', exact: true });
     await query.fill('no-matching-trace');
@@ -271,10 +268,25 @@ test('empty filtered telemetry keeps its controls and clears stale trace details
     assert.equal(await query.inputValue(), 'no-matching-trace');
     await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
     assert.equal(await page.locator('.trace-row').count(), 3);
-    await page.getByRole('navigation', { name: 'Observability views' }).getByRole('button', { name: 'Logs', exact: true }).click();
+    await sections(page).getByRole('button', { name: 'Logs', exact: true }).click();
     await page.getByRole('textbox', { name: 'Search logs', exact: true }).fill('nothing-matches');
     await page.getByText('No sample logs match this filter.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
     assert.equal(await page.locator('.log-row').count(), 5);
+  } finally { await page.close(); }
+});
+
+test('admin navigation supports keyboard activation, Back and reload', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    await openAdmin(page);
+    const metrics = sections(page).getByRole('button', { name: 'Metrics', exact: true });
+    await metrics.press('Enter');
+    await page.getByRole('heading', { name: 'Metrics', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).hash, '#/metrics');
+    await sections(page).getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.goBack();
+    await page.reload();
+    await page.getByRole('heading', { name: 'Metrics', exact: true }).waitFor();
   } finally { await page.close(); }
 });

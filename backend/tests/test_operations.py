@@ -13,6 +13,23 @@ from test_engine_integration import call, serve
 
 
 class OperationsTests(unittest.TestCase):
+    def test_admin_cannot_read_even_a_known_conversation(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            'IAC_ENGINE_MODE': 'disabled', 'IAC_LLM_PROVIDER': 'fixture', 'IAC_ADMIN_API_TOKEN': 'app-test-token',
+        }, clear=True):
+            app = create_web_app(Path(directory) / 'app.sqlite', None)
+            with serve(app) as base, serve(app.state.admin) as admin:
+                text = 'What is S3? private-message-718'
+                _, conversation = call(base, '/api/v1/conversations', {'text': text})
+                path = '/api/v1/conversations/' + conversation['conversation_id']
+                self.assertEqual(200, call(base, path)[0])
+                for route in ('/api/v1/conversations', path, path + '/messages'):
+                    self.assertEqual(404, call(admin, route)[0])
+                for route in ('operations', 'status', 'ready'):
+                    status, result = call(admin, '/api/v1/' + route)
+                    self.assertEqual(200, status)
+                    self.assertNotIn(text, json.dumps(result))
+
     def test_saved_activity_counts_and_metadata_exclude_source_and_provider_keys(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
             'IAC_ENGINE_MODE': 'disabled', 'IAC_LLM_PROVIDER': 'fixture', 'IAC_ADMIN_API_TOKEN': 'app-test-token',
@@ -21,15 +38,15 @@ class OperationsTests(unittest.TestCase):
             'IAC_LOGS_DASHBOARD_URL': 'https://user:password@example.com/',
         }, clear=True):
             app = create_web_app(Path(directory) / 'app.sqlite', None)
-            with serve(app) as base:
-                self.assertEqual(401, call(base, '/api/v1/operations', token='wrong')[0])
-                status, value = call(base, '/api/v1/operations')
+            with serve(app) as base, serve(app.state.admin) as admin:
+                self.assertEqual(401, call(admin, '/api/v1/operations', token='wrong')[0])
+                status, value = call(admin, '/api/v1/operations')
                 self.assertEqual(200, status)
                 self.assertEqual(0, value['summary']['decisions'])
                 self.assertIsNone(value['summary']['average_route_ms'])
                 secret_text = 'S3 là gì? private-content-not-for-observability'
                 call(base, '/api/v1/conversations', {'text': secret_text})
-                _, value = call(base, '/api/v1/operations')
+                _, value = call(admin, '/api/v1/operations')
                 self.assertEqual(1, value['summary']['conversations'])
                 self.assertEqual(1, value['summary']['decisions'])
                 self.assertEqual(0, value['summary']['errors'])
@@ -51,8 +68,8 @@ class OperationsTests(unittest.TestCase):
             engine = create_app(RunService(RunStore(Path(directory) / 'engine.sqlite'), Workflow()), token='engine-test-token')
             with serve(engine) as upstream:
                 app = create_web_app(Path(directory) / 'app.sqlite', None, engine=HttpEngine(upstream, token='engine-test-token'))
-                with serve(app) as base:
-                    _, value = call(base, '/api/v1/operations')
+                with serve(app) as base, serve(app.state.admin) as admin:
+                    _, value = call(admin, '/api/v1/operations')
                     self.assertEqual('http', value['engine']['mode'])
                     self.assertIsNone(value['engine']['error'])
                     self.assertEqual('fixture', value['engine']['report']['provider'])
@@ -69,10 +86,10 @@ class SystemStatusTests(unittest.TestCase):
         }, clear=True):
             database = Path(directory) / 'app.sqlite'
             app = create_web_app(database, None)
-            with serve(app) as base:
-                self.assertEqual(401, call(base, '/api/v1/status', token='wrong')[0])
+            with serve(app) as base, serve(app.state.admin) as admin:
+                self.assertEqual(401, call(admin, '/api/v1/status', token='wrong')[0])
                 self.assertEqual(200, call(base, '/healthz', token='wrong')[0])
-                status, value = call(base, '/api/v1/status')
+                status, value = call(admin, '/api/v1/status')
                 self.assertEqual(200, status)
                 self.assertEqual('healthy', value['status'])
                 checks = {item['id']: item for item in value['checks']}
@@ -83,7 +100,7 @@ class SystemStatusTests(unittest.TestCase):
                 self.assertIsNotNone(checks['storage']['latency_ms'])
                 database.unlink()
                 for path in ('/api/v1/status', '/api/v1/operations'):
-                    status, value = call(base, path)
+                    status, value = call(admin, path)
                     self.assertEqual(200, status)
                     health = value if path.endswith('/status') else value['health']
                     self.assertEqual('degraded', health['status'])

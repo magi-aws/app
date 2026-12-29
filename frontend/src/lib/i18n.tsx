@@ -6,14 +6,14 @@ export type Language = 'en' | 'vi';
 export type Translate = (text: string, values?: Record<string, string | number>) => string;
 const I18nContext = createContext<{ language: Language; locale: string; t: Translate; setLanguage: (language: Language) => void } | null>(null);
 
-export function translate(text: string, language: Language, values?: Record<string, string | number>) {
+export function translate(text: string, language: Language, values?: Record<string, string | number>, translations?: Record<string, string>) {
   const key = text.trim();
-  const translated = language === 'vi' ? vi[key] ?? key : key;
+  const translated = language === 'vi' ? translations?.[key] ?? vi[key] ?? key : key;
   const result = text.replace(key, translated);
   return result.replace(/\{\{(\w+)\}\}/g, (match, name) => String(values?.[name] ?? match));
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({ children, translations }: { children: ReactNode; translations?: Record<string, string> }) {
   const [language, setLanguage] = useState<Language>(() => {
     try { const stored = localStorage.getItem('magi.language'); if (stored === 'vi' || stored === 'en') return stored; } catch { /* Use browser preference. */ }
     return navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
@@ -23,7 +23,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem('magi.language', language); } catch { /* Language works for this session. */ }
   }, [language]);
   const value = useMemo(() => ({ language, locale: language === 'vi' ? 'vi-VN' : 'en-US', setLanguage,
-    t: (text: string, values?: Record<string, string | number>) => translate(text, language, values) }), [language]);
+    t: (text: string, values?: Record<string, string | number>) => translate(text, language, values, translations) }), [language, translations]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

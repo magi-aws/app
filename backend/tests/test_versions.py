@@ -92,7 +92,7 @@ class VersionHTTPTests(unittest.TestCase):
                 self.assertEqual(200, status)
                 self.assertIn('ap-northeast-1', diff['diff'])
                 self.assertIn('ap-southeast-1', diff['diff'])
-                self.assertEqual(403, call(base, '/api/v1/operations')[0])
+                self.assertEqual(404, call(base, '/api/v1/operations')[0])
                 self.assertEqual('user', call(base, '/api/v1/ready')[1]['role'])
 
     def test_failed_auto_capture_preserves_completed_outputs_and_can_recover(self):

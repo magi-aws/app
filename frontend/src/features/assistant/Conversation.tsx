@@ -86,7 +86,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
       if (valid && !disabled) onSend(text.trim());
     }}>
       <div className="prompt-form">
-        <label className="visually-hidden" htmlFor="message">{waiting ? t("Your answer") : t("Message MAGI-AWS")}</label>
+        <label className="visually-hidden" htmlFor="message">{waiting ? t("Your answer") : t("Message MAGI")}</label>
         {attachments.length > 0 && <div className="context-chips" aria-label={t("Attached context")}>
           {attachments.map((reference, index) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference}
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
@@ -118,7 +118,7 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
     <article lang={replyLanguage} className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
       {assistant && <span className="assistant-avatar"><BrandMark size={18} /></span>}
       <div className="turn-content">
-        <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI-AWS' : t("You")}</strong>
+        <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI' : t("You")}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}

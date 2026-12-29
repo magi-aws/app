@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getMcpStatus, verifyAwsIdentity, type McpStatus } from '../../lib/api';
-import { useI18n } from '../../lib/i18n';
+import { getMcpStatus, verifyAwsIdentity, type McpStatus } from '../src/lib/api';
+import { useI18n } from '../src/lib/i18n';
 
 const names: Record<string, string> = { terraform: 'Terraform MCP', 'aws-knowledge': 'AWS Knowledge', 'aws-api': 'AWS API MCP' };
 export function McpConnections() {

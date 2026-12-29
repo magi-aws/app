@@ -28,6 +28,7 @@ EXCLUDED = {
     "__pycache__",
     ".aws",
     "dist",
+    "dist-admin",
 }
 APP_MODEL_SETTINGS = {
     "IAC_LLM_PROVIDER", "IAC_MODEL_ID", "IAC_MODEL_TIMEOUT", "IAC_MODEL_MAX_TOKENS",

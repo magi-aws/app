@@ -17,7 +17,7 @@ export function AuthForm({ client, recovery, expired, invalidLink, onRecovered }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
-  const title = recovery ? 'Choose a new password' : view === 'register' ? 'Create your account' : view === 'forgot' ? 'Reset your password' : 'Sign in to MAGI-AWS';
+  const title = recovery ? 'Choose a new password' : view === 'register' ? 'Create your account' : view === 'forgot' ? 'Reset your password' : 'Sign in to MAGI';
   const go = (next: typeof view) => { setView(next); setError(''); setNotice(''); setFields({}); setPassword(''); setConfirmation(''); };
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -72,7 +72,7 @@ export function AuthForm({ client, recovery, expired, invalidLink, onRecovered }
         : 'Could not complete this request. Check your details or request a new link.');
     } finally { setBusy(false); }
   }
-  return <main className="auth-shell"><header className="auth-header"><a href="/" className="auth-brand"><BrandMark />MAGI-AWS</a><div className="auth-preferences"><LanguagePicker /><ThemePicker /></div></header>
+  return <main className="auth-shell"><header className="auth-header"><a href="/" className="auth-brand"><BrandMark />MAGI</a><div className="auth-preferences"><LanguagePicker /><ThemePicker /></div></header>
     <section className="auth-card" aria-labelledby="auth-title"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
       <h1 id="auth-title">{t(title)}</h1><p>{t(recovery ? 'Set a new password to return to your workspace.' : view === 'forgot' ? 'We will email you a link to reset your password.' : 'Plan infrastructure, review Terraform and track code changes.')}</p>
       {expired && !recovery && <p className="auth-notice" role="status">{t('Your session expired. Sign in again to continue.')}</p>}
@@ -98,7 +98,7 @@ export function AuthForm({ client, recovery, expired, invalidLink, onRecovered }
         <button className="button primary" type="submit" disabled={busy}>{t(busy ? 'Please wait…' : recovery ? 'Save new password' : view === 'register' ? 'Create account' : view === 'forgot' ? 'Send reset link' : 'Sign in')}</button>
       </form>
       {!recovery && <nav className="auth-links" aria-label={t('Account options')}>
-        {view === 'login' ? <><button className="text-button" type="button" disabled={busy} onClick={() => go('forgot')}>{t('Forgot password?')}</button><span>{t('New to MAGI-AWS?')} <button className="text-button" type="button" disabled={busy} onClick={() => go('register')}>{t('Create account')}</button></span></>
+        {view === 'login' ? <><button className="text-button" type="button" disabled={busy} onClick={() => go('forgot')}>{t('Forgot password?')}</button><span>{t('New to MAGI?')} <button className="text-button" type="button" disabled={busy} onClick={() => go('register')}>{t('Create account')}</button></span></>
           : <button className="text-button" type="button" disabled={busy} onClick={() => go('login')}>{t('Back to sign in')}</button>}
       </nav>}
     </section><p className="auth-footnote">{t('Review generated files before deployment.')}</p></main>;

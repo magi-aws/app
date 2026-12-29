@@ -13,9 +13,10 @@ COPY multi-agent-system/ /opt/engine/
 COPY app/backend/ /opt/app/backend/
 RUN pip install --no-cache-dir -r /opt/engine/requirements-costs.txt /opt/engine '/opt/app/backend[postgres,mcp,supabase,observability]'
 COPY --from=frontend /build/frontend/dist /opt/frontend/
+COPY --from=frontend /build/frontend/dist-admin /opt/frontend-admin/
 COPY app/scripts/ /opt/app/scripts/
 RUN useradd --uid 10001 --create-home magi && mkdir -p /data && chown magi:magi /data
 USER magi
 WORKDIR /opt/app/backend
-EXPOSE 8000
-CMD ["python", "-m", "iac_studio", "--host", "0.0.0.0", "--port", "8000", "--db", "/data/app.sqlite", "--frontend", "/opt/frontend"]
+EXPOSE 8000 8002
+CMD ["python", "-m", "iac_studio", "--host", "0.0.0.0", "--port", "8000", "--admin-port", "8002", "--db", "/data/app.sqlite", "--frontend", "/opt/frontend", "--admin-frontend", "/opt/frontend-admin"]

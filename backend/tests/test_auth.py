@@ -83,13 +83,15 @@ class SupabaseHTTPTests(unittest.TestCase):
             'IAC_VALIDATION': 'catalog', 'IAC_WORKFLOW': 'python', 'IAC_COST_PROVIDER': 'disabled',
         }, clear=True):
             app = create_web_app(Path(directory) / 'app.sqlite', None)
-            with serve(app) as base:
+            with serve(app) as base, serve(app.state.admin) as admin:
                 status, config = call(base, '/api/v1/auth/config', token='')
                 self.assertEqual(200, status); self.assertEqual('supabase', config['provider'])
                 self.assertEqual(401, call(base, '/api/v1/ready', token='')[0])
                 self.assertEqual('user', call(base, '/api/v1/ready', token='alice')[1]['role'])
-                self.assertEqual(403, call(base, '/api/v1/status', token='alice')[0])
-                self.assertEqual(200, call(base, '/api/v1/status', token='admin')[0])
+                self.assertEqual('user', call(admin, '/api/v1/ready', token='alice')[1]['role'])
+                self.assertEqual(403, call(admin, '/api/v1/status', token='alice')[0])
+                self.assertEqual(200, call(admin, '/api/v1/status', token='admin')[0])
+                self.assertEqual(404, call(base, '/api/v1/status', token='admin')[0])
                 body = {'text': 'Create a private S3 bucket with versioning in Tokyo.'}
                 _, alice = call(base, '/api/v1/conversations', body, token='alice', key='shared-create-key')
                 _, bob = call(base, '/api/v1/conversations', body, token='bob', key='shared-create-key')

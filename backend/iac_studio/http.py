@@ -53,12 +53,13 @@ async def read_submission(request: Request, *, maximum=MAX_BODY_BYTES):
     return body, key
 
 
-def create_api(*, lifespan, origin=None, token=None):
-    auth = configured_auth()
+def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None):
+    """One HTTP policy, two applications: the workspace, and the admin app where every API call needs the admin role."""
+    auth = auth or configured_auth()
     admin_token = os.getenv('IAC_ADMIN_API_TOKEN')
     if admin_token and token and hmac.compare_digest(admin_token, token):
         raise ValueError('IAC_ADMIN_API_TOKEN must differ from IAC_API_TOKEN.')
-    app = FastAPI(title='MAGI-AWS Application API', version='0.1.0', lifespan=lifespan,
+    app = FastAPI(title='MAGI Admin API' if admin else 'MAGI Application API', version='0.1.0', lifespan=lifespan,
                   redirect_slashes=False,
                   dependencies=[Depends(HTTPBearer(auto_error=False))] if token or admin_token or auth else [])
     authorization = f'Bearer {token}'.encode() if token else None
@@ -108,14 +109,15 @@ def create_api(*, lifespan, origin=None, token=None):
         context = current_actor.set(actor)
         try:
             if response is None:
-                if not is_public and path in {'/api/v1/operations', '/api/v1/status'} and actor.role != 'admin':
+                # Readiness only tells a signed-in member that this app is not for them.
+                if admin and not is_public and path != '/api/v1/ready' and actor.role != 'admin':
                     response = error_response(403, 'ADMIN_REQUIRED', 'This view is available to workspace administrators.')
                 elif maintenance and request.method != 'GET' and path.startswith('/api/'):
                     response = error_response(503, 'MAINTENANCE_MODE')
                     response.headers['Retry-After'] = '30'
                 else:
                     try:
-                        if actor.id and actor.role != 'admin':
+                        if actor.id and actor.role != 'admin' and not admin:
                             repository = request.app.state.assistant.repository
                             parts = path.strip('/').split('/')
                             if len(parts) >= 4 and parts[:3] in [['api', 'v1', 'runs'], ['api', 'v1', 'projects']]:

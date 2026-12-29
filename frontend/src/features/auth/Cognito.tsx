@@ -76,9 +76,9 @@ export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSes
   if (user) return <AuthContext.Provider value={{ client: null, user: { id: user.profile.sub,
     email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut }}>{children}</AuthContext.Provider>;
   return <main className="auth-shell">
-    <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI-AWS</a></header>
+    <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI</a></header>
     <section className="auth-card"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
-      <h1>{t('Sign in to MAGI-AWS')}</h1>
+      <h1>{t('Sign in to MAGI')}</h1>
       <p>{t('Plan infrastructure, review Terraform and track code changes.')}</p>
       {expired && <p role="alert" className="auth-error">{t('Your session expired. Sign in again to continue.')}</p>}
       <button className="button primary" onClick={() => void auth.manager.signinRedirect().catch(() => setExpired(true))}>

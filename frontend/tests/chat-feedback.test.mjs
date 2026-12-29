@@ -25,7 +25,7 @@ test('send immediately clears the composer and displays one pending message befo
         await route.continue();
       });
       await page.goto(fixture.baseURL);
-      const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+      const composer = page.getByRole('textbox', { name: 'Message MAGI' });
       const text = 'Explain how S3 stores files.';
       await composer.fill(text);
       await composer.press('Enter');
@@ -53,7 +53,7 @@ test('a server refresh during a delayed follow-up response does not duplicate th
   const held = gate(), persisted = gate();
   try {
     await page.goto(fixture.baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('What is S3?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.assistant-turn .message-body').waitFor();
@@ -90,7 +90,7 @@ test('a failed send restores its text and a manual retry reuses its idempotency 
       await route.continue();
     });
     await page.goto(fixture.baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     const text = 'Explain S3.';
     await composer.fill(text);
     const failed = page.waitForResponse(response => response.request().method() === 'POST' && response.status() === 503);

@@ -14,9 +14,8 @@ import { Icon } from '../components/Icon';
 import { BrandMark } from '../components/BrandMark';
 import { QuickGuide } from '../components/QuickGuide';
 import { Sidebar, statusLabel, Welcome } from '../components/WorkspaceChrome';
-import { Observability } from '../features/operations/Observability';
 import { QuickSearch } from '../components/QuickSearch';
-import { navigateViewKeys, operationViews, outputViews, useNavigation } from './navigation';
+import { navigateViewKeys, outputViews, useNavigation } from './navigation';
 import { useBackendConnection } from './connection';
 import { LoadingState, ServiceState } from '../components/ServiceState';
 import { WorkspaceLoading } from '../components/WorkspaceLoading';
@@ -40,7 +39,6 @@ function AssistantWorkspace() {
   const { text: draftText, attachments } = drafts[draftKey] ?? emptyDraft;
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [destination, navigate] = useNavigation();
-  const { page, view: observabilityView } = destination;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('magi.sidebar.collapsed') === 'true'; } catch { return false; }
   });
@@ -92,17 +90,14 @@ function AssistantWorkspace() {
   const zip = snapshot?.artifacts?.[cloud ? 'cloudformation.zip' : 'terraform.zip'];
   const zipLabel = t(cloud ? 'Download CloudFormation ZIP' : 'Download Terraform ZIP');
   const serviceGate = !connection.hasConnected && !connection.available;
-  const canObserve = connection.role === 'admin';
   const loadingConversation = Boolean(entry && !snapshot && !conversation && !error);
 
-  function setPage(next: 'assistant' | 'observability') { navigate({ page: next, view: observabilityView, ...(next === 'assistant' ? { panel: 'conversation' as const } : {}) }); }
-  useEffect(() => { if (destination.page === 'assistant' && destination.panel) setMobilePanel(destination.panel); }, [destination.page, destination.panel]);
+  function showConversation() { navigate({ panel: 'conversation' }); }
+  useEffect(() => { if (destination.panel) setMobilePanel(destination.panel); }, [destination.panel]);
   useEffect(() => {
-    const section = page === 'observability'
-      ? `${t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview')} | ${t('Observability')}`
-      : `${t(destination.output === 'terraform' && destination.codeHistory ? 'Version history' : outputViews.find((item) => item.id === destination.output)?.label ?? 'Assistant')} | ${t(entry ? 'Conversation' : 'New conversation')}`;
-    document.title = `${section} | MAGI-AWS`;
-  }, [page, observabilityView, destination.output, destination.codeHistory, entry?.id, t]);
+    const section = `${t(destination.output === 'terraform' && destination.codeHistory ? 'Version history' : outputViews.find((item) => item.id === destination.output)?.label ?? 'Assistant')} | ${t(entry ? 'Conversation' : 'New conversation')}`;
+    document.title = `${section} | MAGI`;
+  }, [destination.output, destination.codeHistory, entry?.id, t]);
   useEffect(() => {
     try { localStorage.setItem('magi.sidebar.collapsed', String(sidebarCollapsed)); } catch { /* Navigation still works. */ }
   }, [sidebarCollapsed]);
@@ -156,7 +151,7 @@ function AssistantWorkspace() {
   }, [history.active, turns.length, processing, busy, outgoingVisible]);
 
   function selectRun(id: string | null) {
-    setPage('assistant');
+    showConversation();
     setMessage('');
     setProposal(undefined);
     pending.current = null;
@@ -168,13 +163,6 @@ function AssistantWorkspace() {
 
   function updateDraft(update: (draft: Draft) => Draft) {
     setDrafts((current) => ({ ...current, [draftKey]: update(current[draftKey] ?? emptyDraft) }));
-  }
-
-  function openSavedConversation(id: string) {
-    setHistory((current) => current.runs.some((item) => item.id === id) ? current : {
-      ...current, runs: [{ id, prompt: 'Saved conversation', status: 'READY' as const, kind: 'conversation' as const }, ...current.runs].slice(0, 20),
-    });
-    selectRun(id);
   }
 
   async function submit<T>(signature: string, operation: (key: string) => Promise<T>): Promise<T | null> {
@@ -272,10 +260,8 @@ function AssistantWorkspace() {
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        page={page} onPage={(next) => { setPage(next); setNavigationOpen(false); }}
-        view={observabilityView} onView={(view) => { navigate({ page: 'observability', view }); setNavigationOpen(false); }}
+        account={user?.email}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
-        canObserve={canObserve}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
         onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }} />
 
@@ -283,9 +269,8 @@ function AssistantWorkspace() {
         <header className="topbar">
           <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label={t("Open navigation")}
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
-            <div className="breadcrumb"><Icon name="layers" size={17} /><button type="button" className="breadcrumb-root" onClick={() => setPage('assistant')}>{t("Personal workspace")}</button><Icon name="chevron" size={12} />
-              {page === 'observability' && <><button type="button" className="breadcrumb-parent" onClick={() => navigate({ page: 'observability', view: 'overview' })}>{t("Observability")}</button><Icon name="chevron" size={12} /></>}
-              {page === 'observability' ? <strong>{t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview')}</strong> : <h1 title={entry?.prompt}>{entry?.prompt || t("Infrastructure")}</h1>}</div></div>
+            <div className="breadcrumb">
+              <h1 title={entry?.prompt}>{entry?.prompt || t("New chat")}</h1></div></div>
           <div className="topbar-actions"><button type="button" className="icon-button topbar-search" aria-label={t("Open quick search")} title={t("Quick search (/)")} onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /></button>
             <LanguagePicker /><ThemePicker /><AccountControl onMemory={() => setMemoryView('account')} />
             <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
@@ -297,11 +282,9 @@ function AssistantWorkspace() {
         {serviceGate && (connection.phase === 'checking' ? <WorkspaceLoading /> : <main className="service-gate"><ServiceState variant="page" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt}
           onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>)}
-        {!serviceGate && page === 'observability' && !canObserve && <main className="service-gate"><ServiceState kind="forbidden" variant="page"
-          onRetry={connection.retry} onSecondary={() => setPage('assistant')} secondaryLabel={t("Return to assistant")} /></main>}
-        {!serviceGate && !connection.available && page === 'assistant' && <ServiceState variant="banner" problem={connection.problem}
+        {!serviceGate && !connection.available && <ServiceState variant="banner" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt} onRetry={connection.retry} />}
-        <main className="workspace" data-panel={mobilePanel} data-output={destination.output ?? 'architecture'} hidden={page !== 'assistant' || serviceGate}>
+        <main className="workspace" data-panel={mobilePanel} data-output={destination.output ?? 'architecture'} hidden={serviceGate}>
           <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
             <button type="button" aria-pressed={mobilePanel === 'workspace'} onClick={() => { setMobilePanel('workspace'); navigate({ ...destination, output: destination.output ?? 'architecture', panel: 'workspace' }); }}><Icon name="layers" size={17} />{t("Results")}{zip && <span className="artifact-dot" />}</button>
@@ -337,7 +320,7 @@ function AssistantWorkspace() {
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {(processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
-                <div className="turn-content"><strong className="speaker">MAGI-AWS</strong>
+                <div className="turn-content"><strong className="speaker">MAGI</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                     {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
                   </div>
@@ -383,14 +366,11 @@ function AssistantWorkspace() {
           </section>
           </div>
         </main>
-        {page === 'observability' && !serviceGate && canObserve && <Observability onOpenConversation={openSavedConversation} onAssistant={() => setPage('assistant')}
-          view={observabilityView} onView={(view) => navigate({ page: 'observability', view })} />}
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
       <QuickGuide ref={guide} />
       <QuickSearch open={searchOpen} onClose={closeSearch} history={history} busy={busy}
-        canObserve={canObserve}
-        onNavigate={(next) => navigate(next.page === 'assistant' ? { ...next, panel: 'conversation' } : next)} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />
+        onAssistant={showConversation} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />
     </div>
   );
 }

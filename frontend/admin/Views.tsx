@@ -1,11 +1,9 @@
 import { McpConnections } from './McpConnections';
-import { useI18n } from '../../lib/i18n';
+import { useI18n } from '../src/lib/i18n';
 import { useState } from 'react';
-import type { OperationsSnapshot } from '../../lib/api';
-import { Icon } from '../../components/Icon';
-import type { OperationsView } from '../../app/navigation';
-
-export type { OperationsView } from '../../app/navigation';
+import type { OperationsSnapshot } from '../src/lib/api';
+import { Icon } from '../src/components/Icon';
+import type { AdminView } from './navigation';
 
 // Synthetic records are opt-in UI previews, never presented as workspace telemetry.
 const sampleTraces = [
@@ -149,8 +147,8 @@ function Connections({ data }: { data?: OperationsSnapshot }) {
   </section>;
 }
 
-export function OperationsViews({ view, data, preview, onPreview }: {
-  view: Exclude<OperationsView, 'overview'>; data?: OperationsSnapshot; preview: boolean; onPreview: () => void;
+export function TelemetryViews({ view, data, preview, onPreview }: {
+  view: Exclude<AdminView, 'overview' | 'activity'>; data?: OperationsSnapshot; preview: boolean; onPreview: () => void;
 }) {
   if (view === 'traces' && !preview && (data?.dashboards.tracing || data?.dashboards.langfuse)) return <LiveTraceLinks data={data} />;
   if (view === 'traces') return <Traces preview={preview} onPreview={onPreview} />;

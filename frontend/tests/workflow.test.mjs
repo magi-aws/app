@@ -27,7 +27,7 @@ test('keep separate message drafts when switching conversations and starting a n
       })),
     })), { conversations, prompts });
     await page.goto(baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     const history = page.getByRole('navigation', { name: 'Chat history' });
     await composer.fill('Draft for the compute conversation');
     await history.getByRole('button', { name: prompts[1], exact: false }).click();
@@ -43,7 +43,7 @@ test('keep separate message drafts when switching conversations and starting a n
 
     await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByRole('heading', { name: 'Workspace temporarily unavailable', exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'MAGI is temporarily unavailable', exact: true }).first().waitFor();
     await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
     await page.locator('.layout[data-connection="ready"]').waitFor();
     assert.equal(await composer.inputValue(), 'Draft for a new conversation');
@@ -130,7 +130,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
       }
     });
     await page.goto(baseURL);
-    assert.equal(await page.title(), 'MAGI-AWS');
+    assert.equal(await page.title(), 'MAGI');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     await page.getByRole('heading', { name: 'What would you like to build?' }).waitFor();
 
@@ -138,7 +138,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     let resume;
     const held = new Promise((resolve) => { resume = resolve; });
     await page.route('**/api/v1/conversations', async (route) => { await held; await route.continue(); }, { times: 1 });
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill(
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill(
       'Tạo VPC 10.42.0.0/16, subnet private 10.42.1.0/24 và EC2 t3.micro không public IP, không inbound hoặc NAT. Thêm S3 private, bật versioning.',
     );
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -192,17 +192,17 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('What does this configuration verify?');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('What does this configuration verify?');
     const history = page.getByRole('navigation', { name: 'Chat history' });
     const chatTitle = await history.locator('button[aria-current="page"]').getAttribute('title');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     await history.getByRole('button', { name: chatTitle, exact: false }).click();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), 'What does this configuration verify?');
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), 'What does this configuration verify?');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('aws_s3_bucket.app is a S3 resource', { exact: false }).waitFor();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).inputValue(), '');
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     const conversationId = await page.evaluate(() => JSON.parse(localStorage.getItem('iac-studio.runs')).active);
     const restored = page.waitForResponse(response =>
@@ -277,12 +277,12 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
   try {
     await page.goto(baseURL);
     await page.getByRole('button', { name: 'Private S3 storage', exact: false }).click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
     await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
-    await page.getByRole('dialog', { name: 'How the workspace works' }).waitFor();
+    await page.getByRole('dialog', { name: 'How MAGI works' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog').count(), 0);
 
@@ -308,7 +308,7 @@ test('continue broader AWS design advice without falsely generating unsupported 
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create S3 and DynamoDB for Terraform state.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('This is design planning, not complete Terraform or a deployment.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
@@ -324,11 +324,11 @@ test('answer an options question without consuming the pending generation answer
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('EC2 và ECS khác nhau thế nào?');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP' }).count(), 0);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
@@ -345,7 +345,7 @@ test('assist a website request through clarification to a real public server pac
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Website của bạn làm gì hoặc dùng công nghệ nào?', { exact: false }).waitFor();
     assert.equal(await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).count(), 0);
@@ -413,7 +413,7 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
     await page.goto(baseURL);
     const vpc = 'resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }';
     for (const [source, count] of [[vpc, '1 node'], [vpc + '\nresource "aws_subnet" "app" { vpc_id = aws_vpc.main.id }', '2 nodes']]) {
-      await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');
+      await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       const card = page.getByRole('region', { name: 'Imported Terraform project' });
       await card.getByText(new RegExp('^' + count[0] + ' ')).waitFor();

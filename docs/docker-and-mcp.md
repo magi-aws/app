@@ -21,7 +21,7 @@ python3 scripts/docker-stack.py down --wsl Ubuntu
 
 The definitions live in `infra/docker/`. `down` preserves named data volumes. Do not
 use `down -v` on data you want to keep. Open **http://127.0.0.1:8088/** for the complete
-Docker app. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
+Docker workspace and **http://127.0.0.1:8089/** for administration. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
 `frontend/.env.local`, then start/restart Vite; the UI remains at port 5173.
 
 ## Services and ownership
@@ -29,6 +29,7 @@ Docker app. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
 | Service | Host port | Responsibility / persistence |
 | --- | --- | --- |
 | app | 127.0.0.1:8088 | API and built frontend; generated-code Git repositories on `app-data` |
+| admin | 127.0.0.1:8089 | Service status, activity metadata and connections |
 | engine | Internal only | Independent generation runs, artifacts, project revisions and costs; SQLite on `engine-data` |
 | postgres | 127.0.0.1:55432 | Conversations, ownership and idempotent commands on `postgres-data` |
 | terraform-mcp | 127.0.0.1:8765 | Official HashiCorp documentation MCP; only two documentation tools enabled |
@@ -110,7 +111,7 @@ existing frozen requirements, allowed design and output checks still control out
 `knowledge.json` records sources and lookup failures with the published artifacts.
 A documentation outage is visible there and does not invalidate catalog-only output.
 
-Administrators can open **Observability → Connections** to inspect all three probes.
+Administrators can open **Connections** in the admin app to inspect all three probes.
 The app delegates over its existing embedded/HTTP engine port:
 
 | App endpoint | Engine endpoint | Behavior |

@@ -22,7 +22,7 @@ test('the default app exports the verified source from a separate HTTP engine wi
   try {
     const page = await fixture.browser.newPage({ acceptDownloads: true, locale: 'en-US' });
     await page.goto(fixture.baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.badge.status-succeeded').waitFor({ timeout: 90_000 });
     await page.getByRole('button', { name: 'IaC', exact: true }).click();

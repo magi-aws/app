@@ -23,7 +23,7 @@
   .guide-toggle { width: 40px; height: 44px; }
 }
 @media (min-width: 1051px) {
-  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.new-run, .sidebar-current, .sidebar-search, .sidebar-collapse, .guide-link) { justify-content: center; padding-inline: 0; }
+  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.new-run, .sidebar-search, .sidebar-collapse, .guide-link) { justify-content: center; padding-inline: 0; }
 }
 .quick-search { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; margin: min(12vh, 100px) auto 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--corner); background: var(--surface); color: var(--ink); }
 .quick-search::backdrop { background: var(--backdrop); }
@@ -83,7 +83,6 @@
 .service-state-server .service-state-symbol { color: var(--muted); background: var(--surface-muted); border-color: var(--line); }
 .assistant > .service-state { flex-shrink: 0; margin: 12px 20px; padding: 16px; }
 .card > .service-state, .resource-inspector > .service-state { margin: 14px; }
-.operations-page > .service-state { margin: 0 0 24px; }
 .loading-state { min-width: 0; padding: 24px; color: var(--muted); }
 .loading-state > p { display: flex; align-items: center; gap: 9px; font-size: var(--body); }
 .data-skeleton, .connection-skeleton { display: grid; gap: 12px; margin-top: 24px; }

@@ -11,7 +11,7 @@ test('keyboard edits preview before changing the conversation and code history',
   try {
     page.setDefaultTimeout(10000);
     await page.goto(fixture.baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create a private S3 bucket in Tokyo.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.badge.status-succeeded').waitFor();
     const select = page.getByRole('combobox', { name: 'Select resource' });
@@ -42,7 +42,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
     page.setDefaultTimeout(12000);
     await page.goto(fixture.baseURL);
     const send = async text => {
-      await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill(text);
+      await page.getByRole('textbox', { name: 'Message MAGI' }).fill(text);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await send('Create a private S3 bucket in Tokyo.');

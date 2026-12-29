@@ -266,6 +266,18 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(original, self.runs.store.get(state['run']['run_id'])['text'])
         self.assertEqual('website_application', state['run']['question_set']['questions'][0]['id'])
 
+    def test_website_and_file_storage_requests_choose_different_profiles(self):
+        for text in ('Tôi muốn làm web bán hàng', 'Làm website', 'Tạo blog', 'I want a web shop',
+                     'Build a landing page', 'Make a blog', 'Tôi muốn lưu tệp cho website',
+                     'I want to store files', 'Create storage to store files for my blog'):
+            with self.subTest(text=text):
+                state = self.settle(self.service.create({'text': text}))
+                question = state['run']['question_set']['questions'][0]['id']
+                if 'tệp' in text or 'files' in text:
+                    self.assertEqual('region', question)
+                else:
+                    self.assertTrue(question.startswith('website_'), question)
+
     def test_ambiguous_addition_is_clarified_before_a_model_can_replace_the_run(self):
         state = self.settle(self.service.create({'text': 'Tạo S3 private ở Singapore.'}))
         previous = state['run']['run_id']

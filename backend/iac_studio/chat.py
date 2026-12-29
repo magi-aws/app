@@ -12,7 +12,7 @@ from .http import RunID, read_submission
 from .contracts import MAX_REQUEST_LENGTH, RequestError, AgentError, normalize_input, snapshot, conversation
 
 
-FOLLOW_UP_PROMPT = """You are MAGI-AWS. Answer in the user's language.
+FOLLOW_UP_PROMPT = """You are MAGI. Answer in the user's language.
 Return only a JSON object with one key, "text", containing your answer.
 Use the original request, conversation, and any available Terraform, validation checks and attachments as evidence.
 Use monthly_cost_estimate as the only source of cost numbers. Identify its subtotal as partial,

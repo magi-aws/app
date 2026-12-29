@@ -129,7 +129,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     await page.goto(fixture.baseURL);
     await page.locator('.workspace-loading-shell').waitFor();
     const bounds = await page.locator('.workspace-panels').boundingBox();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).count(), 0);
     releaseAuth();
     await page.locator('.workspace-loading-shell').waitFor({ state: 'hidden' });
     await page.locator('.workspace-loading').waitFor();
@@ -137,7 +137,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     assert.equal(checking.x, bounds.x);
     assert.equal(checking.width, bounds.width);
     releaseReady();
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     const loaded = await page.locator('.workspace-panels:visible').boundingBox();
     assert.equal(loaded.x, bounds.x);
     assert.equal(loaded.width, bounds.width);
