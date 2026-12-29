@@ -7,7 +7,7 @@
     "expected": {
       "region": "ap-southeast-1",
       "nodes": ["aws_vpc.app", "aws_subnet.isolated_1", "aws_route_table.isolated", "aws_security_group.app", "aws_instance.app", "aws_s3_bucket.app"],
-      "click_label": "EC2",
+      "click_label": "Amazon EC2",
       "selected": "aws_instance.app",
       "source_contains": ["t3.micro", "aws_s3_bucket_versioning"],
       "source_excludes": ["resource \"aws_internet_gateway\"", "resource \"aws_nat_gateway\""]
@@ -21,7 +21,7 @@
     "expected": {
       "region": "eu-central-1",
       "nodes": ["aws_vpc.app", "aws_subnet.isolated_1", "aws_subnet.isolated_2", "aws_route_table.isolated"],
-      "click_label": "Isolated subnet",
+      "click_label": "Private subnet",
       "click_index": 1,
       "selected": "aws_subnet.isolated_2",
       "source_contains": ["10.20.1.0/24", "10.20.2.0/24"],
@@ -57,7 +57,7 @@
     "expected": {
       "region": "ap-northeast-1",
       "nodes": ["aws_s3_bucket.app"],
-      "click_label": "Private S3",
+      "click_label": "Amazon S3",
       "selected": "aws_s3_bucket.app",
       "source_contains": ["aws_s3_bucket_versioning", "aws_s3_bucket_public_access_block"],
       "source_excludes": ["resource \"aws_vpc\"", "resource \"aws_instance\""]

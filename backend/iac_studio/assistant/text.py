@@ -31,7 +31,7 @@ def language(text, previous="en"):
         return "vi"
     if re.search(
         r"\b(?:create|generate|build|deploy|host|publish|i want|i need|requirements|objective|"
-        r"what|which|where|why|how|please|design|explain|compare|tell me|can you|could you|"
+        r"what|which|where|why|how|who|is|are|does|please|design|explain|compare|tell me|can you|could you|"
         r"i would|i choose|i prefer|use|change|continue|inspect|read this|run|execute|"
         r"estimate|monthly|cost|price|hello|thanks|my website|the server|it is|this is|we need|we want)\b", clean
     ):

@@ -57,6 +57,7 @@ function AssistantWorkspace() {
   }
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
+  const deletion = useRef<HTMLDialogElement>(null);
   const guide = useRef<HTMLDialogElement>(null);
   const activeMutation = useRef(false);
   const pending = useRef<{ signature: string; key: string } | null>(null);
@@ -158,7 +159,7 @@ function AssistantWorkspace() {
   }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
 
   async function removeConversation() {
-    if (!conversation || !window.confirm(t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry."))) return;
+    if (!conversation) return;
     try {
       await deleteConversation(conversation.conversation_id);
       selectRun(null);
@@ -296,7 +297,7 @@ function AssistantWorkspace() {
               <LanguagePicker inline /><ThemePicker inline />
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
               <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
-              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); void removeConversation(); }}>{t("Delete conversation")}</button>}
+              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); deletion.current?.showModal(); }}>{t("Delete conversation")}</button>}
               <AccountControl onMemory={() => openMemory('account')} />
             </div>
           </div>
@@ -389,6 +390,13 @@ function AssistantWorkspace() {
         </main>
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
+      <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
+        <p>{t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.")}</p>
+        <form method="dialog" className="actions">
+          <button className="button secondary" autoFocus>{t("Cancel")}</button>
+          <button className="button primary" onClick={() => void removeConversation()}>{t("Delete conversation")}</button>
+        </form>
+      </dialog>
       <QuickGuide ref={guide} />
       <QuickSearch open={searchOpen} onClose={closeSearch} history={history} busy={busy}
         onAssistant={showConversation} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />

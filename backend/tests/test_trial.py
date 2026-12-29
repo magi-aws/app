@@ -101,6 +101,12 @@ class TrialTests(unittest.TestCase):
                                 self.fail('Classify the newly registered route')
                             self.assertNotIn('upstream-private-details', response.text)
 
+    def test_missing_active_run_does_not_consume_a_slot(self):
+        self.client.headers['Authorization'] = 'Bearer bob'
+        self.seed('a'*32)
+        response = self.client.post('/api/v1/conversations', json={'text': 'What is Amazon S3?'})
+        self.assertLess(response.status_code, 300, response.text)
+
     def test_limits_and_headers(self):
         client = self.client
         client.headers['Authorization'] = 'Bearer bob'

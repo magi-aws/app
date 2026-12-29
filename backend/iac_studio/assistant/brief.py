@@ -77,6 +77,8 @@ CONTINUE = re.compile(
 
 
 def workload_need(clean):
+    if re.search(r"\b(?:luu (?:tru )?ho so|(?:store|save|keep|storage for) (?:customer|client) records)\b", clean):
+        return True
     need = re.search(r"\b(?:toi can|minh can|muon co|giup (?:minh|toi)|(?:i|we) need|help me)\b", clean)
     return bool(need and re.search(r"\b(?:web(?: ?site|shop)?|blog|landing page|may chu|server|file storage|"
                           r"luu(?: tru)? (?:file|tep|anh|tai lieu)|kho (?:file|tep)|(?:store|save|keep) (?:(?:my|our|the) )?files?)\b", clean))
@@ -89,7 +91,7 @@ def goal_request(text):
     if re.search(r"\b(?:don.t|do not|khong)\s+(?:create|generate|deploy|host|publish|tao|sinh|trien khai)\b", clean):
         return False
     return bool(
-        workload_need(clean) or re.search(
+        workload_need(clean) or re.search(r"\b(?:app|application|ung dung) (?:cua (?:minh|toi) )?(?:co|has|uses|includes)\b", clean) or re.search(
             r"\b(?:objective|requirements|create|generate|build|deploy|host|publish|i want|i need|"
             r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung|muon hosting|muon ha tang)\b",
             clean,
@@ -312,7 +314,7 @@ def planning_reply(brief, text):
         return (
             f"MAGI chưa tạo được đầy đủ yêu cầu này, vì còn thiếu: {excluded}. Mình chưa viết mã, để bạn không nhận một bản thiếu phần.{identity}\n\n"
             f"Mình vẫn giữ mục tiêu của bạn tại {locations or 'các khu vực đã nêu'} và có thể giúp lên thiết kế trước: mạng, máy chủ, cơ sở dữ liệu, bảo mật, theo dõi và dự phòng. "
-            f"Nếu muốn có mã ngay, bạn hãy yêu cầu riêng phần được hỗ trợ, như kho tệp S3, mạng riêng hoặc máy chủ web.\n\n{next_step}"
+            f"Nếu muốn có mã ngay, bạn hãy yêu cầu riêng phần được hỗ trợ, như Amazon S3, VPC hoặc máy chủ web.\n\n{next_step}"
         )
     return (
         f"I am keeping the original goal in {locations or 'the specified regions'}; a single EC2/S3 template is not a substitute.{identity}\n\n"

@@ -31,8 +31,12 @@ function detailCells() {
 
 function setDetails(visible) {
   const model = viewer.graph.getModel();
+  const layer = model.getCell('details');
   model.beginUpdate();
-  try { for (const cell of detailCells()) model.setVisible(cell, visible); }
+  try {
+    if (layer) model.setVisible(layer, visible);
+    else for (const cell of detailCells()) model.setVisible(cell, visible);
+  }
   finally { model.endUpdate(); }
   if (!manualZoom) fitDiagram();
 }
@@ -139,6 +143,15 @@ function openDiagram(xml) {
     valueLabel.textContent = '';
     manualZoom = false;
     setDetails(false);
+    for (const cell of Object.values(viewer.graph.getModel().cells)) {
+      const element = viewer.graph.view.getState(cell)?.shape?.node;
+      if (!element || !cell.tooltip) continue;
+      element.setAttribute('aria-label', cell.tooltip);
+      if (cell.value === cell.tooltip) continue;
+      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+      title.textContent = cell.tooltip;
+      element.append(title);
+    }
     highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
     viewer.graph.addMouseListener({
       mouseDown() {},
@@ -183,7 +196,7 @@ window.addEventListener('message', async (event) => {
     positionValue();
   } else if (type === 'magi.drawio.select' && viewer && typeof event.data.id === 'string') {
     const cell = viewer.graph.getModel().getCell(event.data.id);
-    if (cell && !cell.visible) {
+    if (cell && !viewer.graph.isCellVisible(cell) || cell?.parent?.id === 'details' && !cell.parent.visible) {
       setDetails(true);
       send('magi.drawio.details', { visible: true });
     }

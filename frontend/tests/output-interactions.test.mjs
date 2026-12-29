@@ -55,7 +55,7 @@ test('export real SVG/PNG, copy an image and recover from denied clipboard acces
     const svgText = svg.toString();
     assert.match(svgText, /<svg/);
     assert.match(svgText, /EC2/);
-    assert.match(svgText, /Private S3/);
+    assert.match(svgText, /Amazon S3/);
     assert.doesNotMatch(svgText, /Security group|Route table/);
     const png = await download(page, 'png');
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
@@ -113,7 +113,7 @@ test('a preview that first loads in a hidden tab initializes when shown', { time
     await loaded;
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await page.locator('.zoom-controls button:not(:disabled)').first().waitFor();
-    await page.frameLocator('.drawio-frame').getByText('EC2', { exact: true }).waitFor();
+    await page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true }).waitFor();
     assert.equal(await page.getByText('The preview could not load.', { exact: false }).count(), 0);
   } finally { await page.close(); }
 });
@@ -154,7 +154,7 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     await frame.locator('body').evaluate(() => { window.magiRetainedCanvas = true; });
     await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
     await frame.getByText('Security group', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Show configuration', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Details', exact: true }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('complementary', { name: 'Resource details' }).getByText('No inbound rules configured.').waitFor();
     const panel = page.locator('.output-panel:visible');
     await panel.evaluate((element) => { element.scrollTop = 100; });
@@ -246,13 +246,13 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.getByRole('button', { name: 'Fit', exact: true }).click();
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const label = page.frameLocator('.drawio-frame').getByText('EC2', { exact: true });
+      const label = page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true });
       const viewport = await page.frameLocator('.drawio-frame').locator('#diagram').evaluate((element) => ({
         width: element.clientWidth, available: innerWidth,
       }));
       assert.equal(viewport.width, viewport.available, `${width}px: diagram container retains its desktop width`);
       const canvas = await page.locator('.drawio-frame').boundingBox();
-      for (const name of ['EC2', 'Private S3']) {
+      for (const name of ['Amazon EC2', 'Amazon S3']) {
         const resource = await page.frameLocator('.drawio-frame').getByText(name, { exact: true }).boundingBox();
         assert.ok(resource.x >= canvas.x && resource.x + resource.width <= canvas.x + canvas.width,
           `${width}px: ${name} is clipped after Fit`);
@@ -280,7 +280,7 @@ test('selected resource and its configuration stay visible together without chan
   const page = await workspace();
   try {
     const frame = page.frameLocator('.drawio-frame');
-    const label = frame.getByText('EC2', { exact: true });
+    const label = frame.getByText('Amazon EC2', { exact: true });
     for (const width of [1152, 1440, 820, 390]) {
       await page.setViewportSize({ width, height: 900 });
       if (width <= 850) await page.locator('.mobile-panels button').nth(1).click();
@@ -302,7 +302,7 @@ test('selected resource and its configuration stay visible together without chan
       await page.getByRole("button", { name: "Fit", exact: true }).click();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.locator(".canvas-crop").waitFor({ state: "hidden" });
-      for (const name of ["EC2", "Private S3"]) {
+      for (const name of ["Amazon EC2", "Amazon S3"]) {
         const box = await frame.getByText(name, { exact: true }).boundingBox();
         const viewport = await page.locator(".drawio-frame").boundingBox();
         assert.ok(box.x >= viewport.x && box.x + box.width <= viewport.x + viewport.width, JSON.stringify({ width, name, box, viewport }));

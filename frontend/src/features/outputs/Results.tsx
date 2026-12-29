@@ -143,6 +143,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
     }
   }
 
+  const access = graph && 'value' in graph ? graph.value.access : undefined;
   if (!view) return null;
   return (
     <>
@@ -150,13 +151,14 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
       <div popover="auto" id="downloads" className="action-menu" ref={setMenu}>
         <Download href={zip}>{t(cloud ? 'Download CloudFormation ZIP' : 'Download Terraform ZIP')}</Download>
         {!showHistory && (cloud || !mismatch) && <Download href={cloud ? templatePath : sourcePath}>{t("Download source")}</Download>}
-        <Download href={xmlPath}>{t("Download .drawio")}</Download>
+        {(view !== 'architecture' || !xml || !('value' in xml) || !xml.value.includes('id="details"')) && <Download href={xmlPath}>{t("Download .drawio")}</Download>}
         {xml && 'value' in xml && <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml.value}</code></pre></details>}
       </div>
       <nav className="tabs" hidden={!available.length} aria-label={t("Workspace views")} onKeyDown={navigateViewKeys}>
         {available.map((item) => <button type="button" key={item.id} tabIndex={view === item.id ? 0 : -1}
           aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
       </nav>
+      {!!access?.danger.length && <strong className="notice" role="alert">{t("Sensitive ports open to everyone")} — {access.danger.join(', ')}</strong>}
       {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
         <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}
       <div className="workspace-view" hidden={!available.length}>
@@ -202,7 +204,9 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
-      {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
+      {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>{access && <p className="notice">{access.paths.length
+        ? [access.paths.join(', '), access.sources.includes('0.0.0.0/0') ? t('Anyone on the Internet') : access.sources.join(', '), t('HTTPS and domain are not configured.')].join(' · ')
+        : t('No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>

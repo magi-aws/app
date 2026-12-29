@@ -46,7 +46,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await send('Create a private S3 bucket in Tokyo.');
-    await page.frameLocator('.drawio-frame').getByText('Private S3', { exact: true }).click();
+    await page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true }).click();
     for (const text of ['What is versioning?', 'Enable versioning']) {
       await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
       const response = page.waitForResponse(r => r.url().endsWith('/messages'));

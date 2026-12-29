@@ -1,6 +1,6 @@
 import type { ChatMessage, ContextRef, RunError } from './api';
 import type { Translate } from './i18n';
-import { placeName } from './words';
+import { placeName, resourceLabels } from './words';
 
 const questions: Record<string, [string, string]> = {
   workload: ['What would you like to build or run on AWS?', 'For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.'],
@@ -57,10 +57,6 @@ export function errorCopy({ code, message, status }: RunError & { status?: numbe
   return errors[code] ?? (status ? `The API returned HTTP ${status}.` : 'I could not complete this request.');
 }
 
-const workloadLabels: Record<string, string> = {
-  vpc: 'an isolated VPC', ec2: 'an EC2 instance', s3: 'a private S3 bucket',
-};
-
 export function messageCopy(message: ChatMessage, t: Translate = (value) => value, locale = 'en-US') {
   if (message.role === 'user' || message.kind === 'text') return message.text;
   if (message.kind === 'question') {
@@ -77,12 +73,11 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
     }
     return t(errorCopy(message.error));
   }
-  const resources = message.workloads.map((type) => t(workloadLabels[type] ?? type));
+  const resources = message.workloads.map((type) => t(resourceLabels[type] ?? type));
   const description = resources.length ? new Intl.ListFormat(locale).format(resources) : t('your infrastructure');
   const location = message.region ? t(' in {{region}}', { region: locale.startsWith('vi') ? placeName(message.region, 'vi') : message.region }) : '';
-  const verified = message.required ? t('{{passed}} of {{required}} required checks passed. ', { passed: message.passed, required: message.required }) : '';
-  return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + '\n\n' + verified
-    + t('You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.') + (message.choices ? '\n\n' + message.choices : '');
+  return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + ' '
+    + t('No AWS resources were created.') + (message.choices ? '\n\n' + message.choices : '');
 }
 
 export const checklistLabels: Record<string, string> = {

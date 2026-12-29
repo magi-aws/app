@@ -61,3 +61,10 @@ test('the chosen output follows edits, copy and version comparisons without anot
     assert.doesNotMatch(await terraform.innerText(), /template.yaml/);
   } finally { await fixture.close(); }
 });
+
+test('AWS names stay untranslated in the Vietnamese wording', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../src/locales/vi.ts', import.meta.url), 'utf8');
+  const translated = /máy chủ ảo \(|mạng riêng \(|mạng con|cổng (?:ra )?internet|bộ lọc kết nối|nhóm bảo mật|bảng định tuyến|kho tệp/i;
+  assert.deepEqual(source.split('\n').filter(line => translated.test(line)), []);
+});

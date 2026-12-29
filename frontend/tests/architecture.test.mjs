@@ -98,7 +98,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await page.goto(fixture.baseURL);
     await page.evaluate(() => document.fonts.ready);
     const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
-    await frame.getByText(`AWS Cloud · ${graph.region}`, { exact: true }).waitFor();
+    await frame.getByText(`AWS Cloud`, { exact: true }).waitFor();
     const renderer = await frame.locator('body').evaluate(() => ({
       drawio: typeof GraphViewer === 'function',
       awsShapes: Boolean(mxStencilRegistry.getStencil('mxgraph.aws4.s3')),
@@ -106,9 +106,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     assert.ok(renderer.drawio && renderer.awsShapes, 'The real Draw.io viewer and AWS shapes must be loaded');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     if (example.id === 'public-web-container') {
-      await frame.getByText('Internet / clients', { exact: true }).waitFor();
-      await frame.getByText('1 · HTTP 80', { exact: true }).waitFor();
-      await frame.getByText('2 · SG allows ingress', { exact: true }).waitFor();
+      await frame.getByText('Internet', { exact: true }).waitFor();
+      await frame.getByText('HTTP', { exact: true }).waitFor();
+      await frame.getByText('Internet gateway', { exact: true }).waitFor();
       assert.equal(await frame.getByText('Security group', { exact: true }).count(), 0);
       assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 2);
       // Both the default preview and the image export must retain traffic paths.
@@ -116,10 +116,10 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       const downloaded = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download image SVG', exact: true }).click();
       const source = await readFile(await (await downloaded).path(), 'utf8');
-      assert.match(source, /Internet \/ clients/);
-      assert.match(source, /SG allows ingress/);
+      assert.match(source, /Internet/);
+      assert.match(source, /HTTP/);
       assert.doesNotMatch(source, /Security group/);
-      await frame.getByText('Internet / clients', { exact: true }).click();
+      await frame.locator('svg').getByText('Internet', { exact: true }).click();
       assert.equal(await page.getByRole('complementary', { name: 'Resource details' }).count(), 0);
     } else {
       assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 0);
@@ -129,7 +129,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
 
     // Mouse selection must point to the exact Terraform address, not a label guess.
     if (example.expected.selected.startsWith('aws_security_group.')) {
-      await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
+      await page.getByRole('button', { name: 'Details', exact: true }).click();
     }
     await frame.getByText(example.expected.click_label, { exact: true }).nth(example.expected.click_index || 0).click();
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
@@ -274,7 +274,7 @@ test('website preview keeps a stale disk draft after a concurrent edit', async (
   const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
     const run = await openWebsite(page);
-    await page.frameLocator('.drawio-frame').getByText('EC2', { exact: true }).click();
+    await page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true }).click();
     const disk = page.getByLabel('System disk (GiB)');
     await disk.fill('40');
     await page.locator('.edit-bar .primary').click();

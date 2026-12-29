@@ -77,8 +77,14 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
 
     def count_running():
         from .assistant.tools import RUNNING
-        return sum(app.state.engine.get_run(identifier)['status'] in RUNNING
-                   for identifier in set(app.state.assistant.repository.active_candidates()))
+        running = 0
+        for identifier in set(app.state.assistant.repository.active_candidates()):
+            try:
+                running += app.state.engine.get_run(identifier)['status'] in RUNNING
+            except RequestError as error:
+                if error.status != 404:
+                    raise
+        return running
 
     def throttle(request, actor):
         now = monotonic()

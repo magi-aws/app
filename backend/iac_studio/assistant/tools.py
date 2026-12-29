@@ -17,7 +17,12 @@ class AssistantTools:
         self.engine = engine
 
     def active_run(self, state):
-        return self.engine.get_run(state['active_run_id']) if state.get('active_run_id') else None
+        try:
+            return self.engine.get_run(state['active_run_id']) if state.get('active_run_id') else None
+        except RequestError as error:
+            if error.status != 404:
+                raise
+            return None
 
     @observe('tool.engine.generate', 'tool')
     @limited('tool')

@@ -62,6 +62,28 @@ class AssistantTests(unittest.TestCase):
                     else:
                         self.assertEqual(expected, question)
 
+    def test_descriptions_and_catalog_limits(self):
+        for text in ['App của mình có CloudFront và HTTPS, Cognito để đăng nhập, EC2, RDS và SageMaker chạy LLM',
+                     'My app has CloudFront and HTTPS, Cognito for login, EC2, RDS and SageMaker running an LLM']:
+            state = self.service.create({'text': text})
+            self.assertIsNone(state['run'])
+            for part in ['CloudFront', 'HTTPS', 'Cognito', 'RDS', 'SageMaker']:
+                self.assertIn(part, state['messages'][-1]['text'])
+        for prefix in ['Mình cần ', 'I need ']:
+            for kind in ['API', 'WordPress + database', 'production database', 'Node.js app']:
+                state = self.service.create({'text': prefix + kind})
+                self.assertIsNone(state['run'], kind)
+                self.assertIn(kind.split()[0], state['messages'][-1]['text'])
+
+    def test_recover_customer_records(self):
+        for text in ['Chỗ lưu hồ sơ khách hàng, chỉ nhân viên xem được, lỡ xóa thì phải lấy lại được',
+                     'Store customer records, staff only, recover accidentally deleted files']:
+            state = self.settle(self.service.create({'text': text}))
+            self.assertEqual('region', state['run']['question_set']['questions'][0]['id'])
+            state = self.send(state, 'Tokyo')
+            self.assertEqual('SUCCEEDED', state['run']['status'])
+            self.assertTrue(state['run']['requirements']['spec']['versioning'])
+
     def test_all_requested_website_parts_are_named(self):
         for text, domain in [
             ('Tạo website trên EC2 với CloudFront + HTTPS, Cognito, RDS, SageMaker và tên miền thứ hai', 'tên miền'),
@@ -136,7 +158,16 @@ class AssistantTests(unittest.TestCase):
         self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is the difference?')
         state = self.send(state, 'Chuẩn bị server trước / prepare server')
-        self.assertIn('I generated Terraform for a t3.small', state['messages'][-1]['text'])
+        reply = state['messages'][-1]['text']
+        self.assertIn('Amazon EC2', reply)
+        self.assertIn('t3.small', reply)
+        self.assertNotIn('HTTP', reply)
+        for text, expected in [('Who can access it?', 'Anyone'), ('Ai vào được?', 'Ai cũng'),
+                               ('Có HTTPS chưa?', 'chưa cấu hình'), ('Is HTTPS configured?', 'neither HTTPS'),
+                               ('Which ports are open?', '80'), ('Cổng nào đang mở?', '80'),
+                               ('Bước tiếp theo là gì?', 'tên miền'), ('What is the next step?', 'domain')]:
+            state = self.send(state, text)
+            self.assertIn(expected, state['messages'][-1]['text'], text)
 
     def test_legacy_brief_uses_user_evidence_even_when_cached_language_is_wrong(self):
         messages = [{'role': 'user', 'text': 'S3 la gi?'},

@@ -47,7 +47,7 @@ test('choose one and then remaining website defaults by keyboard in Vietnamese',
   await options.getByRole('button', { name: /t3.micro.*Mặc định/ }).waitFor();
   await capture(page, 'size-vi');
   await options.getByRole('button', { name: 'Dùng mặc định cho phần còn lại' }).click();
-  await result(page, 'Bạn có thể gõ yêu cầu');
+  await result(page, 'Mặc định');
   assert.match(await page.locator('.assistant-turn').last().innerText(), /t3.micro.*ap-southeast-1/s);
   await capture(page, 'completed-vi');
 });
@@ -65,7 +65,7 @@ test('keep explicit region when accepting remaining defaults', async t => {
   await options.getByRole('button', { name: /Tokyo/ }).click();
   await options.getByRole('button', { name: /t3.micro/ }).waitFor();
   await options.getByRole('button', { name: 'Use defaults for the rest' }).click();
-  await result(page, 'Type a message to change');
+  await result(page, 'Defaults');
   assert.match(await page.locator('.assistant-turn').last().innerText(), /You chose.*ap-northeast-1.*Defaults.*t3.micro/s);
   await capture(page, 'mixed-en');
 });

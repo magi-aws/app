@@ -88,7 +88,7 @@ test('clear previous source and architecture while another run loads', async () 
     })), { runs, examples });
     await page.goto(baseURL);
     const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
-    await frame.getByText('EC2', { exact: true }).waitFor();
+    await frame.getByText('Amazon EC2', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_instance' }).waitFor();
     const artifactPaths = Object.values(runs[1].artifacts);
@@ -104,7 +104,7 @@ test('clear previous source and architecture while another run loads', async () 
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     assert.equal(await page.locator('iframe[title="AWS architecture canvas"]').count(), 0);
     release();
-    await frame.getByText('AWS Cloud · ap-northeast-1', { exact: true }).waitFor();
+    await frame.getByText('Region: Tokyo', { exact: true }).waitFor();
     await page.getByLabel('Select resource').click();
     assert.equal(await page.getByRole('listbox').getByRole('option').count(), 2);
     await page.keyboard.press('Escape');
@@ -150,18 +150,23 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Send', exact: true }).click();
 
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
-    await canvas.getByText('AWS Cloud · ap-southeast-1', { exact: true }).waitFor();
+    await canvas.getByText('Region: Singapore', { exact: true }).waitFor();
     assert.equal(await canvas.getByText('Route table', { exact: true }).count(), 0);
-    await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     await canvas.getByText('Route table', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
-    await canvas.getByText('EC2', { exact: true }).waitFor();
+    await canvas.getByText('Amazon EC2', { exact: true }).waitFor();
+    // Configuration is drawn only while Details is on.
+    assert.equal(await canvas.getByText(/10\.42\.1\.0\/24|t3\.micro/).count(), 2);
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    await canvas.getByText('Security group', { exact: true }).waitFor({ state: 'detached' });
     assert.equal(await canvas.getByText(/10\.42\.1\.0\/24|t3\.micro/).count(), 0);
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
 
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
     await canvas.getByText('Security group', { exact: true }).click();
-    await inspector.getByRole('heading', { name: 'Traffic filter (security group)', exact: true }).waitFor();
+    await inspector.getByRole('heading', { name: 'Security group', exact: true }).waitFor();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     await inspector.getByText('No outbound rules configured.', { exact: true }).waitFor();
     await inspector.getByRole('button', { name: 'Code', exact: true }).click();
@@ -177,15 +182,15 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
 
     await canvas.getByText('VPC', { exact: true }).click();
     await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.0.0/16"]').waitFor();
-    await canvas.getByText('Isolated subnet', { exact: true }).click();
+    await canvas.getByText('Private subnet', { exact: true }).click();
     await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.1.0/24"]').waitFor();
-    await canvas.getByText('Private S3', { exact: true }).click();
+    await canvas.getByText('Amazon S3', { exact: true }).click();
     await inspector.getByText('AES256', { exact: true }).waitFor();
     await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByText('Draw.io XML', { exact: true }).click();
     assert.match(await page.locator('.xml-source pre').innerText(), /<mxfile/);
-    assert.match(await page.locator('.xml-source pre').innerText(), /magi-aws\.drawio\.v1/);
+    assert.match(await page.locator('.xml-source pre').innerText(), /magi-aws\.drawio\.v2/);
 
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
@@ -262,7 +267,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
-    await page.getByRole('button', { name: 'Show configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
     await canvas.getByText('Security group', { exact: true }).click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     assert.ok(await inspector.evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
@@ -363,7 +368,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Vừa, cần thêm bộ nhớ (t3.small)', exact: true }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
-    await page.getByText('Mình đã viết xong mã Terraform cho máy chủ web t3.small', { exact: false }).waitFor();
+    await page.getByText('Chưa có gì được tạo trên AWS.', { exact: false }).waitFor();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
@@ -374,10 +379,10 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await canvas.getByText('Public subnet', { exact: true }).waitFor();
-    await canvas.getByText('Internet Gateway', { exact: true }).waitFor();
+    await canvas.getByText('Internet gateway', { exact: true }).waitFor();
     await page.reload();
     await page.locator('.choices summary').last().click();
-    await page.getByText('chưa có code website của bạn', { exact: false }).waitFor();
+    await page.locator('.choices').last().getByText('t3.small', { exact: true }).waitFor();
   } finally { await page.close(); }
 });
 
@@ -401,7 +406,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await send('S3 la gi?', 'Amazon S3 lưu trữ');
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
-    await page.getByText('Đã tạo Terraform cho kho tệp S3 riêng tư tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
+    await page.getByText('Đã tạo Terraform cho Amazon S3 tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');
     await send('Create a new separate package for S3 public', 'The current AWS catalog');

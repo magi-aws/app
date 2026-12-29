@@ -81,7 +81,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
 
   function palette() {
     const style = getComputedStyle(document.documentElement);
-    const tokens = ['--ink', '--primary-hover', '--muted', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm'];
+    const tokens = ['--ink', '--primary-hover', '--muted', '--page', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm'];
     send({ type: 'magi.drawio.palette', colors: Object.fromEntries(tokens.map(key => [key, style.getPropertyValue(key)])) });
   }
 
@@ -111,8 +111,10 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
 
         <button type="button" className="button secondary" disabled={!ready || exports.busy} aria-pressed={details} onClick={() => {
           setDetails(!details); send({ type: 'magi.drawio.details', visible: !details, id: selection });
-        }} aria-label={t("Show configuration")} title={t("Show configuration")}><Icon name="layers" size={16} /></button>
+        }} aria-label={t("Details")} title={t("Details")}><Icon name="layers" size={16} />{t("Details")}</button>
         {menu && createPortal(<>
+          {xml.includes('id="details"') && <a className="button secondary" download="architecture.drawio"
+            href={'data:application/xml;charset=utf-8,' + encodeURIComponent(diagramWords(xml, language).replace('visible="0"', details ? 'visible="1"' : 'visible="0"'))}>{t("Download .drawio")}</a>}
           {(['png', 'svg'] as const).map(format => <button key={format} className="button secondary" disabled={!ready || exports.busy}
             onClick={() => void exports.download(format)}>{t("Download image")} {format.toUpperCase()}</button>)}
           <button className="button secondary" disabled={!ready || exports.busy} onClick={() => void exports.copy()}>{t("Copy image")}</button>

@@ -131,6 +131,12 @@ class IntentRouter:
     def decide(self, text, context):
         brief = context.get("brief", {})
         vi = (brief.get("language") or language(text)) == "vi"
+        clean = normal(text)
+        access = (context.get("run") or {}).get("access")
+        if access and not context.get("attachments"):
+            answer = network_answer(clean, access, vi)
+            if answer:
+                return Decision("advise", answer, source="policy")
         if static_hosting(text):
             return Decision('advise', planning_reply(context.get('brief', {}), text),
                             source='policy', diagnostic='SCOPE_NOT_SUPPORTED')
@@ -263,6 +269,7 @@ class IntentRouter:
 
     def _fixture(self, text, context, vi):
         clean = normal(text)
+        brief = context.get("brief", {})
         question = context.get("pending_question")
         asking = bool(
             re.search(
@@ -324,9 +331,11 @@ class IntentRouter:
                 "Mình có thể giúp giải thích các lựa chọn AWS và đọc dự án. Bạn muốn làm rõ phần nào trước?"
                 if vi else "I can explain AWS options and review your project. What would you like to clarify first?",
             )
-        if any(
-            word in clean for word in ("ecs", "rds", "alb", "ssh", "2 ec2", "dynamodb")
-        ):
+        if brief.get("unsupported") and goal_request(text):
+            return Decision("advise", planning_reply(brief, text))
+        if reason := outside_catalog(clean):
+            return Decision("advise", ("MAGI chưa hỗ trợ " if vi else "MAGI does not yet support ") + reason + ".")
+        if re.search(r"\b(?:ecs|rds|alb|ssh|2 ec2|dynamodb)\b", clean):
             return Decision(
                 "advise",
                 "Mình có thể cùng bạn thiết kế nhu cầu này. Các máy/dịch vụ dùng để làm gì và ai cần truy cập? Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó."
@@ -425,3 +434,31 @@ def component_proposal(model, text, context, fields, reasons=None):
     if node == "aws_s3_bucket.app" and "versioning" in fields and "versioning" in clean:
         return {"versioning": not bool(re.search(r"\b(disable|tat)\b", clean))}
     return {}
+
+
+def outside_catalog(clean):
+    if re.search(r"\bwordpress\b", clean) and re.search(r"database|mysql|co so du lieu", clean):
+        return "WordPress + database"
+    if re.search(r"\bproduction\b", clean) and re.search(r"database|mysql|postgres|co so du lieu", clean):
+        return "production database"
+    if re.search(r"\bnode\.?js\b", clean) and not re.search(r"\b(web|website|trang web|docker)\b", clean):
+        return "Node.js"
+    if re.search(r"\bapi\b", clean) and not re.search(r"\b(aws|terraform|docker)\b", clean):
+        return "API"
+
+
+def network_answer(clean, access, vi):
+    if re.search(r"\b(ai (?:vao|truy cap|mo)|who (?:can|has)|cong nao|(?:which|what) ports?|open ports)\b", clean):
+        paths = ", ".join(access["paths"])
+        if not paths:
+            return "Không thấy đường vào từ Internet trong Terraform." if vi else "Terraform shows no verified inbound Internet path."
+        if "0.0.0.0/0" in access["sources"]:
+            return ("Ai cũng có thể truy cập qua " if vi else "Anyone can connect over ") + paths + "."
+        return ("Nguồn được phép" if vi else "Allowed sources") + " — " + ", ".join(access["sources"]) + " (" + paths + ")."
+    if re.search(r"\b(https|ten mien|domain)\b", clean) and re.search(r"\?|chua|\b(is|does|do|has|have)\b", clean):
+        return ("Gói này chưa cấu hình HTTPS hay tên miền." if vi else "This package configures neither HTTPS nor a domain.")
+    if re.search(r"buoc tiep theo|lam gi tiep|next steps?|what.*next", clean):
+        if access["paths"]:
+            return ("Kiểm tra nguồn truy cập, cấu hình HTTPS và tên miền trước khi dùng." if vi else
+                    "Review allowed sources and configure HTTPS and a domain before use.")
+        return "Kiểm tra cấu hình và chạy terraform plan." if vi else "Review the configuration and run terraform plan."

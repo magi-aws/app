@@ -268,6 +268,7 @@ export interface GraphNode {
 }
 
 export interface DiagramGraph {
+  access?: { paths: string[]; sources: string[]; danger: string[] };
   region: string;
   nodes: GraphNode[];
   edges?: { kind: string }[];

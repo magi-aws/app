@@ -81,7 +81,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
           }} />
         <footer className="composer-footer">
           <small><kbd>↵</kbd>{t(" to send")}<span> · <kbd>{t('Shift')}</kbd> + <kbd>{t('Enter')}</kbd>{t(' for a new line')}</span></small>
-          <button type="submit" className="button primary send-button" disabled={!valid || disabled}>{busy ? t("Sending…") : t("Send")}<Icon name="send" size={17} /></button>
+          <button type="submit" className="button primary send-button" disabled={!valid || disabled} aria-label={busy ? t("Sending…") : t("Send")}><Icon name="send" size={17} /></button>
         </footer>
       </div>
     </form>

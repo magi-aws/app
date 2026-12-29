@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import re
+import json
 from time import perf_counter
 
 from ..contracts import (
@@ -436,6 +437,7 @@ class AssistantService:
                     "answers": run.get("answers", []),
                     "requirements": run.get("requirements"),
                     "error": run.get("error"),
+                    "access": json.loads(run.get("files", {}).get("graph.json", "{}")).get("access"),
                     "terraform": run.get("files", {}).get("main.tf"),
                     "checks": run.get("report", {}).get("checks", []),
                 }

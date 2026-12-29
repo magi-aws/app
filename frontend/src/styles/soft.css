@@ -44,7 +44,8 @@
 .assistant .section-header, .composer { border: 0; }
 .user-turn .turn-content { padding: var(--sm) var(--lg); border-radius: var(--corner); background: var(--accent-soft); }
 .prompt-form { padding: var(--sm) var(--md); border-color: transparent; border-radius: var(--pill); box-shadow: var(--panel-shadow); }
-.composer-footer .send-button { padding-inline: var(--lg); border-radius: var(--pill); }
+.monthly-cost .card-head { padding-inline: 32px; }
+.composer-footer .send-button { min-width: var(--button); min-height: var(--button); padding: 0; width: var(--button); border-radius: var(--pill); }
 .question-options .button { border-color: transparent; border-radius: var(--corner); box-shadow: var(--panel-shadow); }
 .delegate { padding-inline: var(--lg); }
 .choices[open] { padding: var(--sm) var(--md); border-radius: var(--corner); background: var(--surface); box-shadow: var(--panel-shadow); }

@@ -9,6 +9,8 @@ import { placeName, resourceLabels } from '../../lib/words';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
 const hints: Record<string, string> = {
+  ec2: 'Amazon EC2 provides virtual servers.',
+  s3: 'Amazon S3 stores files in buckets.',
   vpc: 'A VPC separates your network from other AWS networks.',
   subnet: 'A subnet divides a network into smaller address ranges.',
   security_group: 'A security group controls which connections a server allows.',
@@ -163,6 +165,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
           <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
+          {!!object(detail.configuration.tags).Name && <div><dt>{t("Name tag")}</dt><dd>{String(object(detail.configuration.tags).Name)}</dd></div>}
           {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
             field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
             {hints[label] && <dd className="muted small">{t(hints[label])}</dd>}</div>)}
