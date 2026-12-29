@@ -74,15 +74,21 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
         if build is not None and not ((build / "index.html").is_file() and (build / "assets").is_dir()):
             raise ValueError(f"Chưa tìm thấy bản build frontend trong {build}. Chạy npm run build trước.")
 
-    if os.getenv("IAC_ENVIRONMENT") in {"staging", "production"}:
+    trial = os.getenv("IAC_ENVIRONMENT") == "trial"
+    if trial or os.getenv("IAC_ENVIRONMENT") in {"staging", "production"}:
+        requires = "Trial requires " if trial else "Staging and production require "
+        if trial and (any(os.getenv(key, "fixture") != "fixture" for key in
+                          ("IAC_LLM_PROVIDER", "IAC_INTAKE_LLM_PROVIDER"))
+                      or os.getenv("IAC_BEDROCK_GUARDRAIL_ID") or os.getenv("IAC_DEPLOYMENT_ENABLED", "0") != "0"):
+            raise ValueError("Trial requires fixture providers and deployment disabled.")
         if os.getenv("IAC_AUTH_PROVIDER") != "cognito":
-            raise ValueError("Staging and production require Cognito.")
+            raise ValueError(requires + "Cognito.")
         if os.getenv("IAC_MANAGED_POSTGRES") != "1" or not os.getenv("IAC_CONVERSATION_DATABASE_URL", "").strip():
-            raise ValueError("Staging and production require managed PostgreSQL.")
-        if os.getenv("IAC_LLM_PROVIDER") != "sagemaker":
-            raise ValueError("Staging and production require an explicit SageMaker endpoint.")
+            raise ValueError(requires + "managed PostgreSQL.")
+        if not trial and os.getenv("IAC_LLM_PROVIDER") != "sagemaker":
+            raise ValueError(requires + "an explicit SageMaker endpoint.")
         if os.getenv("IAC_ENGINE_MODE") != "http" or not os.getenv("IAC_ENGINE_TOKEN"):
-            raise ValueError("Staging and production require an authenticated HTTP engine.")
+            raise ValueError(requires + "an authenticated HTTP engine.")
 
     require_auth(host)
     # Provider configuration is local to this backend, never fetched from an engine.
