@@ -395,7 +395,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');
     await send('Create a new separate package for S3 public', 'The current AWS catalog');
-    await send('Tạo một bộ mới riêng cho S3 public', 'Danh mục AWS hiện tại');
+    await send('Tạo một bộ mới riêng cho S3 public', 'chưa hỗ trợ: S3 công khai');
     assert.equal(await page.locator('.error-code').filter({ hasText: 'UNSUPPORTED_REQUIREMENT' }).count(), 2);
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }

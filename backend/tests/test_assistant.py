@@ -103,8 +103,8 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual('vi', state['brief']['language'])
 
     def test_error_language_and_error_code(self):
-        for text, language, fragment in [('Tạo S3 public', 'vi', 'chưa hỗ trợ'),
-                                         ('Create S3 public', 'en', 'does not cover')]:
+        for text, language, fragment in [('Tạo S3 public', 'vi', 'chưa hỗ trợ: S3 công khai'),
+                                         ('Create S3 public', 'en', 'does not support: public S3 access')]:
             with self.subTest(text=text):
                 state = self.settle(self.service.create({'text': text}))
                 reply = state['messages'][-1]

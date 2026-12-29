@@ -67,6 +67,10 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
     return wording ? wording.map((value) => t(value)).join('\n\n') : [message.question.prompt, message.question.reason].filter(Boolean).map((value) => t(value!)).join('\n\n');
   }
   if (message.kind === 'error') {
+    // The engine already names the unsupported parts in the reply language.
+    if (message.error.code === 'UNSUPPORTED_REQUIREMENT' && /^(?:Danh mục AWS hiện tại chưa hỗ trợ: |The current AWS catalog does not support: )/.test(message.error.message ?? '')) {
+      return message.error.message!;
+    }
     if (message.error.code === 'UNSUPPORTED_REQUIREMENT' && locale.startsWith('vi')) {
       return t('The current AWS catalog does not cover this request. I can build isolated VPC and EC2 layouts or a private S3 bucket.');
     }
