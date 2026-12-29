@@ -362,3 +362,52 @@ class IntentRouter:
             if vi
             else "What would you like to build or change on AWS? Describe the application and its users; I can ask for more details as needed.",
         )
+
+
+PROPOSAL_REASONS = {
+    "capacity": "Adjust capacity for the requested workload.",
+    "recovery": "Keep earlier copies for file recovery.",
+    "network": "Keep network ranges compatible.",
+    "access": "Allow the requested connection.",
+}
+
+
+def component_proposal(model, text, context, fields, reasons=None):
+    """Only consider a change command. The catalog still validates the proposal."""
+    clean = normal(text)
+    if ("?" in text or re.match(r"^(what|why|how|when|should|is|can|could|tai sao|lam sao|co nen|neu)\b", clean.strip())
+            or not re.search(
+            r"\b(change|set|upgrade|increase|enable|disable|make|resize|doi|tang|nang cap|bat|tat|manh hon)\b", clean)):
+        return None
+    if model:
+        value = run_model(model, 'Return {"changes":{}} for questions. For a requested component edit, '
+                          'propose changed catalog fields as {"changes":{key:value},"reasons":{key:code}}. '
+                          'Explain each additional change using a reason code. Never execute changes.',
+                          {**context, "message": text, "fields": fields, "reason_codes": PROPOSAL_REASONS})
+        changes = value.get("changes") if isinstance(value, dict) else None
+        if isinstance(changes, dict) and changes.keys() <= fields.keys() and all(
+                type(v) is type(fields[k]["value"]) and
+                (v in fields[k]["options"] if "options" in fields[k] else
+                 isinstance(v, bool) or
+                 isinstance(v, int) and fields[k]["min"] <= v <= fields[k]["max"] or
+                 isinstance(v, str) and len(v) <= fields[k]["limit"] and re.fullmatch(r"[a-z0-9./-]+", v))
+                for k, v in changes.items()):
+            if reasons is not None and isinstance(value.get("reasons"), dict):
+                for key, code in value["reasons"].items():
+                    if key in changes and isinstance(code, str) and code in PROPOSAL_REASONS:
+                        reasons[key] = PROPOSAL_REASONS[code]
+            return changes
+        return {}
+    node = context["attachments"][0]["id"]
+    if node == "aws_instance.app" and "instance_type" in fields:
+        size = fields["instance_type"]
+        choices = size["options"]
+        target = next((item for item in choices if item in text), None)
+        if not target and re.search(r"manh hon|larger|stronger|upgrade", clean):
+            index = choices.index(size["value"])
+            target = choices[index + 1] if index + 1 < len(choices) else None
+        if target:
+            return {"instance_type": target}
+    if node == "aws_s3_bucket.app" and "versioning" in fields and "versioning" in clean:
+        return {"versioning": not bool(re.search(r"\b(disable|tat)\b", clean))}
+    return {}

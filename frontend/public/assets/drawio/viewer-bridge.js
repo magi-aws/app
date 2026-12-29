@@ -3,6 +3,7 @@ const container = document.getElementById('diagram');
 const origin = window.location.origin;
 let viewer;
 let highlight;
+let drafts = [];
 let selectedId = '';
 let manualZoom = false;
 
@@ -78,6 +79,11 @@ const valueLabel = document.createElement('span');
 valueLabel.className = 'node-value';
 document.body.append(valueLabel);
 function positionValue() {
+  for (const {id, marker} of drafts) {
+    const box = viewer?.graph.view.getState(viewer.graph.getModel().getCell(id))?.shape?.node?.getBoundingClientRect();
+    marker.hidden = !box;
+    if (box) { marker.style.left = box.right + "px"; marker.style.top = box.top + "px"; }
+  }
   const bounds = viewer?.graph.getGraphBounds();
   if (bounds) {
     const cropped = bounds.width > container.clientWidth || bounds.height > container.clientHeight;
@@ -172,6 +178,17 @@ window.addEventListener('message', async (event) => {
   const { type, xml, action } = event.data;
   if (type === 'magi.drawio.open' && typeof xml === 'string') {
     openDiagram(xml);
+  } else if (type === 'magi.drawio.draft' && Array.isArray(event.data.ids)) {
+    drafts.forEach(item => item.marker.remove());
+    drafts = [...new Set(event.data.ids)].map(id => {
+      const marker = document.createElement('span');
+      marker.className = 'node-value';
+      marker.textContent = '●';
+      marker.title = event.data.label;
+      document.body.append(marker);
+      return { id, marker };
+    });
+    positionValue();
   } else if (type === 'magi.drawio.select' && viewer && typeof event.data.id === 'string') {
     const cell = viewer.graph.getModel().getCell(event.data.id);
     if (cell && !cell.visible) {

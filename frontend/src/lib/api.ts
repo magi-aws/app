@@ -95,7 +95,7 @@ export interface Snapshot extends RunState {
   question_set?: { id: string; questions: Question[] };
   requirements?: Requirements;
   assumptions?: Assumption[];
-  report?: { checks: Check[]; profile: string };
+  report?: { checks: Check[]; profile: string; candidate_sha256?: string };
   artifacts?: Record<string, string>;
   error?: RunError;
   messages?: ChatMessage[];
@@ -131,6 +131,7 @@ export interface UserMemory {
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
 export interface ConversationSnapshot {
+  proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;
   output_scope_mismatch?: boolean;
@@ -411,4 +412,14 @@ export async function saveUserMemory(value: UserMemory): Promise<UserMemory> {
 export async function clearUserMemory(version: number): Promise<UserMemory> {
   return (await request('/api/v1/me/memory/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ expected_version: version }) })).json();
+}
+
+export async function getEditSchema<T>(runId: string): Promise<T> {
+  return (await request(`/api/v1/runs/${runId}/edits`)).json();
+}
+
+export async function editRun<T>(runId: string, body: object): Promise<T> {
+  return (await request(`/api/v1/runs/${runId}/edits`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).json();
 }

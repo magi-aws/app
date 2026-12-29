@@ -1,3 +1,4 @@
+import { AddComponent, EditDialog, useConfiguration } from './Configuration';
 import { Picker } from '../../components/Picker';
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
@@ -7,12 +8,21 @@ import { ResourceInspector, type SourceProps } from './ResourceInspector';
 import { Icon } from '../../components/Icon';
 import { useDiagramExport } from './diagram-export';
 
-export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
-  selection: string; setSelection: (node: string) => void;
+export function ArchitectureCanvas({ conversation, proposal, version, onEdited, runId, xml, download, graph, onAttach, onAsk, selection, setSelection, ...source }: SourceProps & {
+  version: number; conversation?: string; proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; selection: string; setSelection: (node: string) => void;
   runId: string; xml: string; download: string; graph?: DiagramGraph; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void;
 }) {
   const { t } = useI18n();
+  const editor = useConfiguration(runId, version, onEdited, conversation);
+  const received = useRef<typeof proposal>(undefined);
+  useEffect(() => {
+    if (proposal && proposal !== received.current && editor.schema?.version === proposal.version && !editor.count) {
+      received.current = proposal;
+      setSelection(proposal.scope);
+      editor.propose(proposal.scope, proposal.changes, proposal.reasons);
+    }
+  }, [proposal, editor.schema]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [cropped, setCropped] = useState(false);
   const [ready, setReady] = useState(false);
@@ -31,7 +41,7 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
     if (!selection) return;
     function close(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || frame.current?.offsetWidth === 0) return;
+      if (event.key !== 'Escape' || editor.dialog.current?.open || frame.current?.offsetWidth === 0) return;
       closeInspector();
     }
     window.addEventListener('keydown', close);
@@ -55,6 +65,17 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
     return () => window.removeEventListener('message', receive);
   }, []);
 
+  useEffect(() => {
+    const nodes = editor.preview?.affected ?? Object.keys(editor.changes).map(key => editor.schema?.fields[key].node);
+    send({ type: 'magi.drawio.draft', ids: nodes.includes('*') ? graph?.nodes.map(n => n.id) : nodes, label: t('Changed, not applied') });
+  }, [editor.preview, editor.changes, editor.schema, ready, graph, t]);
+
+  useEffect(() => {
+    if (editor.preview && selection) {
+      const blocks = editor.dialog.current?.querySelectorAll<HTMLElement>('[data-diff]');
+      blocks?.forEach(block => { if (block.dataset.diff === selection) block.scrollIntoView({ block: 'nearest' }); });
+    }
+  }, [selection]);
   const preview = useCallback((id: string, value: string) => {
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.value', id, value }, location.origin);
   }, []);
@@ -69,6 +90,8 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
         {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={setSelection}
           options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => node.type !== 'internet').map((node): [string, string] => [node.id, node.id])]} /> : null}
+        <AddComponent editor={editor} select={setSelection} />
+        {editor.schema?.undo && !editor.preview && !editor.busy && !editor.count && <button onClick={() => editor.submit('preview', true)}>{t('Undo')}</button>}
         <div className="zoom-controls">
           <button type="button" aria-label={t("Zoom out")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
           <button type="button" aria-label={t("Zoom in")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'in' })}>+</button>
@@ -97,9 +120,10 @@ export function ArchitectureCanvas({ runId, xml, download, graph, onAttach, onAs
       <p className="diagram-legend"><Icon name="chat" size={14} />{t("Click a resource, then ")}<strong>{t("Ask MAGI")}</strong>{t(" to explore it.")}{hasTraffic && t(' Blue arrows show configured requests and responses; runtime connectivity is not verified.')}{details && t(' Dashed arrows show Terraform references.')}</p>
       <details className="xml-source"><summary>{t("Draw.io XML")}</summary><pre className="code" tabIndex={0}><code>{xml}</code></pre></details>
       </div>
-      {selected && <ResourceInspector {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
+      {selected && <ResourceInspector editor={editor} {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
         onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}
 
+      <EditDialog editor={editor} />
     </div>
   );
 }

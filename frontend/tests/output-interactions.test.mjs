@@ -288,7 +288,7 @@ test('selected resource and its configuration stay visible together without chan
       await label.click();
       const value = frame.locator('.node-value');
       await value.waitFor();
-      assert.equal(await value.textContent(), await page.locator('.resource-fields dd').nth(1).textContent());
+      assert.equal(await value.textContent(), await page.locator('.edit-fields .picker').first().textContent());
       const selected = await label.boundingBox();
       const canvas = await page.locator('.drawio-frame').boundingBox();
       const panel = await page.locator('.resource-inspector').boundingBox();

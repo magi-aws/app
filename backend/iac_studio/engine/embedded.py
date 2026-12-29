@@ -84,6 +84,11 @@ class EmbeddedEngine:
         return self.runs.store.get(identifier)
 
     @translate
+    def edit_run(self, identifier, body):
+        from iac_agent.edits import edit
+        return edit(self.runs, identifier, body)
+
+    @translate
     def answer_run(self, identifier, body, key=None):
         with engine_trace('answer_run'):
             return self.runs.answer(identifier, body, key)

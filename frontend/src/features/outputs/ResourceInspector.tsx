@@ -1,3 +1,4 @@
+import { Controls, EditBar, type Editor } from './Configuration';
 import { Source } from './Source';
 import { navigateViewKeys } from '../../app/navigation';
 import { useI18n } from '../../lib/i18n';
@@ -115,8 +116,8 @@ function ResourceCode({ detail, file, sourceError, onOpen }: SourceProps & { det
   })}{notice === 'error' && <p role="alert">{t('Could not copy. You can download the Terraform file instead.')}</p>}</>;
 }
 
-export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onClose, onPreview, ...source }: SourceProps & {
-  onPreview: (id: string, value: string) => void;
+export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onAsk, onClose, onPreview, ...source }: SourceProps & {
+  editor: Editor; onPreview: (id: string, value: string) => void;
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
@@ -160,10 +161,12 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
           tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
       </nav>
       {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <ResourceCode {...source} detail={detail} /> : <>
+        <Controls editor={editor} node={node.id} />
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
           <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? detail.region : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
-          {properties(detail).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
+          {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
+            field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
             {hints[label] && <dd className="muted small">{t(hints[label])}</dd>}</div>)}
         </dl>
         {detail.type === 'security_group' && <div className="security-rules">
@@ -180,6 +183,7 @@ export function ResourceInspector({ runId, node, onSelect, onAttach, onAsk, onCl
           <button type="button" onClick={() => ask(`Review the security settings declared for ${node.id}. Explain what is verified and what still needs checking.`)}>{t("Security settings ")}<Icon name="arrow" size={12} /></button>
         </div>
       </>}
+      <EditBar editor={editor} />
     </aside>
   );
 }

@@ -157,3 +157,37 @@ def add_resource_route(app: FastAPI, engine) -> None:
     @app.get("/api/v1/runs/{run_id}/resources/{address}")
     def inspect_resource(run_id: RunID, address: ResourceAddress):
         return describe_resource(engine.get_run(run_id), address)
+
+
+def edit_preview(engine, run_id, body):
+    from difflib import unified_diff
+
+    result = engine.edit_run(run_id, body)
+    sources = result.pop("sources", None)
+    if not sources:
+        return result
+
+    def groups(files):
+        _, _, index = published_source(dict(files=files, run_id=run_id, status="SUCCEEDED"))
+        source = files["main.tf"].encode()
+        groups = {}
+        cursor = 0
+        for block in sorted(index["blocks"], key=lambda b: b["start_byte"]):
+            start, end = block["start_byte"], block["end_byte"]
+            groups.setdefault("Terraform", []).append(source[cursor:start])
+            groups.setdefault(block["node"], []).append(source[start:end])
+            cursor = end
+        groups.setdefault("Terraform", []).append(source[cursor:])
+        return {key: b"\n".join(part for part in parts if part.strip()).decode().splitlines()
+                for key, parts in groups.items()}
+
+    before, after = map(groups, sources)
+    result["diffs"] = {}
+    for node in sorted(before.keys() | after.keys()):
+        diff = list(unified_diff(before.get(node, []), after.get(node, []), "main.tf", "main.tf", lineterm=""))
+        if diff:
+            result["diffs"][node] = "\n".join(diff)
+            if node != "Terraform" and node not in result["affected"]:
+                result["effects"].append(node)
+                result["affected"].append(node)
+    return result

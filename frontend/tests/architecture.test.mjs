@@ -157,7 +157,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await pending;
       try {
         await pick(page.getByLabel('Select resource'), example.expected.selected);
-        await inspector.getByText('10.20.2.0/24', { exact: true }).waitFor();
+        await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.20.2.0/24"]').waitFor();
       } finally { release(); }
       await inspector.getByRole('button', { name: 'Code', exact: true }).click();
       const subnet = await inspector.locator('.source').innerText();

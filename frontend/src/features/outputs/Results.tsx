@@ -12,20 +12,20 @@ import { LoadingState, ServiceState } from '../../components/ServiceState';
 import { CodeHistory } from './CodeHistory';
 import { DeploymentPanel } from './DeploymentPanel';
 
-function useArtifact<T>(path: string | undefined, load: (path: string, signal: AbortSignal) => Promise<T>, reload: number) {
-  const [result, setResult] = useState<{ path: string } & ({ value: T } | { error: unknown })>();
-  const current = result?.path === path ? result : undefined;
+function useArtifact<T>(path: string | undefined, load: (path: string, signal: AbortSignal) => Promise<T>, reload: number, revision?: string) {
+  const [result, setResult] = useState<{ path: string; revision?: string } & ({ value: T } | { error: unknown })>();
+  const current = result?.path === path && result?.revision === revision ? result : undefined;
   const loaded = !!current && 'value' in current;
   useEffect(() => {
     if (!path || loaded) return;
     const controller = new AbortController();
     setResult(undefined);
     void load(path, controller.signal).then(
-      (value) => { if (!controller.signal.aborted) setResult({ path, value }); },
-      (error) => { if (!controller.signal.aborted) setResult({ path, error }); },
+      (value) => { if (!controller.signal.aborted) setResult({ path, revision, value }); },
+      (error) => { if (!controller.signal.aborted) setResult({ path, revision, error }); },
     );
     return () => controller.abort();
-  }, [path, load, reload, loaded]);
+  }, [path, load, reload, loaded, revision]);
   return current;
 }
 
@@ -68,7 +68,7 @@ function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: Co
   );
 }
 
-export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
+export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, onAsk, onStart, conversationId, view, onView, showHistory, onHistory }: { proposal?: import('../../lib/api').ConversationSnapshot['proposal']; onEdited: () => void; run: Snapshot | null; engineUnavailable: boolean; onAttach: (ref: ContextRef) => void;
   onAsk: (ref: ContextRef, question: string) => void; onStart: () => void; conversationId?: string; view: OutputView; onView: (view: OutputView) => void; showHistory: boolean; onHistory: (open: boolean) => void }) {
   const { t } = useI18n();
   const [copyStatus, setCopyStatus] = useState('');
@@ -79,9 +79,9 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
   const xmlPath = run?.artifacts?.['architecture.drawio'];
   const sourcePath = run?.artifacts?.['main.tf'] ?? run?.artifacts?.['main.tf.json'];
 
-  const graph = useArtifact(graphPath, getGraph, reload);
-  const xml = useArtifact(xmlPath, getTerraform, reload);
-  const source = useArtifact(sourcePath, getIndexedSource, reload);
+  const graph = useArtifact(graphPath, getGraph, reload, run?.report?.candidate_sha256);
+  const xml = useArtifact(xmlPath, getTerraform, reload, run?.report?.candidate_sha256);
+  const source = useArtifact(sourcePath, getIndexedSource, reload, run?.report?.candidate_sha256);
   const file = source && 'value' in source ? source.value : undefined;
   const mismatch = source && 'error' in source && source.error instanceof ApiError && source.error.code === 'SOURCE_MISMATCH';
   const [selected, select] = useState<{ run: string; node: string; block?: SourceBlock }>();
@@ -96,8 +96,9 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
   // History belongs to the conversation, but the other panels belong to one run.
   useEffect(() => {
     setCopyStatus('');
+    select(undefined);
     setVisited(new Set([view]));
-  }, [run?.run_id]);
+  }, [run?.run_id, run?.report?.candidate_sha256]);
 
   async function copyTerraform() {
     if (!source || !('value' in source)) return;
@@ -117,7 +118,7 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
       </nav>
       <div className="workspace-view">
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
-        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas key={run.run_id} runId={run.run_id}
+        {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
           selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}
           file={file} sourceError={source && 'error' in source}
           onOpen={block => {
@@ -154,7 +155,7 @@ export function Results({ run, engineUnavailable, onAttach, onAsk, onStart, conv
         )}</>}
       </section>{!showHistory && <DeploymentPanel key={run?.run_id} run={run} />}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}><Checklist run={run} onAttach={onAttach} /></div>}
-      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost key={run?.run_id} run={run} /></div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>
   );

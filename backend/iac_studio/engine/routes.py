@@ -118,6 +118,35 @@ def add_engine_routes(app: FastAPI, engine: Engine):
     def get_run(run_id: RunID):
         return snapshot(engine.get_run(run_id))
 
+    @app.get("/api/v1/runs/{run_id}/edits", tags=["Generation"])
+    def edit_schema(run_id: RunID):
+        return engine.edit_run(run_id, {"action": "schema"})
+
+    @app.post("/api/v1/runs/{run_id}/edits", tags=["Generation"])
+    async def edit_run(run_id: RunID, request: Request):
+        body, _ = await read_submission(request, maximum=4096)
+        from ..resources import edit_preview
+        body.pop("evidence", None)
+        identifier = body.pop("conversation", None)
+        expected = body.pop("conversationVersion", None)
+        if identifier is not None:
+            if not isinstance(identifier, str) or not re.fullmatch("[a-f0-9]{32}", identifier):
+                raise RequestError(400, "INVALID_EDIT", "Invalid conversation.")
+            assistant = request.app.state.assistant
+            state = await run_in_threadpool(assistant.repository.get, identifier)
+            if (state["active_run_id"] != run_id or state.get("pending")
+                    or body.get("action") == "apply" and state["version"] != expected):
+                raise RequestError(409, "STALE_CONVERSATION", "Reload the conversation.")
+            # Use actual user turns, never the model-generated handoff as a quote.
+            body["evidence"] = "\n".join(turn["text"] for turn in state["messages"]
+                                         if turn["role"] == "user" and "text" in turn)
+        result = await run_in_threadpool(edit_preview, engine, run_id, body)
+        if identifier and body.get("action") == "preview":
+            result["conversationVersion"] = state["version"]
+        if identifier and result.get("status") == "SUCCEEDED":
+            await run_in_threadpool(assistant.get, identifier)
+        return result
+
     @app.post('/api/v1/runs/{run_id}/answers', status_code=202, tags=['Generation'])
     async def answer_run(run_id: RunID, request: Request):
         body, key = await read_submission(request)

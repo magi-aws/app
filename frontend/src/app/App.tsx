@@ -147,6 +147,7 @@ function AssistantWorkspace() {
   function selectRun(id: string | null) {
     setPage('assistant');
     setMessage('');
+    setProposal(undefined);
     pending.current = null;
     setNavigationOpen(false);
     setChatHidden(false);
@@ -186,6 +187,12 @@ function AssistantWorkspace() {
     }
   }
 
+  const [proposal, setProposal] = useState<import('../lib/api').ConversationSnapshot['proposal']>();
+  function reviewProposal(result: import('../lib/api').ConversationSnapshot) {
+    setProposal(result.proposal);
+    if (result.proposal) navigate({ ...destination, panel: 'workspace', output: 'architecture' });
+  }
+
   async function send(text: string) {
     if (!connection.available || activeMutation.current) return;
     const scope = draftKey;
@@ -199,7 +206,7 @@ function AssistantWorkspace() {
         const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
         if (result) {
           succeeded = true;
-          assistant.accept(result);
+          assistant.accept(result); reviewProposal(result);
           assistant.reload();
         }
         return;
@@ -213,7 +220,7 @@ function AssistantWorkspace() {
         runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
           ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
       }));
-      assistant.accept(result);
+      assistant.accept(result); reviewProposal(result);
     } finally {
       setOutgoing(null);
       if (!succeeded) setDrafts(current => ({ ...current, [scope]: sent }));
@@ -353,7 +360,7 @@ function AssistantWorkspace() {
                 <Download key={name} href={href}>{name}</Download>)}</div>
             </section>}
             {conversation?.output_scope_mismatch && <p className="notice" role="status">{t("Current artifacts cover a smaller scope. They do not complete the goal saved in this conversation.")}</p>}
-            <Results key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
+            <Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
               onStart={() => { setChatHidden(false); setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />

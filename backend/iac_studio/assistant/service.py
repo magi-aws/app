@@ -245,6 +245,8 @@ class AssistantService:
         )
         state = {**state, "brief": brief}
         changes, replies = {"brief": brief}, []
+        proposal = None
+        reasons = {}
         prepared_receipt = None
         try:
             from .intake import IntakeGraph
@@ -293,7 +295,20 @@ class AssistantService:
             if decision.diagnostic:
                 route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
-            if decision.action == "generate":
+            if run and run["status"] == "SUCCEEDED" and len(attachments) == 1 and attachments[0]["kind"] == "resource":
+                from .routing import component_proposal
+                schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
+                proposal = component_proposal(getattr(self.router, "model", None), body["text"],
+                    {**context, "conversation": state["messages"]}, schema["fields"], reasons)
+            if proposal:
+                route.update(action="advise")
+                replies = [self._reply("Hãy xem trước thay đổi trên sơ đồ." if brief["language"] == "vi"
+                                       else "Review the proposed changes on the diagram.")]
+            elif attachments and decision.action == "generate" and attachments[0]["kind"] == "resource":
+                route.update(action="advise")
+                replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
+                                       else "Please specify the new setting for this component.")]
+            elif decision.action == "generate":
                 if decision.diagnostic == 'DEFAULT_INTAKE':
                     task = decision.task_request
                     card = previous_brief['intake']['readiness']['question']
@@ -390,7 +405,10 @@ class AssistantService:
                                  'run_id': changes.get('active_run_id') or state.get('active_run_id')},
                        **({'level': 'ERROR', 'status_message': route['error_code']} if route.get('error_code') else {}))
         self.repository.finish(identifier, token, changes, replies, route)
-        return self.get(identifier)
+        result = self.get(identifier)
+        if proposal and not route.get("error_code"):
+            result["proposal"] = {"scope": attachments[0]["id"], "changes": proposal, "reasons": reasons, "version": run["run_version"]}
+        return result
 
     def _context(self, state, run, attachments):
         question = (

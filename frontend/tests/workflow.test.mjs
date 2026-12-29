@@ -176,9 +176,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.equal(await inspector.count(), 0);
 
     await canvas.getByText('VPC', { exact: true }).click();
-    await inspector.getByText('10.42.0.0/16', { exact: true }).waitFor();
+    await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.0.0/16"]').waitFor();
     await canvas.getByText('Isolated subnet', { exact: true }).click();
-    await inspector.getByText('10.42.1.0/24', { exact: true }).waitFor();
+    await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.1.0/24"]').waitFor();
     await canvas.getByText('Private S3', { exact: true }).click();
     await inspector.getByText('AES256', { exact: true }).waitFor();
     await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();

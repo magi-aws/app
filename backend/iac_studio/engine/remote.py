@@ -145,6 +145,9 @@ class HttpEngine:
         # Do not follow artifact URLs supplied by a service response.
         return {**run, 'files': files, 'text': run['messages'][0].get('text', ''), 'answers': []}
 
+    def edit_run(self, identifier, body):
+        return self._request("POST", f"/api/v1/runs/{identifier}/edits", body)
+
     def answer_run(self, identifier, body, key=None):
         return self._request('POST', f'/api/v1/runs/{identifier}/answers', body, key)
 
