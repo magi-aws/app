@@ -113,7 +113,7 @@ class PostgresConversationRepository(ConversationRepository):
 
     def authorize_engine(self, kind, identifier):
         actor = current_actor.get()
-        if not actor.id or actor.role == "admin":
+        if not actor.id:
             return
         with closing(self.connect()) as db:
             if kind == "runs":

@@ -20,7 +20,7 @@ test('keep separate message drafts when switching conversations and starting a n
     return response.json();
   }));
   try {
-    await page.addInitScript(({ conversations, prompts }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    await page.addInitScript(({ conversations, prompts }) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
       active: conversations[0].conversation_id,
       runs: conversations.map((conversation, index) => ({
         id: conversation.conversation_id, prompt: prompts[index], kind: 'conversation', status: 'READY',
@@ -82,7 +82,7 @@ test('clear previous source and architecture while another run loads', async () 
   let release;
   const held = new Promise((resolve) => { release = resolve; });
   try {
-    await page.addInitScript(({ runs, examples }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    await page.addInitScript(({ runs, examples }) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
       active: runs[0].run_id,
       runs: runs.map((run, index) => ({ id: run.run_id, prompt: examples[index], status: run.status })),
     })), { runs, examples });
@@ -384,7 +384,7 @@ test('assist a website request through clarification to a real public server pac
 test('reply language follows user messages across UI fallback, reload, advice and errors', async () => {
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
   try {
-    await page.addInitScript(() => localStorage.setItem('magi.language', 'vi'));
+    await page.addInitScript(() => window === window.top && localStorage.setItem('magi.language', 'vi'));
     await page.goto(baseURL);
     async function send(text, expected) {
       const box = page.locator('textarea:visible');

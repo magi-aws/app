@@ -1,5 +1,5 @@
 export type Status = 'RECEIVED' | 'REQUIREMENTS' | 'WAITING_FOR_INPUT' | 'DESIGN' | 'GENERATING'
-  | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
+  | 'WAITING_TERRAFORM' | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
 
 export interface SystemHealth {
   status: 'healthy' | 'degraded';
@@ -145,6 +145,10 @@ export interface ConversationSnapshot {
   run_ids: string[];
   project: ProjectInspection | null;
   routes: { action: string; source: string; run_id?: string; error_code?: string; warning_code?: string; elapsed_ms: number }[];
+}
+
+export async function deleteConversation(id: string) {
+  await request(`/api/v1/conversations/${id}`, { method: 'DELETE' });
 }
 
 export async function getConversation(id: string, signal: AbortSignal): Promise<ConversationSnapshot> {
@@ -335,7 +339,7 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   const failure = new ApiError(response.status, error?.code ?? 'HTTP_ERROR', error?.message ?? `The API returned HTTP ${response.status}.`, retryAfter,
     /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '', language === 'vi' || language === 'en' ? language : undefined);
   if (path !== '/api/v1/ready' && ([401, 403, 429].includes(response.status) || error?.code === 'MAINTENANCE_MODE'
-      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION)_/.test(failure.code))) {
+      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION|HISTORY)_/.test(failure.code))) {
     window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: failure }));
   }
   if (response.status === 401 && token && token === accessToken) window.dispatchEvent(new Event('magi:session-invalid'));

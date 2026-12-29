@@ -47,7 +47,7 @@ export interface History {
 
 const runId = /^[a-f0-9]{32}$/;
 const currentStatuses = new Set<Status>([
-  'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING',
+  'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'WAITING_TERRAFORM', 'VALIDATING', 'REPAIRING', 'FINALIZING',
 ]);
 
 export function isRunning(status: Status) {

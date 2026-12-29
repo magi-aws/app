@@ -5,6 +5,8 @@ import re
 
 MAX_REQUEST_LENGTH = 8000
 CREDENTIAL_PATTERN = re.compile(
+    r"\b(?:postgres(?:ql)?|mysql)://|\bBearer\s+\S{8,}|"
+    r"\b(?:password|access_token|api_token|api_key|client_secret)\s*[:=]\s*[^\s,]{6,}|"
     r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|"
     r"\b(?:aws_secret_access_key|deepseek_api_key|gemini_api_key|iac_llm_api_key)\s*[:=]\s*[^\s,]{8,}",
     re.IGNORECASE,

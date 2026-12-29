@@ -73,6 +73,10 @@ class EmbeddedEngine:
             raise RequestError(503,error.code,'AWS account verification is unavailable.') from None
 
     @translate
+    def delete_run(self, identifier):
+        self.runs.store.delete(identifier)
+
+    @translate
     def create_run(self, body, key=None):
         with engine_trace('create_run'):
             return self.runs.create(body, key)

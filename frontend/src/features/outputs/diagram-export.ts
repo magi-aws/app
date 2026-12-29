@@ -7,7 +7,7 @@ export function useDiagramExport(frame: RefObject<HTMLIFrameElement | null>) {
 
   useEffect(() => {
     function receive(event: MessageEvent) {
-      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow
           || event.data?.type !== 'magi.drawio.exported') return;
       const request = pending.current.get(event.data.requestId);
       if (!request) return;
@@ -29,7 +29,7 @@ export function useDiagramExport(frame: RefObject<HTMLIFrameElement | null>) {
       const requestId = crypto.randomUUID();
       const timer = window.setTimeout(() => { pending.current.delete(requestId); reject(); }, 15_000);
       pending.current.set(requestId, { resolve, reject, timer });
-      frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.export', format, requestId }, location.origin);
+      frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.export', format, requestId }, '*');
     });
   }
 

@@ -92,7 +92,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     for (const literal of example.expected.source_contains) assert.ok(artifacts['main.tf'].includes(literal), literal);
     for (const literal of example.expected.source_excludes) assert.ok(!artifacts['main.tf'].includes(literal), literal);
 
-    await page.addInitScript(({ id, text }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+    await page.addInitScript(({ id, text }) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
       active: id, runs: [{ id, prompt: text, status: 'SUCCEEDED' }],
     })), { id: run.run_id, text: example.prompt });
     await page.goto(fixture.baseURL);
@@ -245,7 +245,7 @@ after(async () => {
 async function openWebsite(page) {
   const example = cases.find(item => item.id === 'public-web-container');
   const run = await generate(example);
-  await page.addInitScript(({ id, text }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+  await page.addInitScript(({ id, text }) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
     active: id, runs: [{ id, prompt: text, status: 'SUCCEEDED' }],
   })), { id: run.run_id, text: example.prompt });
   await page.goto(fixture.baseURL);

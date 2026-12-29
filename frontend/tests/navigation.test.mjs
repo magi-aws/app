@@ -93,7 +93,7 @@ test('quick search supports keyboard selection, empty states, Escape and outside
 test('mobile menu remains full width after desktop collapse and closes after choosing a destination', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   try {
-    await page.addInitScript(() => localStorage.setItem('magi.sidebar.collapsed', 'true'));
+    await page.addInitScript(() => window === window.top && localStorage.setItem('magi.sidebar.collapsed', 'true'));
     await page.goto(fixture.baseURL);
     await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
     const sidebar = page.getByRole('dialog', { name: 'Recent chats' });
@@ -121,7 +121,7 @@ async function openSavedChat(page) {
   });
   assert.ok(response.ok);
   const { run_id: id } = await response.json();
-  await page.addInitScript(({ id, prompt }) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+  await page.addInitScript(({ id, prompt }) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
     active: id, runs: [{ id, prompt }],
   })), { id, prompt });
 }

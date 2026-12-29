@@ -1,9 +1,11 @@
 """App-owned HTTP policy and bounded JSON submissions; no engine dependencies."""
 
 import hmac
+import logging
 import json
 import os
 import uuid
+from collections import deque
 from time import monotonic, time
 from typing import Annotated
 
@@ -46,6 +48,8 @@ async def read_submission(request: Request, *, maximum=MAX_BODY_BYTES):
         if len(payload) != length:
             raise ValueError
         body = json.loads(payload)
+        # Reject isolated surrogate escapes before they reach storage or responses.
+        json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
         if type(body) is not dict:
             raise ValueError
     except (ValueError, UnicodeError, RecursionError):
@@ -68,6 +72,31 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
     public = {'/healthz', app.docs_url, app.redoc_url, app.openapi_url, app.swagger_ui_oauth2_redirect_url}
 
     app.state.auth = auth
+    attempts = {}
+    pending = {}
+
+    def count_running():
+        from .assistant.tools import RUNNING
+        return sum(app.state.engine.get_run(identifier)['status'] in RUNNING
+                   for identifier in set(app.state.assistant.repository.active_candidates()))
+
+    def throttle(request, actor):
+        now = monotonic()
+        address = request.client.host if request.client else 'unknown'
+        limits = [(('address', address), 120)]
+        if actor.id:
+            limits.append((('user', actor.id), 30))
+        for key, maximum in limits:
+            window = attempts.setdefault(key, deque())
+            while window and window[0] <= now - 60:
+                window.popleft()
+            if len(window) >= maximum:
+                raise RequestError(429, 'RATE_LIMIT', 'Too many requests. Try again in a minute.')
+            window.append(now)
+        if len(attempts) > 1024:
+            for key in list(attempts):
+                if attempts[key][-1] <= now - 60:
+                    del attempts[key]
 
     @app.get('/api/v1/auth/config', tags=['Authentication'])
     def auth_configuration():
@@ -75,6 +104,12 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
 
     @app.middleware('http')
     async def policy(request: Request, call_next):
+        # Reject oversized bodies even on endpoints that do not parse JSON.
+        length = request.headers.get('content-length', '0')
+        if not length.isdecimal() or len(length) > 10 or int(length) > 10 * 1024 * 1024:
+            return JSONResponse({'error': {'code': 'BODY_TOO_LARGE'}}, status_code=413)
+        if 'transfer-encoding' in request.headers:
+            return JSONResponse({'error': {'code': 'LENGTH_REQUIRED'}}, status_code=411)
         request_id = uuid.uuid4().hex
         request.state.request_id = request_id
         incoming_auth = request.headers.get('Authorization', '').encode()
@@ -89,7 +124,7 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
         response = None
         if request.method == 'OPTIONS':
             response = (Response(status_code=204, headers={
-                'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+                'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
                 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key',
             }) if allowed else error_response(403, 'ORIGIN_NOT_ALLOWED'))
         elif incoming and not (allowed or same_origin):
@@ -106,6 +141,7 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
                 response = error_response(401, 'UNAUTHORIZED', 'A valid Bearer token is required.')
         request.state.role = actor.role
         request.state.user_id = actor.id
+        reserved = False
         context = current_actor.set(actor)
         try:
             if response is None:
@@ -117,21 +153,50 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
                     response.headers['Retry-After'] = '30'
                 else:
                     try:
-                        if actor.id and actor.role != 'admin' and not admin:
+                        if request.method == 'POST' and (path in {'/api/v1/conversations', '/api/v1/runs'}
+                                                         or path.endswith(('/messages', '/chat', '/answers'))):
+                            throttle(request, actor)
+                        if actor.id and not admin:
                             repository = request.app.state.assistant.repository
                             parts = path.strip('/').split('/')
-                            if len(parts) >= 4 and parts[:3] in [['api', 'v1', 'runs'], ['api', 'v1', 'projects']]:
+                            if len(parts) >= 4 and parts[:3] == ['api', 'v1', 'conversations']:
+                                await run_in_threadpool(repository.get, parts[3])
+                            elif len(parts) >= 4 and parts[:3] in [['api', 'v1', 'runs'], ['api', 'v1', 'projects']]:
                                 await run_in_threadpool(repository.authorize_engine, parts[2], parts[3])
                             elif request.method != 'GET' and path in {'/api/v1/runs', '/api/v1/projects'}:
                                 raise RequestError(403, 'ASSISTANT_REQUIRED', 'Create infrastructure through a conversation.')
+                            if request.method == 'POST' and (path == '/api/v1/conversations'
+                                                             or path.endswith(('/messages', '/answers'))):
+                                pending[actor.id] = pending.get(actor.id, 0) + 1
+                                reserved = True
+                                slots = 2 - pending[actor.id]
+                                if slots < 0 or await run_in_threadpool(count_running) > slots:
+                                    raise RequestError(429, 'RUN_LIMIT', 'Wait for a run to finish.')
                         response = await call_next(request)
                     except RequestError as error:
                         response = error_response(error.status, error.code, str(error))
+                    except Exception as error:
+                        # Driver and upstream exceptions can contain credentials or submitted text.
+                        logging.getLogger(__name__).error('Request %s failed (%s)', request_id, type(error).__name__)
+                        response = error_response(500, 'INTERNAL_ERROR')
         finally:
+            if reserved:
+                pending[actor.id] -= 1
+                if not pending[actor.id]:
+                    del pending[actor.id]
             current_actor.reset(context)
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Request-ID'] = request_id
         response.headers['X-Content-Type-Options'] = 'nosniff'
+        # Standalone fallback must work even when the assets server is down.
+        fallback = "'sha256-GcNIdz/cf7+7kpnf7N8PRib7RcWqIblPD7aFNblZSVQ=' 'sha256-+zDBW8YWaoEWPH23Rq0UAsb2G0HIIdkva7ZpndIge9w='" if path == '/unavailable.html' else ''
+        viewer = path == '/assets/drawio/viewer.html'
+        response.headers['Content-Security-Policy'] = (
+            f"default-src 'self'; script-src 'self' {fallback}; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; "
+            "form-action 'none'; connect-src 'self' https:; frame-ancestors " + ("'self'" if viewer else "'none'"))
+        if request.url.scheme == 'https':
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         if allowed:
             response.headers['Access-Control-Allow-Origin'] = allowed
             response.headers['Vary'] = 'Origin'

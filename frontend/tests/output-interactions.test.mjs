@@ -26,7 +26,7 @@ after(async () => { await fixture?.close(); });
 async function workspace() {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.setDefaultTimeout(15_000);
-  await page.addInitScript((id) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+  await page.addInitScript((id) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
     active: id, runs: [{ id, prompt: 'Private compute and storage', status: 'SUCCEEDED' }],
   })), run.run_id);
   await page.goto(fixture.baseURL);

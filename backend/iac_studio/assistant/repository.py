@@ -49,7 +49,7 @@ class ConversationRepository:
     def _read(self, db, identifier):
         actor = current_actor.get()
         query, args = 'SELECT payload FROM assistant_conversations WHERE id=?', [identifier]
-        if actor.id and actor.role != 'admin':
+        if actor.id:
             query += ' AND owner_id=?'
             args.append(actor.id)
         row = db.execute(query, args).fetchone()
@@ -61,7 +61,7 @@ class ConversationRepository:
         actor = current_actor.get()
         query = 'UPDATE assistant_conversations SET version=?,payload=? WHERE id=?'
         args = [state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']]
-        if actor.id and actor.role != 'admin':
+        if actor.id:
             query += ' AND owner_id=?'
             args.append(actor.id)
         if db.execute(query, args).rowcount != 1:
@@ -70,6 +70,39 @@ class ConversationRepository:
     def get(self, identifier):
         with closing(self.connect()) as db:
             return self._read(db, identifier)
+
+    def record_version(self, identifier, commit):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            state['code_head'] = commit
+            self._save(db, state)
+
+    def active_candidates(self):
+        with closing(self.connect()) as db:
+            rows = db.execute('SELECT payload FROM assistant_conversations WHERE owner_id=?',
+                              (current_actor.get().id,)).fetchall()
+        for row in rows:
+            state = json.loads(row[0])
+            run_id = state.get('active_run_id')
+            cached = state.get('last_run') or {}
+            if run_id and (cached.get('run_id') != run_id or cached.get('status') not in {'SUCCEEDED', 'FAILED'}):
+                yield run_id
+
+    def other_runs(self, identifier):
+        actor = current_actor.get()
+        with closing(self.connect()) as db:
+            rows = db.execute("SELECT payload FROM assistant_conversations WHERE id<>? "
+                              "AND (owner_id=? OR (owner_id IS NULL AND CAST(? AS TEXT) IS NULL))",
+                              (identifier, actor.id, actor.id)).fetchall()
+        return {run for row in rows for run in json.loads(row[0])['runs']}
+
+    def delete(self, identifier):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            self._read(db, identifier)
+            db.execute('DELETE FROM assistant_commands WHERE conversation_id=?', (identifier,))
+            db.execute('DELETE FROM assistant_conversations WHERE id=?', (identifier,))
 
     def list_owned(self):
         actor = current_actor.get()
@@ -90,7 +123,7 @@ class ConversationRepository:
 
     def authorize_engine(self, kind, identifier):
         actor = current_actor.get()
-        if not actor.id or actor.role == 'admin':
+        if not actor.id:
             return
         with closing(self.connect()) as db:
             if kind == 'runs':
@@ -160,7 +193,7 @@ class ConversationRepository:
                         raise RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This key was used for another conversation.')
                     return self._read(db, row[1]), False
             identifier = uuid.uuid4().hex
-            state = {'conversation_id': identifier, 'version': 1, 'messages': [], 'runs': [],
+            state = {'conversation_id': identifier, 'version': 1, 'messages': [], 'runs': [], 'code_head': None,
                      'active_run_id': None, 'run_cursor': 0, 'routes': [], 'project': None, 'pending': None,
                      'created_at': datetime.now(timezone.utc).isoformat()}
             state.update(seed or {})

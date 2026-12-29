@@ -45,7 +45,7 @@ def main():
     args = parser.parse_args()
     try:
         app = create_web_app(args.db, None if args.api_only else args.frontend.resolve(),
-                             admin_frontend=None if args.api_only or args.admin_port is None else args.admin_frontend.resolve())
+                             host=args.host, admin_frontend=None if args.api_only or args.admin_port is None else args.admin_frontend.resolve())
     except (OSError, ValueError) as error:
         parser.error(str(error))
     try:

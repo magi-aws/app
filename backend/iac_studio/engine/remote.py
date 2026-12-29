@@ -114,6 +114,9 @@ class HttpEngine:
     def aws_identity(self):
         return self._request('GET', '/api/v1/knowledge/aws-identity', timeout=max(self.timeout, 15), limit=65536)
 
+    def delete_run(self, identifier):
+        return self._request('DELETE', f'/internal/runs/{identifier}')
+
     def create_run(self, body, key=None):
         return self._request('POST', '/api/v1/runs', body, key)
 
@@ -130,7 +133,7 @@ class HttpEngine:
         if (run.get('run_id') != identifier or type(run.get('run_version')) is not int
                 or not isinstance(run.get('messages'), list) or not run['messages']
                 or run.get('status') not in {'RECEIVED', 'REQUIREMENTS', 'WAITING_FOR_INPUT', 'DESIGN',
-                    'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING', 'SUCCEEDED', 'FAILED'}):
+                    'GENERATING', 'WAITING_TERRAFORM', 'VALIDATING', 'REPAIRING', 'FINALIZING', 'SUCCEEDED', 'FAILED'}):
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid run.')
         files = {}
         artifacts = run.get('artifacts', {})

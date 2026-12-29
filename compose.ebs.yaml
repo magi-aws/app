@@ -1,0 +1,9 @@
+# Pre-create the private data directory on the mounted EBS volume only.
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${MAGI_EBS_DATA:?Set the absolute path to the data directory on EBS}
+        target: /data
+        bind:
+          create_host_path: false

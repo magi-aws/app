@@ -8,7 +8,7 @@ import { MessageBody } from '../../components/MessageBody';
 
 export const progressText: Partial<Record<Status, string>> = {
   RECEIVED: 'Preparing your request…', REQUIREMENTS: 'Reading your requirements…', DESIGN: 'Planning the architecture…',
-  GENERATING: 'Writing the Terraform configuration…', VALIDATING: 'Checking the configuration…',
+  GENERATING: 'Writing the Terraform configuration…', WAITING_TERRAFORM: 'Waiting for Terraform validation…', VALIDATING: 'Checking the configuration…',
   REPAIRING: 'Revising the configuration…', FINALIZING: 'Preparing the architecture and files…',
 };
 

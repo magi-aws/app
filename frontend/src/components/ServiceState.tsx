@@ -3,9 +3,11 @@ import { ApiError } from '../lib/api';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../lib/i18n';
 
-export type FailureKind = 'connecting' | 'offline' | 'unavailable' | 'auth_unavailable' | 'auth_setup' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render' | 'pricing';
+export type FailureKind = 'conflict' | 'history' | 'connecting' | 'offline' | 'unavailable' | 'auth_unavailable' | 'auth_setup' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render' | 'pricing';
 export function failureKind(problem: unknown): FailureKind {
   if (problem instanceof ApiError) {
+    if (problem.code === 'HISTORY_MISSING') return 'history';
+    if (['STALE_CONVERSATION', 'TURN_IN_PROGRESS'].includes(problem.code)) return 'conflict';
     if (problem.code === 'COST_UNAVAILABLE') return 'pricing';
     if (problem.code === 'BROWSER_OFFLINE') return 'offline';
     if (problem.code === 'AUTH_CONFIG_INVALID') return 'auth_setup';
@@ -23,6 +25,8 @@ export function failureKind(problem: unknown): FailureKind {
 }
 
 const copy: Record<FailureKind, { icon: IconName; title: string; description: string }> = {
+  conflict: { icon: 'refresh', title: 'Another tab updated this conversation', description: 'Your draft is saved in this tab. Review the latest messages before sending.' },
+  history: { icon: 'server', title: 'Code history is missing. Restore the matching backup.', description: '' },
   pricing: { icon: 'refresh', title: 'Price lookup unavailable', description: 'Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.' },
   connecting: { icon: 'server', title: 'Connecting to MAGI', description: 'Checking the application service before loading your conversations.' },
   offline: { icon: 'cloud', title: 'You are offline', description: 'Check your internet connection. Your unsent message stays in this tab.' },

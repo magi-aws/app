@@ -1,4 +1,10 @@
 export const vi: Record<string, string> = {
+  "Delete conversation": "Xóa hội thoại",
+  "Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.": "Xóa hội thoại này cùng các lần chạy, chi phí và lịch sử mã? Các bản sao lưu vẫn giữ dữ liệu đến khi hết hạn.",
+  "Another tab updated this conversation": "Hội thoại vừa được cập nhật ở tab khác",
+  "Your draft is saved in this tab. Review the latest messages before sending.": "Bản nháp vẫn ở tab này. Xem tin nhắn mới trước khi gửi.",
+  "Code history is missing. Restore the matching backup.": "Thiếu lịch sử mã. Hãy khôi phục bản sao lưu tương ứng.",
+  "Waiting for Terraform validation…": "Đang chờ kiểm tra Terraform…",
   "Blueprint components cannot be edited yet.": "Chưa thể chỉnh sửa thành phần của bản thiết kế này.",
   "Monthly cost is not available for this package.": "Chưa có ước tính chi phí tháng cho gói này.",
   "Instance count": "Số máy",

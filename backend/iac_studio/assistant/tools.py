@@ -9,7 +9,7 @@ from ..tracing import observe
 from ..budget import limited
 
 
-RUNNING = {'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING'}
+RUNNING = {'RECEIVED', 'REQUIREMENTS', 'DESIGN', 'GENERATING', 'WAITING_TERRAFORM', 'VALIDATING', 'REPAIRING', 'FINALIZING'}
 
 
 class AssistantTools:

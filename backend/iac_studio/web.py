@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import os
+from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -26,6 +27,25 @@ def allowed_hosts(name, default):
     return [host.strip() for host in os.getenv(name, default).split(',') if host.strip()]
 
 
+def loopback(host):
+    if host in {'localhost', 'admin.localhost'}:
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def require_auth(host):
+    if os.getenv('IAC_AUTH_PROVIDER', 'disabled') != 'disabled':
+        return
+    hosts = [host]
+    for name in ('IAC_ALLOWED_HOSTS', 'IAC_ADMIN_ALLOWED_HOSTS'):
+        hosts.extend(allowed_hosts(name, 'localhost'))
+    if os.getenv('IAC_ENVIRONMENT', 'local') != 'local' or not all(map(loopback, hosts)):
+        raise ValueError('Authentication required outside local loopback. Configure Cognito before starting.')
+
+
 def add_frontend(app: FastAPI, frontend: Path | None):
     if frontend is None:
         return
@@ -48,7 +68,7 @@ def create_admin_app(service: OperationsService, engine, frontend: Path | None, 
     return app
 
 
-def create_web_app(database: Path, frontend: Path | None, *, engine=None, admin_frontend: Path | None = None) -> FastAPI:
+def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', engine=None, admin_frontend: Path | None = None) -> FastAPI:
     """Build the workspace. Its admin counterpart is `app.state.admin`, served on another port by __main__."""
     for build in (frontend, admin_frontend):
         if build is not None and not ((build / "index.html").is_file() and (build / "assets").is_dir()):
@@ -64,6 +84,7 @@ def create_web_app(database: Path, frontend: Path | None, *, engine=None, admin_
         if os.getenv("IAC_ENGINE_MODE") != "http" or not os.getenv("IAC_ENGINE_TOKEN"):
             raise ValueError("Staging and production require an authenticated HTTP engine.")
 
+    require_auth(host)
     # Provider configuration is local to this backend, never fetched from an engine.
     model, _guardrail = configured_providers()
     trace_client()  # Validate optional tracing configuration without a network request.

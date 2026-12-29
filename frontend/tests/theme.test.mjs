@@ -32,9 +32,9 @@ for (const theme of ['light', 'dark']) test(`${theme} theme keeps EN/VI navigati
   const page = await fixture.browser.newPage({ reducedMotion: 'reduce' });
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   try {
-    await page.addInitScript(value=>{localStorage.setItem('magi.theme',value);},theme);
+    await page.addInitScript(value=>{if (window !== window.top) return; localStorage.setItem('magi.theme',value);},theme);
     for (const language of ['en','vi']) {
-      await page.addInitScript(value=>{localStorage.setItem('magi.language',value);},language);
+      await page.addInitScript(value=>{if (window !== window.top) return; localStorage.setItem('magi.language',value);},language);
       for (const [width,height] of [[320,700],[390,420],[768,1024],[844,390],[1440,900]]) {
         await page.setViewportSize({width,height});
         for (const hash of ['#/assistant','#/connections','#/metrics']) {

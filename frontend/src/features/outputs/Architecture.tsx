@@ -37,7 +37,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   }
 
   useEffect(() => {
-    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, location.origin);
+    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, '*');
     if (!selection) return;
     function close(event: KeyboardEvent) {
       if (event.key !== 'Escape' || editor.dialog.current?.open || frame.current?.offsetWidth === 0) return;
@@ -49,7 +49,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
 
   useEffect(() => {
     function receive(event: MessageEvent) {
-      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || !event.data) return;
+      if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || !event.data) return;
       if (event.data.type === 'magi.drawio.rendered' && event.data.width > 0 && event.data.height > 0) {
         setReady(true);
       }
@@ -76,11 +76,23 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
     }
   }, [selection]);
   const preview = useCallback((id: string, value: string) => {
-    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.value', id, value }, location.origin);
+    frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.value', id, value }, '*');
+  }, []);
+
+  function palette() {
+    const style = getComputedStyle(document.documentElement);
+    const tokens = ['--ink', '--primary-hover', '--muted', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm'];
+    send({ type: 'magi.drawio.palette', colors: Object.fromEntries(tokens.map(key => [key, style.getPropertyValue(key)])) });
+  }
+
+  useEffect(() => {
+    const observer = new MutationObserver(palette);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
   }, []);
 
   function send(data: object) {
-    frame.current?.contentWindow?.postMessage(data, location.origin);
+    frame.current?.contentWindow?.postMessage(data, '*');
   }
 
   return (
@@ -109,8 +121,8 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       {exports.notice && <p className="card-note muted" role="status">{t(exports.notice)}</p>}
       {error && <p className="card-note muted" role="alert">{t("The preview could not load. You can download the original Draw.io file.")}</p>}
       {selected && cropped && <p className="canvas-crop">{t("More beyond the frame. Use Fit to see all.")}</p>}
-      <iframe key={language} ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
-        onLoad={() => send({ type: 'magi.drawio.open', xml: diagramWords(xml, language) })} />
+      <iframe sandbox="allow-scripts" key={language} ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
+        onLoad={() => { palette(); send({ type: 'magi.drawio.open', xml: diagramWords(xml, language) }); }} />
       </div>
       {selected && <ResourceInspector editor={editor} {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
         onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}

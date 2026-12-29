@@ -7,7 +7,7 @@ import { LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountControl } from '../features/auth/AccountControl';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, listConversations, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
+import { ApiError, listConversations, deleteConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
 import { availableViews, Results } from '../features/outputs/Results';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
@@ -157,6 +157,17 @@ function AssistantWorkspace() {
     if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
   }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
 
+  async function removeConversation() {
+    if (!conversation || !window.confirm(t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry."))) return;
+    try {
+      await deleteConversation(conversation.conversation_id);
+      selectRun(null);
+      setHistory(current => ({ ...current, runs: current.runs.filter(item => item.id !== conversation.conversation_id) }));
+    } catch (problem) {
+      setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
+    }
+  }
+
   function selectRun(id: string | null) {
     showConversation();
     setMessage('');
@@ -185,7 +196,7 @@ function AssistantWorkspace() {
     } catch (problem) {
       if (problem instanceof ApiError && problem.status >= 400 && problem.status < 500 && ![408, 429].includes(problem.status)) pending.current = null;
       setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
-      if (problem instanceof ApiError && ['STALE_QUESTIONS', 'STALE_CONVERSATION'].includes(problem.code)) reload();
+      if (problem instanceof ApiError && ['STALE_QUESTIONS', 'STALE_CONVERSATION', 'TURN_IN_PROGRESS'].includes(problem.code)) reload();
       return null;
     } finally {
       activeMutation.current = false;
@@ -285,6 +296,7 @@ function AssistantWorkspace() {
               <LanguagePicker inline /><ThemePicker inline />
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
               <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
+              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); void removeConversation(); }}>{t("Delete conversation")}</button>}
               <AccountControl onMemory={() => openMemory('account')} />
             </div>
           </div>
@@ -344,6 +356,7 @@ function AssistantWorkspace() {
                 ? <p className="notice" role="alert" lang={message.language}>{translate(errorMessage(message), message.language)}</p>
                 : <ServiceState problem={message}
               onRetry={draftText.trim() && connection.available ? () => { void send(draftText); } : undefined} />)}
+            {conversation?.code_version_error?.code === 'HISTORY_MISSING' && <p role="alert" className="notice">{t("Code history is missing. Restore the matching backup.")}</p>}
             {conversation?.engine_error && <div className="notice" role="status">
               <p>{translate(errorMessage(new ApiError(503, conversation.engine_error.code, '')), conversation.brief?.language ?? language)}</p>
               <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>

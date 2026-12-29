@@ -7,18 +7,6 @@ let drafts = [];
 let selectedId = '';
 let manualZoom = false;
 
-function syncPalette() {
-  const palette = getComputedStyle(parent.document.documentElement);
-  for (const token of ['--ink', '--primary-hover', '--muted', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm']) {
-    document.documentElement.style.setProperty(token, palette.getPropertyValue(token));
-  }
-}
-if (parent !== window && document.referrer && new URL(document.referrer).origin === origin) {
-  syncPalette();
-  const observer = new MutationObserver(syncPalette);
-  observer.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
-}
 let pendingXml;
 let viewportWidth = 0;
 let viewportHeight = 0;
@@ -125,7 +113,9 @@ function openDiagram(xml) {
     if (viewer) viewer.graph.destroy();
     container.replaceChildren();
     const root = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
-    if (root.localName !== 'mxfile') throw new Error('Invalid Draw.io file');
+    if (root.localName !== 'mxfile' || root.querySelector('script, foreignObject, iframe, a, image')
+        || [...root.querySelectorAll('*')].some(node => [...node.attributes].some(attr =>
+          /^(on|link|href|src)/i.test(attr.name) || /(?:https?:|javascript:|data:|<script|<svg|<img|image=)/i.test(attr.value)))) throw new Error('Invalid Draw.io file');
     // viewer-static already bundles JavaScript shapes. Load the retained AWS stencil set only.
     mxStencilRegistry.filesLoaded[`${window.SHAPES_PATH}/mxAWS4.js`] = true;
     mxStencilRegistry.allowEval = false;
@@ -176,7 +166,9 @@ function openDiagram(xml) {
 window.addEventListener('message', async (event) => {
   if (event.origin !== origin || event.source !== window.parent || !event.data) return;
   const { type, xml, action } = event.data;
-  if (type === 'magi.drawio.open' && typeof xml === 'string') {
+  if (type === 'magi.drawio.palette') {
+    for (const [key, value] of Object.entries(event.data.colors)) document.documentElement.style.setProperty(key, value);
+  } else if (type === 'magi.drawio.open' && typeof xml === 'string') {
     openDiagram(xml);
   } else if (type === 'magi.drawio.draft' && Array.isArray(event.data.ids)) {
     drafts.forEach(item => item.marker.remove());

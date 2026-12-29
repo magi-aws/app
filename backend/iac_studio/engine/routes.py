@@ -85,7 +85,7 @@ def authorize_deployment_run(request: Request, deployment: dict):
     if not isinstance(run_id, str) or not re.fullmatch(r'[0-9a-f]{32}', run_id):
         raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid deployment reference.')
     actor_id = getattr(request.state, 'user_id', None)
-    if actor_id and getattr(request.state, 'role', None) != 'admin':
+    if actor_id:
         request.app.state.assistant.repository.authorize_engine('runs', run_id)
 
 
@@ -150,6 +150,10 @@ def add_engine_routes(app: FastAPI, engine: Engine):
     @app.post('/api/v1/runs/{run_id}/answers', status_code=202, tags=['Generation'])
     async def answer_run(run_id: RunID, request: Request):
         body, key = await read_submission(request)
+        if isinstance(body.get('answers'), list):
+            for answer in body['answers']:
+                if isinstance(answer, dict) and 'value' in answer:
+                    normalize_input(answer['value'], 1000)
         return await run_in_threadpool(engine.answer_run, run_id, body, key)
 
     @app.post('/api/v1/runs/{run_id}/deployments', status_code=202, tags=['Deployments'],
