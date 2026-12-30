@@ -1,4 +1,4 @@
-import type { cognitoSession } from './Cognito';
+import type { cognitoSession, Welcome } from './Cognito';
 import { AuthForm } from './AuthForm';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
@@ -42,7 +42,7 @@ function initialize() {
   })().catch((error) => { initialization = undefined; throw error; });
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, welcome }: { children: ReactNode; welcome?: Welcome }) {
   const [cognito, setCognito] = useState<CognitoSession | null>(null);
   const [client, setClient] = useState<SupabaseClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -109,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('magi:session-invalid', invalid);
     return () => window.removeEventListener('magi:session-invalid', invalid);
   }, [client]);
-  if (cognito) return <cognito.component auth={cognito.session}>{children}</cognito.component>;
+  if (cognito) return <cognito.component auth={cognito.session} welcome={welcome}>{children}</cognito.component>;
   return <AuthContext.Provider value={{ client, user: session?.user ?? null }}>
     {problem ? <main className="auth-shell"><ServiceState variant="page" problem={problem} onRetry={() => setRetry((value) => value + 1)} /></main>
       : !ready ? <WorkspaceLoading chrome />

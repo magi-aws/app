@@ -1,10 +1,13 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { BrandMark } from '../../components/BrandMark';
 import { WorkspaceLoading } from '../../components/WorkspaceLoading';
 import { setAccessToken } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { AuthContext } from './AuthProvider';
+
+/** What a visitor sees before signing in. The admin app has none and keeps the plain card. */
+export type Welcome = ComponentType<{ expired: boolean; signIn: () => void; signUp: () => void; google: (() => void) | null }>;
 
 export type CognitoConfig = { provider: 'cognito'; issuer: string; domain: string; client_id: string; scope: string; google?: boolean };
 
@@ -49,7 +52,7 @@ export function cognitoSession(config: CognitoConfig) {
   return { manager, restore, signOut, visit, google };
 }
 
-export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSession>; children: ReactNode }) {
+export function Cognito({ auth, children, welcome: Welcome }: { auth: ReturnType<typeof cognitoSession>; children: ReactNode; welcome?: Welcome }) {
   const { t } = useI18n();
   const [user, setUser] = useState<User | null>();
   const [expired, setExpired] = useState(false);
@@ -82,19 +85,20 @@ export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSes
   if (user) return <AuthContext.Provider value={{ client: null, user: { id: user.profile.sub,
     email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut,
     changePassword: () => auth.visit('forgotPassword') }}>{children}</AuthContext.Provider>;
+  const go = (start: () => Promise<void>) => () => void start().catch(() => setExpired(true));
+  if (Welcome) return <Suspense fallback={<WorkspaceLoading chrome />}><Welcome expired={expired}
+    signIn={go(() => auth.manager.signinRedirect())} signUp={go(() => auth.visit('signup'))}
+    google={auth.google && go(auth.google)} /></Suspense>;
   return <main className="auth-shell">
     <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI</a></header>
     <section className="auth-card"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
       <h1>{t('Sign in to MAGI')}</h1>
       <p>{t('Plan infrastructure, review Terraform and track code changes.')}</p>
       {expired && <p role="alert" className="auth-error">{t('Your session expired. Sign in again to continue.')}</p>}
-      <button className="button primary" onClick={() => void auth.manager.signinRedirect().catch(() => setExpired(true))}>
+      <button className="button primary" onClick={go(() => auth.manager.signinRedirect())}>
         {t(auth.google ? 'Sign in with email' : 'Sign in')}</button>
-      {auth.google && <button className="button secondary" onClick={() => void auth.google!().catch(() => setExpired(true))}>
+      {auth.google && <button className="button secondary" onClick={go(auth.google)}>
         {t('Continue with Google')}</button>}
-      {/* Accounts for the admin app are chosen by an administrator. */}
-      {!window.location.hostname.startsWith('admin.') && <div className="auth-links"><span>{t('New to MAGI?')} <button type="button" className="text-button"
-        onClick={() => void auth.visit('signup').catch(() => setExpired(true))}>{t('Create account')}</button></span></div>}
       <p className="auth-footnote">{t('Your email is only used to sign in. MAGI never asks for AWS access keys.')}</p>
     </section>
   </main>;

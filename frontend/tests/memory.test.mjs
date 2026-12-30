@@ -116,7 +116,7 @@ test('account memory is explicitly saved, restored and cleared with SDK session 
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox',{name:'Message MAGI'}).waitFor();
-    await page.locator('[popovertarget=settings]').click();await page.getByRole('button',{name:'Saved memory',exact:true}).click();
+    await page.locator('[popovertarget=settings]').click();await page.getByRole('button',{name:'Account',exact:true}).filter({visible:true}).click();await page.getByRole('button',{name:'Saved memory',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Context and memory',exact:true});
     await dialog.getByLabel('Project context to remember',{exact:true}).waitFor();assert.equal(writes,0);
     await dialog.getByLabel('Project context to remember',{exact:true}).fill(request);await dialog.getByLabel('Preferred reply language',{exact:true}).selectOption('vi');
