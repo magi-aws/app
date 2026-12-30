@@ -142,6 +142,7 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
     app.state.admin = create_admin_app(operations, engine, admin_frontend, auth=app.state.auth)
     add_frontend(app, frontend)
     if frontend is not None:
+        @app.get("/account", include_in_schema=False)
         @app.get("/c/{chat_path:path}", include_in_schema=False)
         def chat():
             return FileResponse(frontend / "index.html")

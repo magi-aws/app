@@ -15,10 +15,10 @@ TOPICS = {
     'login': ('Vào máy này bằng cách nào?', 'How can I reach this server?', 'vao may nay|reach this server'),
     'internet': ('Máy này có ra Internet được không?', 'Can it reach the Internet?', 'ra internet|reach the internet'),
     'network': ('Mạng này dùng để làm gì?', 'What is this network for?', 'mang nay dung|network for'),
-    'add': ('Thêm máy chủ vào đây thế nào?', 'How do I add a server?', 'them may chu vao|add a server here'),
+    'add': ('Thêm server vào đây thế nào?', 'How do I add a server?', 'them (?:may chu|server) vao|add a server here'),
     'connections': ('Ai kết nối được vào máy?', 'Who can connect to the server?', 'ai ket noi|who can connect'),
     'upload': ('Đưa trang của mình lên thế nào?', 'How do I upload my site?', 'dua trang|tai trang len|upload my (?:site|page)|how do i upload'),
-    'domain': ('Gắn tên miền riêng được không?', 'Can I use my own domain?', 'ten mien rieng|my own domain|custom domain'),
+    'domain': ('Gắn domain riêng được không?', 'Can I use my own domain?', '(?:ten mien|domain) rieng|my own domain|custom domain'),
     'role': ('Role này được làm gì?', 'What can this role do?', 'role nay|this role do'),
     'disk': ('Tắt máy có mất dữ liệu không?', 'Does stopping erase the disk?', 'tat may co mat|erase the disk'),
     'share': ('Muốn gửi file cho người khác thì sao?', 'How do I share one file?', 'gui file cho nguoi|share one file|share a file'),
@@ -52,31 +52,31 @@ ACTIONS = {
 }
 # Plain-language meanings, written from the AWS pages listed in iac_agent/knowledge/pages.py.
 GLOSSARY = {
-    's3': ('Chỗ cất file trên AWS, như ảnh, tài liệu, bản sao lưu hay cả file của một trang web. Bạn quyết định ai được xem.', 'A place on AWS to keep files such as photos, documents, backups or the files of a website. You decide who can read them.'),
-    'ec2': ('Một máy chủ ảo thuê trên AWS. Bạn tự cài phần mềm phù hợp và trả tiền theo thời gian máy bật.', 'A virtual server you rent on AWS. You install what you need and pay while it runs.'),
-    'vpc': ('Mạng riêng của bạn trên AWS, tách khỏi mạng của người khác. Máy chủ nằm trong đó, giống máy tính nằm trong mạng văn phòng.', 'Your own network on AWS, separate from everyone else’s. Servers live inside it, like computers in an office network.'),
+    's3': ('Chỗ cất file trên AWS, như ảnh, tài liệu, bản backup hay cả file của một trang web. Bạn quyết định ai được xem.', 'A place on AWS to keep files such as photos, documents, backups or the files of a website. You decide who can read them.'),
+    'ec2': ('Một server ảo thuê trên AWS. Bạn tự cài phần mềm phù hợp và trả tiền theo thời gian máy bật.', 'A virtual server you rent on AWS. You install what you need and pay while it runs.'),
+    'vpc': ('Mạng riêng của bạn trên AWS, tách khỏi mạng của người khác. Server nằm trong đó, giống máy tính nằm trong mạng văn phòng.', 'Your own network on AWS, separate from everyone else’s. Servers live inside it, like computers in an office network.'),
     'cloudfront': ('Dịch vụ giúp trang mở nhanh hơn. Nó giữ bản sao của trang ở nhiều nơi trên thế giới, khách ở đâu thì lấy từ chỗ gần đó.', 'It makes a site open faster by keeping copies around the world and serving each visitor from a nearby one.'),
-    'security group': ('Người gác cổng của máy chủ. Nó quy định ai được kết nối vào và máy được kết nối ra đâu.', 'The gatekeeper of a server. It says who can connect in and where the server can connect out.'),
-    'iam role': ('Giấy phép tạm thời để máy chủ dùng dịch vụ AWS khác, nên bạn không phải lưu mật khẩu trên máy.', 'A temporary pass that lets a server use other AWS services, so no password is stored on it.'),
+    'security group': ('Người gác cổng của server. Nó quy định ai được kết nối vào và máy được kết nối ra đâu.', 'The gatekeeper of a server. It says who can connect in and where the server can connect out.'),
+    'iam role': ('Giấy phép tạm thời để server dùng dịch vụ AWS khác, nên bạn không phải lưu mật khẩu trên máy.', 'A temporary pass that lets a server use other AWS services, so no password is stored on it.'),
     'terraform': ('Công cụ dựng hạ tầng bằng file chữ. Bạn mô tả cần gì, chạy file đó thì AWS dựng đúng như vậy.', 'A tool that builds infrastructure from text files. You describe what you need, run it, and AWS creates it.'),
     'versioning': ('Tính năng giữ lại các bản cũ của file trong S3. Lỡ xoá hay ghi đè nhầm thì vẫn lấy lại được, đổi lại tốn thêm dung lượng.', 'It keeps older copies of files in S3. You can recover from a mistaken delete or overwrite, at the cost of extra storage.'),
-    'ebs': ('Ổ đĩa gắn vào máy chủ EC2, dùng như ổ cứng trong máy tính của bạn.', 'A disk attached to an EC2 server. You use it like the hard drive in your computer.'),
-    'subnet': ('Một phần nhỏ của mạng VPC. Máy chủ được đặt vào từng phần để dễ tách và kiểm soát.', 'A smaller part of a VPC network. Servers are placed in these parts so they can be kept apart and controlled.'),
+    'ebs': ('Ổ đĩa gắn vào server EC2, dùng như ổ cứng trong máy tính của bạn.', 'A disk attached to an EC2 server. You use it like the hard drive in your computer.'),
+    'subnet': ('Một phần nhỏ của mạng VPC. Server được đặt vào từng phần để dễ tách và kiểm soát.', 'A smaller part of a VPC network. Servers are placed in these parts so they can be kept apart and controlled.'),
     'route table': ('Bảng chỉ đường của mạng, cho biết dữ liệu muốn tới đâu thì phải đi lối nào.', 'The network’s signpost. It says which way traffic goes to reach each destination.'),
     'internet gateway': ('Cánh cửa nối mạng VPC với Internet. Không có nó thì từ ngoài không vào được và bên trong cũng không ra trực tiếp được.', 'The door between a VPC network and the internet. Without it, nothing comes in or goes out directly.'),
     'nat gateway': ('Cửa một chiều. Máy trong mạng riêng ra Internet được, còn người ngoài không tự kết nối vào được.', 'A one-way door. Servers in a private network can reach the internet, but outsiders cannot start a connection to them.'),
-    'lambda': ('Chỗ chạy code mà không cần thuê máy chủ. Có việc thì nó chạy, AWS lo phần máy móc phía sau.', 'It runs your code without a server to rent or look after. It runs when there is work, and AWS handles the machines.'),
+    'lambda': ('Chỗ chạy code mà không cần thuê server. Có việc thì nó chạy, AWS lo phần máy móc phía sau.', 'It runs your code without a server to rent or look after. It runs when there is work, and AWS handles the machines.'),
     'rds': ('Database được AWS lo phần cài đặt và vận hành, dùng được các loại quen thuộc như PostgreSQL hay MySQL.', 'A database that AWS sets up and runs for you, with familiar types such as PostgreSQL or MySQL.'),
     'dynamodb': ('Database kiểu NoSQL do AWS lo toàn bộ. Nó giữ được tốc độ nhanh kể cả khi rất đông người dùng.', 'A NoSQL database fully run by AWS. It stays fast even with a very large number of users.'),
     'api gateway': ('Cổng nhận yêu cầu từ trang web hoặc app, rồi chuyển tới phần xử lý phía sau.', 'The front door that receives requests from your site or app and passes them to the code behind it.'),
     'cognito': ('Dịch vụ lo phần đăng ký và đăng nhập cho app, kể cả đăng nhập bằng Google hay Facebook.', 'It handles sign-up and sign-in for your app, including sign-in with Google or Facebook.'),
-    'route 53': ('Dịch vụ tên miền của AWS, để mua tên miền và trỏ nó về trang của bạn.', 'The AWS domain name service. You can register a domain and point it to your site.'),
-    'acm': ('Dịch vụ cấp và gia hạn chứng chỉ HTTPS, thứ giúp trang có biểu tượng ổ khoá.', 'It issues and renews the HTTPS certificates that let browsers connect to your site securely.'),
-    'load balancer': ('Bộ chia khách cho nhiều máy chủ. Máy nào hỏng thì nó tự chuyển khách sang máy còn chạy tốt.', 'It spreads visitors across several servers and sends them only to the ones that are working.'),
+    'route 53': ('Dịch vụ domain của AWS, để mua domain và trỏ nó về trang của bạn.', 'The AWS domain name service. You can register a domain and point it to your site.'),
+    'acm': ('Dịch vụ cấp và gia hạn certificate HTTPS, thứ giúp trang có biểu tượng ổ khoá.', 'It issues and renews the HTTPS certificates that let browsers connect to your site securely.'),
+    'load balancer': ('Bộ chia khách cho nhiều server. Máy nào hỏng thì nó tự chuyển khách sang máy còn chạy tốt.', 'It spreads visitors across several servers and sends them only to the ones that are working.'),
     'auto scaling': ('Tính năng tự thêm máy khi đông khách và bớt máy khi vắng.', 'It adds servers when traffic grows and removes them when it drops.'),
     'ecs': ('Dịch vụ chạy và quản lý container (như Docker) giúp bạn.', 'It runs and manages containers, such as Docker containers, for you.'),
     'cloudwatch': ('Nơi theo dõi sức khoẻ của hệ thống, để xem số liệu, đọc log và nhận cảnh báo khi có chuyện.', 'Where you watch how your system is doing, with metrics, logs and alarms when something goes wrong.'),
-    'session manager': ('Cách vào máy chủ ngay trên trình duyệt, không cần mở cổng SSH.', 'A way to get into a server from your browser without opening an SSH port.'),
+    'session manager': ('Cách vào server ngay trên trình duyệt, không cần mở port SSH.', 'A way to get into a server from your browser without opening an SSH port.'),
     'sagemaker': ('Dịch vụ để huấn luyện và chạy mô hình machine learning của riêng bạn.', 'A service to train and run your own machine learning models.'),
     'bedrock': ('Dịch vụ để dùng các mô hình AI có sẵn của nhiều hãng qua API, không phải tự dựng máy.', 'It gives you ready-made AI models from several companies through an API, with no servers to set up.'),
     'cloudformation': ('Công cụ dựng hạ tầng của riêng AWS. Bạn ghi những gì cần vào một file mẫu, AWS tạo đúng theo đó.', 'The AWS tool for building infrastructure. You list what you need in a template and AWS creates it.'),
@@ -163,15 +163,15 @@ def outside(text, vi):
     clean = normal(text)
     if re.search(r'\b(weather|thoi tiet)\b', clean):
         return ('Mình không tra cứu thời tiết, nhưng có thể giúp bạn thiết kế mạng riêng trên AWS.' if vi else
-                'Weather is outside MAGI, but I can help design a private AWS network.')
-    if re.search(r'\b(?:buy (?:a )?domain|mua ten mien)\b', clean):
-        return ('Mình không mua tên miền giúp bạn được, nhưng có thể kiểm tra thiết kế đã có HTTPS chưa.' if vi else
-                'MAGI cannot buy a domain for you, but I can check your design for HTTPS.')
+                'I don’t have weather data, but I can help design a private AWS network.')
+    if re.search(r'\b(?:buy (?:a )?domain|mua (?:ten mien|domain))\b', clean):
+        return ('Mình không mua domain giúp bạn được, nhưng có thể kiểm tra thiết kế đã có HTTPS chưa.' if vi else
+                'I cannot buy a domain for you, but I can check your design for HTTPS.')
     if (re.search(r'\b(deploy|upload|push|trien khai|cai dat|cai phan mem|install|dua)\b', clean)
             and re.search(r'\b(source(?: code)?|ma nguon|my code|my app|my website|ung dung cua (?:toi|minh)|phan mem len may|software on it|trang cua minh len|my site)\b', clean)
             or re.search(r'\b(write (?:my |a )?website|viet (?:code )?trang web)\b', clean)):
-        return ('MAGI chỉ lo hạ tầng, bạn tự cài ứng dụng nhé. Mình có thể chuẩn bị máy chủ trên AWS.' if vi else
-                'MAGI only handles infrastructure and cannot install your app. I can prepare an AWS server for you.')
+        return ('Mình chỉ lo hạ tầng, bạn tự cài ứng dụng nhé. Mình có thể chuẩn bị server trên AWS.' if vi else
+                'I only handle infrastructure and cannot install your app, but I can prepare an AWS server for you.')
 
 
 def identify(text):
@@ -215,7 +215,7 @@ def answers(state, run, vi):
             'Terraform: install it, sign in to your AWS account, open the code folder, then run `terraform init`, `terraform plan` and `terraform apply`. Plan is only a preview; apply creates resources and starts charges.'
             + (' CloudFormation: open CloudFormation in AWS, choose Create stack and upload template.yaml.' if cfn else ''))
         put('undo', ('Trong thư mục code, chạy `terraform destroy` là AWS xoá hết những gì code này đã tạo.' + (' Nếu dùng CloudFormation thì xoá stack.' if cfn else '')
-            + (' Kho còn file thì AWS không cho xoá, bạn tải file cần giữ về rồi dọn kho trước.' if spec.get('s3') or spec.get('default_page') else ' Dữ liệu trên máy cũng mất theo, bạn nhớ sao lưu trước.' if size else '')),
+            + (' Kho còn file thì AWS không cho xoá, bạn tải file cần giữ về rồi dọn kho trước.' if spec.get('s3') or spec.get('default_page') else ' Dữ liệu trên máy cũng mất theo, bạn nhớ backup trước.' if size else '')),
             ('Run `terraform destroy` in the code folder to remove everything this code created.' + (' With CloudFormation, delete the stack.' if cfn else '')
             + (' AWS will not delete a bucket that still has files, so save what you need and empty it first.' if spec.get('s3') or spec.get('default_page') else ' Data on the server is removed too, so back it up first.' if size else '')))
     if draft.get('design'):
@@ -223,7 +223,7 @@ def answers(state, run, vi):
     survey = record.get('survey', {})
     if survey.get('next'):
         put('next', 'Bạn trả lời mấy câu trên rồi bấm gửi. Mình sẽ cho bạn xem thiết kế trước, ưng rồi mới tạo code.', 'Submit the form to review the design before creating code.')
-        put('compare', 'Giữ bản cũ giúp lấy lại file xoá nhầm nhưng tốn thêm dung lượng. Không giữ thì chỉ còn bản mới nhất.' if survey.get('goal') == 'files' else 'Chỉ xem thông tin thì không cần máy chủ chạy liên tục. Nhận đơn cần thêm nơi xử lý và lưu đơn.',
+        put('compare', 'Giữ bản cũ giúp lấy lại file xoá nhầm nhưng tốn thêm dung lượng. Không giữ thì chỉ còn bản mới nhất.' if survey.get('goal') == 'files' else 'Chỉ xem thông tin thì không cần server chạy liên tục. Nhận đơn cần thêm nơi xử lý và lưu đơn.',
             'Keeping old versions allows recovery but uses more storage. Otherwise only the latest copy remains.' if survey.get('goal') == 'files' else 'Reading pages needs no always-on server. Orders need processing and storage.')
     if spec.get('s3') or survey.get('goal') == 'files' or 's3' in normal(draft.get('text', '')):
         place = f' ở {region}' if region else ''
@@ -240,29 +240,29 @@ def answers(state, run, vi):
             put('loss', 'Hiện giờ xoá là mất luôn, không lấy lại được. Nếu file quan trọng, bạn nên bật giữ bản cũ, đổi lại tốn thêm chỗ lưu.', 'Deleted files are lost. Turn on versioning for recovery at the cost of extra storage.')
         put('why', 'Mình chọn S3 để lưu file và chặn truy cập công khai.', 'I chose S3 with public access blocked for private files.')
     if page := spec.get('default_page'):
-        put('cost', 'Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Không có máy chủ chạy suốt ngày. Chưa có báo giá chính xác.', 'You pay for visits, data sent to visitors and file storage. There is no always-on server and no verified estimate yet.')
+        put('cost', 'Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Không có server chạy suốt ngày. Chưa có báo giá chính xác.', 'You pay for visits, data sent to visitors and file storage. There is no always-on server and no verified estimate yet.')
         put('access', 'Ai có địa chỉ cũng xem được trang. Khách không mở trực tiếp được kho file gốc.', 'Anyone with the address can view the site. Visitors cannot open the bucket directly.')
         put('safe', 'Người xem chỉ vào được trang, không vào được kho chứa file gốc. Kết nối được mã hoá (HTTPS). Đừng để file riêng tư vào kho này.', 'Visitors can view the site but cannot open the bucket directly. HTTPS encrypts the connection. Do not put private files in this bucket.')
         put('https', 'Có. Trang dùng HTTPS với địa chỉ có sẵn của CloudFront.', 'Yes. The site uses HTTPS on its CloudFront address.')
         put('address', 'Sau khi bạn chạy code trên AWS, địa chỉ sẽ hiện ở phần kết quả url. Lúc này chưa có gì được tạo.', 'After you apply the code on AWS, the url output shows the address. Nothing has been created yet.')
         put('upload', f'Đặt {page} và các file của trang vào thư mục site, rồi chạy hai lệnh có sẵn trong README sau khi đã tạo trên AWS.', f'Put {page} and your files in the site folder, then run the two README commands after creating it on AWS.')
-        put('domain', 'Được, nhưng mẫu này chưa thêm sẵn. Bạn cần tên miền và một chứng chỉ HTTPS miễn phí của AWS, tạo ở us-east-1.', 'Yes, but this template does not include it. You need a domain and an AWS certificate in us-east-1.')
-        put('why', 'Khách chỉ vào xem nên không cần máy chủ chạy suốt ngày, bạn cũng đỡ phải trông coi.', 'Visitors only read, so there is no always-on server to maintain.')
+        put('domain', 'Được, nhưng mẫu này chưa thêm sẵn. Bạn cần domain và một certificate HTTPS miễn phí của AWS, tạo ở Bắc Virginia (us-east-1).', 'Yes, but this template does not include it. You need a domain and an AWS certificate in N. Virginia (us-east-1).')
+        put('why', 'Khách chỉ vào xem nên không cần server chạy suốt ngày, bạn cũng đỡ phải trông coi.', 'Visitors only read, so there is no always-on server to maintain.')
     if size:
         put('cost', f'Bạn trả theo giờ máy {size} bật, cộng tiền ổ đĩa. Tắt máy thì vẫn tính tiền ổ đĩa.', f'You pay for the hours {size} runs plus disk space. Disk charges continue while stopped.')
         if 'delivery' in spec:
             if draft or not run or 'web.http_only' in passed:
-                put('https', 'Chưa có HTTPS. Trang đang chạy HTTP cổng 80 nên trình duyệt sẽ báo “không bảo mật”. Trước khi cho khách dùng, bạn cần thêm tên miền và chứng chỉ.', 'No. Port 80 uses unencrypted HTTP. Set up a domain and certificate before launch.')
+                put('https', 'Chưa có HTTPS. Trang đang chạy HTTP port 80 nên trình duyệt sẽ báo “không bảo mật”. Trước khi cho khách dùng, bạn cần thêm domain và certificate.', 'No. Port 80 uses unencrypted HTTP. Set up a domain and certificate before launch.')
                 result['safe'] = result['https']
                 source = spec.get('http_source', '0.0.0.0/0')
-                put('connections', f'Cổng 80 nhận kết nối từ {source}.' + (' Ai trên Internet cũng vào được.' if source == '0.0.0.0/0' else ' Chỉ các địa chỉ trong dải này vào được.'), f'Port 80 allows {source}.' + (' Anyone on the Internet can connect.' if source == '0.0.0.0/0' else ' Only this address range can connect.'))
+                put('connections', f'Port 80 nhận kết nối từ {source}.' + (' Ai trên Internet cũng vào được.' if source == '0.0.0.0/0' else ' Chỉ các địa chỉ trong dải này vào được.'), f'Port 80 allows {source}.' + (' Anyone on the Internet can connect.' if source == '0.0.0.0/0' else ' Only this address range can connect.'))
             put('address', 'Sau khi bạn chạy code trên AWS, địa chỉ sẽ hiện ở phần kết quả public_ip. Lúc này chưa có gì được tạo.', 'After you apply the code on AWS, public_ip shows the address. Nothing has been created yet.')
-            put('backup', f'Mọi dữ liệu nằm trên một máy {size} và chưa có sao lưu tự động, nên máy hỏng là có thể mất. Bạn nhớ sao lưu trước khi dùng thật nhé.', f'One {size} holds the data with no automatic backup. Back up before launch.')
+            put('backup', f'Mọi dữ liệu nằm trên một máy {size} và chưa có backup tự động, nên máy hỏng là có thể mất. Bạn nhớ backup trước khi dùng thật nhé.', f'One {size} holds the data with no automatic backup. Back up before launch.')
             if 'web.ssm_access' in passed:
                 put('role', 'Quyền AmazonSSMManagedInstanceCore cho phép máy liên lạc với dịch vụ quản lý máy của AWS.', 'AmazonSSMManagedInstanceCore lets the server communicate with AWS Systems Manager.')
             if 'web.instance' in passed:
                 disk = spec.get('disk_size', 20)
-                put('disk', f'Tắt máy thì dữ liệu trên ổ {disk} GB vẫn còn. Nhưng xoá máy thì khác, bạn nên sao lưu trước.', f'Stopping keeps the {disk} GB disk. Back up before deleting the server.')
+                put('disk', f'Tắt máy thì dữ liệu trên ổ {disk} GB vẫn còn. Nhưng xoá máy thì khác, bạn nên backup trước.', f'Stopping keeps the {disk} GB disk. Back up before deleting the server.')
             put('why', 'Trang của bạn cần cài phần mềm riêng, nên mình chọn EC2 để bạn toàn quyền cài đặt.', 'EC2 lets you install your own web software.')
         elif spec.get('ec2') and (draft or not run or 'ec2.isolated' in passed):
             put('internet', 'Không. Máy không ra Internet được và bên ngoài cũng không vào được. Như vậy kín hơn, nhưng máy không tự tải phần mềm hay bản cập nhật.', 'No. It cannot reach the Internet and nothing outside can reach it. That is safer, but it cannot download software or updates by itself.')
@@ -270,11 +270,11 @@ def answers(state, run, vi):
             put('update', 'Có hai cách. Thêm NAT gateway để máy tự tải được mà người ngoài vẫn không vào được, nhưng tốn phí theo giờ. Hoặc chọn bản cài máy (AMI) đã có sẵn phần mềm bạn cần.', 'Two ways: add a NAT gateway so the server can download while outsiders stay out, at an hourly fee, or start from a machine image (AMI) that already has the software.')
             result.update(safe=result['internet'], connections=result['internet'], why=result['internet'])
     if cidr := spec.get('vpc_cidr') or ('10.42.0.0/16' if 'web.network' in passed else None):
-        put('network', f'Đây là mạng riêng của bạn trên AWS, giống mạng nội bộ trong văn phòng. Máy chủ hay database đặt trong đó sẽ tách khỏi mạng của người khác. {cidr} là dải địa chỉ cấp cho các máy bên trong.', f'It is your own network on AWS, like an office network. Servers and databases inside it are kept apart from everyone else. {cidr} is the address range for machines inside.')
+        put('network', f'Đây là mạng riêng của bạn trên AWS, giống mạng nội bộ trong văn phòng. Server hay database đặt trong đó sẽ tách khỏi mạng của người khác. {cidr} là dải địa chỉ cấp cho các máy bên trong.', f'It is your own network on AWS, like an office network. Servers and databases inside it are kept apart from everyone else. {cidr} is the address range for machines inside.')
         if not size:
-            put('add', f'Mạng này còn trống. Bạn mở đoạn chat mới rồi nhắn “Tạo VPC {cidr} kèm máy EC2 t3.micro”, mình sẽ làm bộ mới có sẵn máy chủ.', f'This network is empty. Open a new chat and send “Create VPC {cidr} with a t3.micro EC2 server” for a design that includes one.')
+            put('add', f'Mạng này còn trống. Bạn mở đoạn chat mới rồi nhắn “Tạo VPC {cidr} kèm máy EC2 t3.micro”, mình sẽ làm bộ mới có sẵn server.', f'This network is empty. Open a new chat and send “Create VPC {cidr} with a t3.micro EC2 server” for a design that includes one.')
             result.update(safe=result['network'], why=result['network'])
-            put('cost', 'Mạng riêng thì miễn phí. Khi bạn đặt máy chủ hay database vào thì mới tính tiền phần đó.', 'The network itself is free. You pay for servers or databases you put inside it.')
+            put('cost', 'Mạng riêng thì miễn phí. Khi bạn đặt server hay database vào thì mới tính tiền phần đó.', 'The network itself is free. You pay for servers or databases you put inside it.')
     if size and spec.get('s3'):
         put('cost', f'Bạn trả theo giờ máy {size} bật, tiền ổ đĩa và dung lượng cùng số lần đọc file ở {region}.',
             f'You pay for {size} running hours and disk space plus file storage and requests in {region}.')
@@ -289,10 +289,10 @@ def answers(state, run, vi):
                 ('elbv2.load_balancer','Load Balancer'), ('rds.instance','RDS')] if kind in resources]
         if paid:
             names = ', '.join(paid)
-            put('cost', f'{names} tính phí theo giờ. Còn có phí lưu trữ, địa chỉ IPv4 công khai và lưu lượng tuỳ mức dùng.',
+            put('cost', f'{names} tính phí theo giờ. Còn có phí lưu trữ, địa chỉ IPv4 công khai và traffic tuỳ mức dùng.',
                 f'{names} incur hourly charges. Storage, public IPv4 and traffic may cost extra.')
         if 'elbv2.load_balancer' in resources:
-            put('https', 'Load Balancer chỉ dùng HTTP. Cần thêm chứng chỉ ACM và HTTPS trước khi gửi dữ liệu thật.',
+            put('https', 'Load Balancer chỉ dùng HTTP. Cần thêm certificate ACM và HTTPS trước khi gửi dữ liệu thật.',
                 'The load balancer uses HTTP only. Add an ACM certificate and HTTPS before sending real data.')
         if 'ec2.instance' in resources:
             put('login', 'Máy ở mạng riêng, không mở SSH. Bạn cần cấu hình Session Manager để vào máy.',
@@ -307,10 +307,10 @@ def answers(state, run, vi):
                 put('failover', 'RDS Multi-AZ tự chuyển sang máy dự phòng. Ứng dụng cần kết nối lại.',
                     'RDS Multi-AZ switches to the standby. Your app must reconnect.')
             else:
-                put('failover', 'RDS chỉ chạy ở một vùng, không có máy dự phòng. Có thể phải khôi phục từ bản sao lưu.',
+                put('failover', 'RDS chỉ chạy ở một Availability Zone, không có máy dự phòng. Có thể phải khôi phục từ bản backup.',
                     'Single-AZ RDS has no standby. You may need to restore a backup.')
     if record.get('app') and not draft and (run or {}).get('requirements', {}).get('profile') == 'blueprint':
-        put('https', 'Mẫu thử chỉ có HTTP. Trước khi nhận dữ liệu thật, thêm chứng chỉ ACM cho tên miền và cấu hình HTTPS trên ALB.',
+        put('https', 'Mẫu thử chỉ có HTTP. Trước khi nhận dữ liệu thật, thêm certificate ACM cho domain và cấu hình HTTPS trên ALB.',
             'The test template only has HTTP. Add an ACM certificate for your domain and configure HTTPS on the ALB before sending real data.')
         put('next', 'Máy riêng chưa có đường ra Internet. Chuẩn bị sẵn ứng dụng trong AMI hoặc thêm NAT để tải phần mềm.',
             'Private instances have no internet route. Package your app in an AMI or add NAT to download software.')
@@ -323,10 +323,10 @@ def answers(state, run, vi):
             put('access', 'S3 chặn truy cập công khai. Chỉ cấp quyền đọc từng tệp cho người được phép.',
                 'S3 blocks public access. Grant read permission only for the specific objects each person needs.')
         if set(needs) & {'data', 'accounts'}:
-            put('backup', 'RDS giữ bản sao lưu 7 ngày. Hãy thử khôi phục vào một cơ sở dữ liệu riêng trước khi nhận đơn thật.',
+            put('backup', 'RDS giữ bản backup 7 ngày. Hãy thử khôi phục vào một database riêng trước khi nhận đơn thật.',
                 'RDS keeps seven days of backups. Test a restore to a separate database before taking real orders.')
         if 'domain' in record['app'].get('priorities', []):
-            put('domain', 'Sau khi có chứng chỉ, trỏ tên miền đến ALB bằng bản ghi Alias trong Route 53.',
+            put('domain', 'Sau khi có certificate, trỏ domain đến ALB bằng bản ghi Alias trong Route 53.',
                 'After configuring the certificate, point a Route 53 alias record at the ALB.')
         if 'update' in record['app'].get('priorities', []):
             result['update'] = result.pop('next')

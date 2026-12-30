@@ -1,3 +1,4 @@
+import { takePrompt } from '../lib/firstPrompt';
 import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
 import type { FormAnswer } from '../lib/api';
 import { AppQuestions } from '../features/assistant/AppQuestions';
@@ -9,7 +10,7 @@ import { Composer, Turn, emptyDraft, progressText, type Draft } from '../feature
 import { Download } from '../components/Download';
 import { LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
-import { AccountControl } from '../features/auth/AccountControl';
+import { AccountPage } from '../features/auth/AccountPage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, listConversations, deleteConversation, renameConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
 import { availableViews, Results } from '../features/outputs/Results';
@@ -41,8 +42,12 @@ function AssistantWorkspace() {
     const active = legacyLink || runs.some(row => row.id === saved.active) ? saved.active : null;
     return { active: addressId() ?? active, runs };
   });
+  const [accountOpen, setAccountOpen] = useState(location.pathname === '/account');
   useEffect(() => {
-    const restore = () => setHistory(current => location.hash ? current : ({ ...current, active: addressId() }));
+    const restore = () => {
+      setAccountOpen(location.pathname === '/account');
+      setHistory(current => location.hash || location.pathname === '/account' ? current : ({ ...current, active: addressId() }));
+    };
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
@@ -75,7 +80,6 @@ function AssistantWorkspace() {
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
   const deletion = useRef<HTMLDialogElement>(null);
-  const profile = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const deletingEntry = history.runs.find(run => run.id === deleting);
   const guide = useRef<HTMLDialogElement>(null);
@@ -231,7 +235,15 @@ function AssistantWorkspace() {
     try { sessionStorage.removeItem('magi.survey.' + historyKey + '.new'); } catch { /* Storage can be disabled. */ }
   }
 
+  function openAccount() {
+    settings.current?.hidePopover();
+    setNavigationOpen(false);
+    if (location.pathname !== '/account') window.history.pushState(null, '', '/account');
+    setAccountOpen(true);
+  }
+
   function selectRun(id: string | null) {
+    setAccountOpen(false);
     const saved = history.runs.find(row => row.id === id);
     window.history.pushState(null, '', id && saved?.kind === 'conversation' ? '/c/' + id : '/');
     window.dispatchEvent(new Event('hashchange'));
@@ -288,7 +300,7 @@ function AssistantWorkspace() {
   async function send(text: string, answers?: FormAnswer[], context = attachments) {
     if (!connection.available || activeMutation.current) return;
     if (conversation?.card && !conversation.card.cloudformation) choose(false);
-    if (/^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
+    if ((conversation || snapshot) && /^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
       choose(true);
       setDrafts(current => ({ ...current, [draftKey]: emptyDraft }));
       navigate({ ...destination, output: 'terraform', panel: 'workspace', codeHistory: false });
@@ -330,6 +342,19 @@ function AssistantWorkspace() {
     }
   }
 
+  const firstPrompt = useRef<string | null>(null);
+  useEffect(() => {
+    if (firstPrompt.current === null) {
+      firstPrompt.current = takePrompt();
+      // Open a blank workspace first so send cannot reuse a previous chat or run.
+      if (firstPrompt.current && history.active) selectRun(null);
+    }
+    if (!firstPrompt.current || history.active || !connection.available) return;
+    const text = firstPrompt.current;
+    firstPrompt.current = '';
+    void send(text);
+  }, [connection.available, history.active]);
+
   function attach(reference: ContextRef) {
     if (!followUp) return;
     if (!attachments.some((item) => item.kind === reference.kind && item.id === reference.id)) {
@@ -363,12 +388,16 @@ function AssistantWorkspace() {
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        account={user?.email} onAccount={() => profile.current?.showModal()}
+        account={user?.email} onAccount={openAccount}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
         onRename={renameChat} onDelete={askToDelete} />
 
-      <div className="shell">
+      {accountOpen && user && <div className="shell">
+        <button type="button" className="icon-button menu-toggle account-menu-toggle" aria-label={t("Open navigation")} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
+        <AccountPage chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={() => selectRun(history.active)} onMemory={() => openMemory('account')}
+          onDeleted={ids => setHistory(current => ({ active: current.active && ids.includes(current.active) ? null : current.active, runs: current.runs.filter(run => !ids.includes(run.id)) }))} /></div>}
+      <div className="shell" hidden={accountOpen && !!user}>
         <header className="topbar">
           <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label={t("Open navigation")}
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
@@ -383,7 +412,7 @@ function AssistantWorkspace() {
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
               <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
               {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); askToDelete(conversation.conversation_id); }}>{t("Delete conversation")}</button>}
-              {user && <button className="button secondary" onClick={() => { settings.current?.hidePopover(); profile.current?.showModal(); }}>{t("Account")}</button>}
+              {user && <button className="button secondary" onClick={openAccount}>{t("Account")}</button>}
             </div>
           </div>
         </header>
@@ -444,7 +473,7 @@ function AssistantWorkspace() {
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
-                <div className="turn-content"><strong className="speaker">MAGI</strong>
+                <div className="turn-content"><strong className="visually-hidden">{t("Assistant")}</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
                     {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
                   </div>
@@ -491,10 +520,6 @@ function AssistantWorkspace() {
         </main></SuggestionContext.Provider>
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
-      <dialog className="memory-dialog profile" ref={profile} aria-label={t("Account")}>
-        <AccountControl onMemory={() => { profile.current?.close(); openMemory('account'); }} />
-        <form method="dialog" className="actions"><button className="button secondary" autoFocus>{t("Close")}</button></form>
-      </dialog>
       <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
         {deletingEntry && <strong>{chatTitle(deletingEntry)}</strong>}
         <p>{t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.")}</p>

@@ -27,7 +27,7 @@ test('keep separate message drafts when switching conversations and starting a n
       })),
     })), { conversations, prompts });
     await page.goto(baseURL + '/c/' + conversations[0].conversation_id);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     const history = page.getByRole('navigation', { name: 'Chat history' });
     await composer.fill('Draft for the compute conversation');
     await history.locator('.recent-run').and(page.getByTitle(prompts[1], { exact: true })).first().click();
@@ -45,7 +45,7 @@ test('keep separate message drafts when switching conversations and starting a n
 
     await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByRole('heading', { name: 'MAGI is temporarily unavailable', exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'Temporarily unavailable', exact: true }).first().waitFor();
     await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
     await page.locator('.layout[data-connection="ready"]').waitFor();
     assert.equal(await composer.inputValue(), 'Draft for a new conversation');
@@ -92,7 +92,7 @@ test('clear previous source and architecture while another run loads', async () 
     await page.goto(baseURL);
     const frame = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await frame.getByText('Amazon EC2', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_instance' }).waitFor();
     const artifactPaths = Object.values(runs[1].artifacts);
     await page.route('**/api/**', async (route) => {
@@ -102,7 +102,7 @@ test('clear previous source and architecture while another run loads', async () 
     const loading = page.waitForRequest((request) => new URL(request.url()).pathname === runs[1].artifacts['main.tf']);
     await page.getByRole('navigation', { name: 'Chat history' }).locator('.recent-run').and(page.getByTitle(examples[1], { exact: true })).first().click();
     await loading;
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     assert.equal(await page.getByRole('region', { name: 'Terraform source' }).locator('.code').count(), 0);
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     assert.equal(await page.locator('iframe[title="AWS architecture canvas"]').count(), 0);
@@ -112,7 +112,7 @@ test('clear previous source and architecture while another run loads', async () 
     assert.deepEqual(await page.getByRole('listbox').getByRole('option').evaluateAll(options => options.map(option => option.dataset.value)),
       ['', 'region', 'aws_s3_bucket.app']);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     assert.doesNotMatch(await page.locator('.code:visible').innerText(), /resource "aws_instance"/);
   } finally { release(); await page.close(); }
@@ -135,7 +135,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     });
     await page.goto(baseURL);
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-    await page.getByRole('heading', { name: 'Tell MAGI what you need' }).waitFor();
+    await page.getByRole('heading', { name: 'What do you want to build on AWS?' }).waitFor();
     assert.match(await page.title(), /^MAGI · /);
     await page.locator('.survey .delegate').click();
 
@@ -143,14 +143,14 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     let resume;
     const held = new Promise((resolve) => { resume = resolve; });
     await page.route('**/api/v1/conversations', async (route) => { await held; await route.continue(); }, { times: 1 });
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill(
+    await page.getByRole('textbox', { name: 'Write a message' }).fill(
       'Tạo VPC 10.42.0.0/16, subnet private 10.42.1.0/24 và EC2 t3.micro không public IP, không inbound hoặc NAT. Thêm S3 private, bật versioning.',
     );
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     try { await page.locator('.thinking-dots').waitFor(); } finally { resume(); }
-    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
     await page.reload();
-    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
@@ -198,29 +198,29 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.getByText('AES256', { exact: true }).waitFor();
     await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
-    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Ask about this', exact: true }).click();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByText('Draw.io XML', { exact: true }).click();
     assert.match(await page.locator('.xml-source pre').innerText(), /<mxfile/);
     assert.match(await page.locator('.xml-source pre').innerText(), /magi-aws\.drawio\.v2/);
 
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
     assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
     await page.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('What does this configuration verify?');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('What does this configuration verify?');
     const history = page.getByRole('navigation', { name: 'Chat history' });
     const chatTitle = await history.locator('button[aria-current="page"]').getAttribute('title');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     await history.locator('.recent-run').and(page.getByTitle(chatTitle, { exact: true })).first().click();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), 'What does this configuration verify?');
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), 'What does this configuration verify?');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Current setting: older copies of files are kept.', { exact: false }).waitFor();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), '');
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     const conversationId = await page.evaluate(() => JSON.parse(localStorage.getItem('iac-studio.runs')).active);
     const restored = page.waitForResponse(response =>
@@ -298,13 +298,13 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     await page.goto(baseURL);
     await page.getByRole('button', { name: "Skip, I'll type" }).click();
     await page.getByRole('button', { name: 'Private S3 storage', exact: false }).click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
     await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
-    await page.getByRole('dialog', { name: 'How MAGI works' }).waitFor();
+    await page.getByRole('dialog', { name: 'How to use this app' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog').count(), 0);
 
@@ -328,7 +328,7 @@ test('continue broader AWS design advice without falsely generating unsupported 
   try {
     await page.goto(baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create S3 and DynamoDB for Terraform state.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('This is design planning, not complete Terraform or a deployment.', { exact: false }).waitFor();
     await page.locator('[popovertarget=settings]').click();
@@ -346,7 +346,7 @@ test('answer an options question without consuming the pending generation answer
   try {
     await page.goto(baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('EC2 và ECS khác nhau thế nào?');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('giúp chạy ứng dụng đóng gói thành container', { exact: false }).waitFor();
     for (const [name, service] of [['EC2', 'AWSEC2'], ['ECS', 'AmazonECS']]) {
@@ -354,9 +354,9 @@ test('answer an options question without consuming the pending generation answer
       assert.ok(href.startsWith('https://docs.aws.amazon.com/' + service + '/'));
     }
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP', includeHidden: true }).count(), 0);
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Tạo S3 private.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
+    await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('khu vực địa lý nơi AWS đặt máy', { exact: false }).waitFor();
@@ -374,7 +374,7 @@ test('assist a website request through clarification to a real public server pac
   try {
     await page.goto(baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Khách của bạn chủ yếu ở đâu?', { exact: false }).waitFor();
     assert.equal(await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).count(), 0);
@@ -395,7 +395,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByText('Chưa có gì được tạo trên AWS đâu.', { exact: false }).waitFor();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     const source = await page.locator('.code:visible').innerText();
     assert.match(source, /aws_internet_gateway/);
     assert.match(source, /associate_public_ip_address\s*= true/);
@@ -449,7 +449,7 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
     await page.locator('.survey .delegate').click();
     const vpc = 'resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }';
     for (const [source, count] of [[vpc, '1 node'], [vpc + '\nresource "aws_subnet" "app" { vpc_id = aws_vpc.main.id }', '2 nodes']]) {
-      await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');
+      await page.getByRole('textbox', { name: 'Write a message' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       const card = page.getByRole('region', { name: 'Imported Terraform project' });
       await card.getByText(new RegExp('^' + count[0] + ' ')).waitFor();
@@ -459,5 +459,37 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
       assert.ok((await page.getByLabel('Dự án Terraform đã nhập').innerText()).includes(count[0] + ' nút · '));
       await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
     }
+  } finally { await page.close(); }
+});
+
+test('an idea typed before signing in starts the first conversation once', async () => {
+  const page = await browser.newPage();
+  const sent = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/conversations')) sent.push(request.postDataJSON().text);
+  });
+  try {
+    await page.goto(baseURL + '/assets/theme.js');
+    await page.evaluate(() => sessionStorage.setItem('magi.first-prompt', JSON.stringify({ text: 'S3 là gì?', at: Date.now() })));
+    await page.goto(baseURL);
+    await page.waitForURL(/\/c\/[a-f0-9]+$/);
+    await page.getByText('S3 là gì?', { exact: true }).first().waitFor();
+    const oldURL = page.url();
+    await page.goto(baseURL);
+    await page.getByRole('navigation', { name: 'Chat history' }).waitFor();
+    assert.deepEqual(sent, ['S3 là gì?']);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('magi.first-prompt')), null);
+
+    await page.evaluate(() => sessionStorage.setItem('magi.first-prompt', JSON.stringify({ text: 'What is EC2?', at: Date.now() })));
+    await page.goto(oldURL);
+    await page.waitForURL(url => url.href !== oldURL && /^\/c\/[a-f0-9]+$/.test(url.pathname));
+    await page.getByRole('log').getByText('What is EC2?', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('magi.first-prompt')), null);
+    await page.goto(oldURL);
+    await page.getByRole('log').getByText('S3 là gì?', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('log').getByText('What is EC2?').count(), 0);
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await page.locator('.survey .delegate').waitFor();
+    assert.deepEqual(sent, ['S3 là gì?', 'What is EC2?']);
   } finally { await page.close(); }
 });

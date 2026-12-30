@@ -56,7 +56,7 @@ function ServiceCard({ icon, title, subtitle, status, tone = 'neutral', descript
 const descriptions: Record<AdminView, string> = {
   overview: 'See whether the service is healthy and what people have been doing.',
   activity: 'Every saved assistant action, newest first. Message content is never shown.',
-  connections: 'Services linked to MAGI and how they are configured.',
+  connections: 'Linked services and how they are configured.',
   traces: 'Follow one request through each agent and tool.',
   metrics: 'Request volume, response time and error rate.',
   logs: 'Find a service event and inspect its context.',

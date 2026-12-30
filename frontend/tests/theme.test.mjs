@@ -88,7 +88,7 @@ test('starter actions provide hover and press feedback while preserving an edita
     await page.mouse.down();
     assert.notEqual(await starter.evaluate(element=>getComputedStyle(element).transform),'none');
     await page.mouse.up();
-    assert.match(await page.getByRole('textbox',{name:'Message MAGI'}).inputValue(),/S3/);
+    assert.match(await page.getByRole('textbox',{name:'Write a message'}).inputValue(),/S3/);
     assert.equal(await page.locator('.chat-turn').count(),0);
   } finally {await page.close();}
 });

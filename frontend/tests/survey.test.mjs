@@ -25,6 +25,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     const shot = name => capture(page, theme + '-' + name);
     const option = label => page.getByText(label, { exact: true });
     assert.equal(await page.locator('#message, .result').count(), 0);
+    assert.equal(await page.getByText('Sau này đổi được.').count(), 0);
     await shot('start');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
@@ -44,6 +45,17 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await page.reload();
     await button('Tạo code').waitFor();
     assert.equal(await page.locator('.design-card details[open]').count(), 0);
+    assert.equal(await page.getByText(/Chỉ tạo code và sơ đồ để xem/).count(), 0);
+    if (theme === 'dark') {
+      const colors = element => {
+        const style = getComputedStyle(element);
+        return [style.backgroundColor, style.color, style.boxShadow];
+      };
+      assert.deepEqual(await button('Tạo code').evaluate(colors), ['rgb(241, 241, 244)', 'rgb(11, 11, 15)', 'none']);
+      for (const selector of ['.user-turn .turn-content', '.new-run', '.recent-run[aria-current]']) {
+        assert.deepEqual((await page.locator(selector).first().evaluate(colors)).slice(0, 2), ['rgb(36, 36, 44)', 'rgb(241, 241, 244)']);
+      }
+    }
     await shot('summary');
     await page.locator('.design-card summary').click();
     await shot('details');
@@ -57,14 +69,14 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await button('CloudFormation').click();
     await button('Tạo code').press('Enter');
     await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
-    await button('Mã nguồn').click();
+    await button('Source code').click();
     await page.locator('.source:visible').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
     await shot('cloudformation');
     await page.locator('.new-run').click();
     await button('Mình chưa chắc').click();
     await shot('idea');
     await button('Quay lại').click();
-    await button('Máy chủ riêng').click();
+    await button('Server riêng').click();
     await shot('server');
     await button('Quay lại').click();
     await button('Web hoặc app có chức năng').click();
@@ -110,7 +122,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await english.close();
   }
   for (const [width, goal] of [[390, 'Mình chưa chắc'], [820, 'Web hoặc app có chức năng'],
-    [1152, 'Máy chủ riêng']]) {
+    [1152, 'Server riêng']]) {
     const other = await open(width, 'dark');
     await other.getByRole('button', { name: goal, exact: true }).click();
     await other.locator('.survey:not(.chat-empty)').waitFor();

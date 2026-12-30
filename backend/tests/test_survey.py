@@ -53,6 +53,34 @@ class SurveyTests(unittest.TestCase):
                 self.assertIn('No previous versions', changed['card']['settings'])
                 self.assertEqual(state['card']['region'], changed['card']['region'])
 
+    def test_saved_and_current_vietnamese_answers(self):
+        from iac_studio.assistant import design, intake, routing, topics
+        from iac_studio.assistant.text import answer_key, normal
+
+        for server, region, domain, port, default in [
+            ('Máy chủ', 'khu vực', 'tên miền', 'cổng', 'MAGI chọn'),
+            ('Server', 'Region', 'domain', 'port', 'chọn giúp tôi'),
+        ]:
+            with self.subTest(server=server):
+                goal = server + ' để tự cài phần mềm'
+                state = self.chat(f'{goal} · Vài chục · Hơi phiền ({default}) · Nhật Bản')
+                self.assertIn('t3.small', state['card']['settings'])
+                self.assertIn('Tokyo', state['card']['region'])
+                self.assertEqual(['Hơi phiền'], state['intake']['steps']['survey']['defaults'])
+                self.assertEqual('server', self.chat(server + ' riêng')['intake']['steps']['survey']['goal'])
+                self.assertEqual('mot server, tiet kiem nhat', answer_key(f'Một {server.lower()}, tiết kiệm nhất'))
+                question = normal(f'Mở {port} nào?')
+                self.assertIn('không ai vào', routing.network_answer(question, {'paths': []}, True))
+                delivery = 'Chuẩn bị ' + server.lower()
+                draft = dict(text='website', answers=[], question=dict(fields=[
+                    dict(id=key, options=[]) for key in ('website_delivery', 'website_region', 'website_size')]))
+                answers = design.form_inputs(draft, f'{delivery} ở {region} Tokyo')['answers']
+                self.assertEqual(['Prepare server', 'ap-northeast-1'], [a['value'] for a in answers])
+                self.assertIn('Khách của bạn', intake.plain_question(region + ' nào?', 'vi'))
+                self.assertIn('chạy thử', intake.plain_question('backend?', 'vi', delivery + ' để đăng nhập'))
+                self.assertEqual('add', topics.identify(f'Thêm {server.lower()} vào đây thế nào?'))
+                self.assertEqual('domain', topics.identify(f'Gắn {domain} riêng được không?'))
+
     def test_server(self):
         for traffic, size in [('Vài người','micro'), ('Vài chục','small'), ('Vài trăm trở lên','medium'), ('Chưa đoán được','micro')]:
             with self.subTest(traffic=traffic):

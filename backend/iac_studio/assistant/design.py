@@ -6,7 +6,7 @@ from .choices import default_command
 from .planning import RATES, estimate
 from .survey import notice
 from .steps import engine_reply
-from .text import normal
+from .text import answer_key, normal
 
 
 def confirms(text):
@@ -29,7 +29,7 @@ def card(draft, version, vi):
             settings.extend([spec['vpc_cidr'], ', '.join(spec['subnet_cidrs'])])
     if spec.get('ec2') or web:
         services.append('Amazon EC2')
-        settings = [spec['instance_type'], ('HTTP công khai · cổng 80' if vi else 'Public HTTP · port 80')
+        settings = [spec['instance_type'], ('HTTP công khai · port 80' if vi else 'Public HTTP · port 80')
                     if web else ('Máy cô lập' if vi else 'Isolated server')]
         if web:
             settings.append(spec.get('image') or ('Tự cài phần mềm' if vi else 'Install software yourself'))
@@ -102,7 +102,7 @@ def prepare(engine, draft, brief, messages, topic=None, result=None):
         reason = 'Theo cấu hình bạn đã chọn.' if vi else 'Based on the settings you chose.'
     warning = notice(record.get('survey', {}), vi)
     if result['spec'].get('default_page'):
-        reason = ('Khách chỉ xem nên không cần máy chủ chạy suốt ngày.' if vi else
+        reason = ('Khách chỉ xem nên không cần server chạy suốt ngày.' if vi else
                   'A read-only site needs no always-on server.')
         warning = ('Mẫu này mới có bản Terraform, chưa có CloudFormation.' if vi else
                    'Terraform only. CloudFormation is unavailable for this template.')
@@ -145,7 +145,7 @@ def form_inputs(draft, text, form=None):
             values['website_size'] = sizes[0]
         if 'wordpress' in normal(text):
             values['website_application'] = 'WordPress'
-        if re.search(r'\b(prepare server|install later|cai sau|chuan bi server)\b', normal(text)):
+        if re.search(r'\b(prepare server|install later|cai sau|chuan bi (?:may chu|server))\b', normal(text)):
             values['website_delivery'] = 'Prepare server'
         selected = [field for field in fields if field['id'] in values]
         if len(selected) < 2:
@@ -153,8 +153,8 @@ def form_inputs(draft, text, form=None):
         fields = selected
         parts = [values[field['id']] for field in fields]
     for field, part in zip(fields, parts):
-        value = re.sub(r' \(MAGI (chọn|default)\)$', '', part).strip()
-        option = next((item for item in field['options'] if value in (item['value'], item['label'])), None)
+        value = re.sub(r' \((MAGI chọn|MAGI default|chọn giúp tôi|default)\)$', '', part).strip()
+        option = next((item for item in field['options'] if answer_key(value) in (answer_key(item['value']), answer_key(item['label']))), None)
         if not value or (not option and part != value):
             return
         answer = dict(question_id=field['id'], value=option['value'] if option else value)
@@ -177,7 +177,7 @@ def prepare_network(engine, text, draft, brief, messages):
         if default_command(text):
             topic = question['id']
         else:
-            value = next((o['value'] for o in question['options'] if text == o['label']), text)
+            value = next((o['value'] for o in question['options'] if answer_key(text) == answer_key(o['label'])), text)
             inputs['answers'] = [a for a in inputs['answers'] if a['question_id'] != question['id']]
             inputs['answers'].append(dict(question_id=question['id'], value=value))
     elif not re.search(r'\b(?:ec2|nat|servers?|may chu|lambda|fargate|peering|sagemaker)\b', normal(text)):
@@ -246,7 +246,7 @@ def prepare_network(engine, text, draft, brief, messages):
         result['listener'] = f"HTTP 80 → {target['port']} · {target['health_check'][0]['path']}"
     db = 'rds.instance' in kinds
     if db:
-        services.append('RDS PostgreSQL · Secrets Manager · ' + ('sao lưu 7 ngày' if vi else '7 days of backups'))
+        services.append('RDS PostgreSQL · Secrets Manager · ' + ('backup 7 ngày' if vi else '7 days of backups'))
     result['spec']['resources'] = services
     result['reason'] = ' · '.join(s.get('availability_zone', f'Zone {i+1}') + ' — ' + s['cidr_block'] +
                                   ', ' + subnets[i+zones]['cidr_block'] for i, s in enumerate(subnets[:zones]))
@@ -265,7 +265,7 @@ def prepare_network(engine, text, draft, brief, messages):
         lines.append(('Mình chưa hiểu phần này: ' if vi else 'I didn’t understand this part: ') +
                      ' · '.join(f'«{p}»' for p in parts))
     if servers:
-        route = (('Máy riêng gọi ra qua cổng 443.' if vi else 'Private servers allow outbound TCP 443.')
+        route = (('Máy riêng gọi ra qua port 443.' if vi else 'Private servers allow outbound TCP 443.')
                  if nat else ('Máy riêng không có đường ra Internet.' if vi else 'Private servers have no internet route.'))
         result['reason'] += ' · ' + route
     result['notice'] = '\n'.join(lines)

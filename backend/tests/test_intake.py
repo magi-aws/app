@@ -198,7 +198,7 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual('advise', state['routes'][-1]['action'])
         self.assertNotEqual('fallback', state['routes'][-1]['source'])
         self.assertEqual('CAPABILITY_GAP', state['intake']['readiness']['status'])
-        self.assertIn('chưa cài mã nguồn', state['messages'][-1]['text'])
+        self.assertIn('chưa cài source code', state['messages'][-1]['text'])
         self.assertIn('chưa làm được', state['messages'][-1]['text'])
         self.assertIsNone(state['run'])
         self.assertEqual(0, model.generate.call_count)
@@ -208,7 +208,7 @@ class IntakeTests(unittest.TestCase):
             assessment=assessment('private_s3')))
         state = self.service.create({'text': 'Create private S3 in us-east-1.'})
         self.assertEqual('CAPABILITY_GAP', state['intake']['readiness']['status'])
-        self.assertIn('us-east-1', state['messages'][-1]['text'])
+        self.assertIn('N. Virginia (us-east-1)', state['messages'][-1]['text'])
         self.assertIsNone(state['run'])
 
     def test_unselected_architecture_does_not_become_a_permanent_capability_gap(self):

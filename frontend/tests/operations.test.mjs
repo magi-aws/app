@@ -82,7 +82,7 @@ test('larger chat type is readable, and the admin app lists the activity without
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('giúp chạy ứng dụng đóng gói thành container', { exact: false }).waitFor();
@@ -177,7 +177,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
     const page = await fixture.browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     try {
       await page.goto(fixture.baseURL);
-      const welcome = page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true });
+      const welcome = page.getByRole('heading', { name: 'What do you want to build on AWS?', exact: true });
       await welcome.waitFor();
       const log = await page.getByRole('log', { name: 'Conversation' }).boundingBox();
       const heading = await welcome.boundingBox();
@@ -185,7 +185,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       assert.ok(heading.y >= log.y && heading.y + heading.height <= log.y + log.height,
         `${width}×${height}: welcome heading is visible without scrolling`);
       await page.locator('.survey .delegate').click();
-      const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+      const composer = page.getByRole('textbox', { name: 'Write a message' });
       await composer.fill('My unfinished message');
       const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox();
       assert.ok(send.y >= 0 && send.y + send.height <= height, `${width}×${height}: Send stays on screen`);
@@ -202,7 +202,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
         const panels = page.getByRole('navigation', { name: 'Main panels' });
         await panels.getByRole('button', { name: 'Results', exact: true }).click();
         const views = page.getByRole('navigation', { name: 'Workspace views' });
-        for (const view of ['IaC', 'Checklist', 'Monthly cost', 'Architecture']) {
+        for (const view of ['Source code', 'Checklist', 'Monthly cost', 'Architecture']) {
           await views.getByRole('button', { name: view, exact: true }).click();
           await noOverflow(page);
         }

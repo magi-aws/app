@@ -123,7 +123,7 @@ test('explicit and default Singapore choices generate identical main.tf', async 
     assert.match(body, /ap-southeast-1/);
     files.push(body);
     await page.getByRole('button', { name: 'Results', exact: true }).click();
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('region', { name: 'Terraform source' }).waitFor();
     await capture(page, 'terraform-' + name);
   }

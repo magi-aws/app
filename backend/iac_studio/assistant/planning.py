@@ -143,7 +143,7 @@ def estimate(d, vi):
     if 'container' in parts:
         rate = (.25*r['cpu'] + .5*r['gb']) * (1 if d['size']=='small' else 2)
     hourly = rate * d['count']
-    excluded = ['lưu trữ và lưu lượng' if vi else 'storage and traffic']
+    excluded = ['lưu trữ và traffic' if vi else 'storage and traffic']
     if 'load_balancer' in parts:
         hourly += r['alb'] + 2*r['ipv4']
     else:

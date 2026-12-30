@@ -98,7 +98,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   function palette() {
     const style = getComputedStyle(document.documentElement);
     const tokens = ['--ink', '--primary-hover', '--muted', '--page', '--surface', '--caption', '--accent-soft', '--radius', '--xs', '--sm'];
-    send({ type: 'magi.drawio.palette', colors: Object.fromEntries(tokens.map(key => [key, style.getPropertyValue(key)])) });
+    send({ type: 'magi.drawio.palette', theme: document.documentElement.dataset.theme, colors: Object.fromEntries(tokens.map(key => [key, style.getPropertyValue(key)])) });
   }
 
   useEffect(() => {

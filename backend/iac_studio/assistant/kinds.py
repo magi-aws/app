@@ -75,9 +75,10 @@ def profile(text, keys, vi):
     i = int(not vi)
     noun, action, pause = row.noun[i], row.action[i], row.pause[i]
     t = normal(text)
-    for name in ('tiệm nail', 'phòng khám', 'khách sạn', 'salon', 'hotel', 'clinic', 'shop', 'blog', 'portfolio'):
-        if re.search(r'\b' + normal(name) + r'\b', t):
-            noun = name
+    for names in [('tiệm nail', 'nail salon'), ('phòng khám', 'clinic'), ('khách sạn', 'hotel'),
+                  ('salon', 'salon'), ('shop', 'shop'), ('blog', 'blog'), ('portfolio', 'portfolio')]:
+        if any(re.search(r'\b' + normal(name) + r'\b', t) for name in names):
+            noun = names[i]
             break
     if noun in ('hotel', 'khách sạn'):
         action = 'khách chọn phòng, ngày đến và ngày đi' if vi else 'guests choose a room and their travel dates'

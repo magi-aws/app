@@ -9,6 +9,15 @@ body { background: transparent; }
 #diagram svg [stroke="#3D4E63" i] { stroke: var(--muted, #3D4E63) !important; }
 #diagram svg [stroke="#232F3E" i] { stroke: var(--ink, #232F3E) !important; }
 #diagram svg path[fill="#232F3E" i] { fill: var(--ink, #232F3E) !important; }
+/* AWS frame badges are square paths with transparent lettering. */
+:root[data-theme='dark'] #diagram svg path[pointer-events="none"] + path:is([fill="#232F3E" i], [fill="#00A4A6" i], [fill="#8C4FFF" i], [fill="#7AA116" i]) {
+  filter: url(#badge);
+}
+:root[data-theme='dark'] #diagram svg path[pointer-events="none"][stroke="#232F3E" i] { stroke: #6b6b78 !important; }
+:root[data-theme='dark'] #diagram svg path[pointer-events="none"] + path[fill="#232F3E" i] {
+  fill: #232F3E !important;
+  outline: 1px solid #6b6b78;
+}
 #diagram svg [stroke="#147EBA" i] { stroke: var(--primary-hover) !important; }
 #diagram svg [stroke="#4d8ee8" i] { stroke-width: 3; stroke-opacity: 1; }
 #diagram svg g:has(> text):hover text { fill: var(--primary-hover); cursor: pointer; }

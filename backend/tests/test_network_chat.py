@@ -101,7 +101,7 @@ class NetworkChatTests(unittest.TestCase):
             ('How do I buy a domain?', ['cannot buy', 'HTTPS']),
             ('How do I install my app?', ['infrastructure', 'AWS']),
             ('thời tiết hôm nay', ['thời tiết', 'AWS']),
-            ('Mình muốn triển khai mã nguồn ứng dụng của mình lên AWS', ['tự cài', 'máy chủ']),
+            ('Mình muốn triển khai mã nguồn ứng dụng của mình lên AWS', ['tự cài', 'server']),
             ('EC2 và ECS khác nhau thế nào?', ['docs.aws.amazon.com/AWSEC2/', 'docs.aws.amazon.com/AmazonECS/']),
             ('Upload ảnh lên S3, tự chạy Lambda để thu nhỏ rồi lưu sang bucket khác, lỗi thì gửi vào SQS',
              ['Lambda', 'S3 riêng tư', 'EC2 cùng hàng đợi SQS']),

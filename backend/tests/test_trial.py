@@ -59,7 +59,7 @@ class TrialTests(unittest.TestCase):
         identifier = self.seed(run)
         params = dict(chat_path=identifier + '/architecture', conversation_id=identifier, run_id=run, project_id='b'*32, deployment_id='d'*32,
                       commit='c'*40, address='aws_s3_bucket.site', revision='1', filename='main.tf', artifact='main.tf')
-        public = {'/', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
+        public = {'/', '/account', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
                   '/docs/oauth2-redirect', '/api/v1/auth/config'}
         engine = self.app.state.engine
         self.enterContext(patch.object(engine, 'get_deployment', return_value={'run_id': run}))

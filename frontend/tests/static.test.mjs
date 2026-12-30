@@ -41,7 +41,7 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await page.locator('.review-code summary').click();
   assert.match(await page.locator('.review-code').innerText(), /start.html/);
   await page.locator('.edit-bar .secondary').click();
-  await page.locator('.resource-inspector > .tabs').getByText('Mã nguồn').click();
+  await page.locator('.resource-inspector > .tabs').getByText('Source code').click();
   for (const name of ['aws_cloudfront_distribution.app', 'aws_cloudfront_origin_access_control.app']) {
     await page.getByLabel(name, { exact: true }).filter({ hasText: 'aws_cloudfront_origin_access_control' }).waitFor();
   }

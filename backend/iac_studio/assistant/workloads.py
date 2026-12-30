@@ -5,7 +5,7 @@ from .text import normal
 
 def static_hosting(text):
     value = normal(text)
-    alternatives = r'\b(?:whether|between|giua|chua ro|chua biet)\b[^.?!\n]{0,160}\b(?:static|tinh)\b[^.?!\n]{0,160}\b(?:or|hay|and)\b[^.?!\n]{0,100}\b(?:server|runtime|ung dung)\b'
+    alternatives = r'\b(?:whether|between|giua|chua ro|chua biet)\b[^.?!\n]{0,160}\b(?:static|tinh)\b[^.?!\n]{0,160}\b(?:or|hay|and)\b[^.?!\n]{0,100}\b(?:server|may chu|runtime|ung dung)\b'
     if re.search(alternatives, value):
         return False
     value = re.sub(r'\b(?:no|not|without|khong|khong can|khong dung)\s+ec2\b', '', value)

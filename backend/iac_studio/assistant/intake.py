@@ -14,7 +14,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ..tracing import observe
-from .brief import planning_reply, regions_in
+from .brief import REGIONS, planning_reply, regions_in
 from .routing import Decision
 from .understanding import reconcile
 from .text import normal
@@ -29,7 +29,7 @@ PROFILES = {
     'isolated_ec2': ('region',),
     'web_server': ('application', 'region', 'size', 'delivery'),
 }
-SUPPORTED_REGIONS = {'ap-southeast-1', 'ap-northeast-1', 'eu-central-1'}
+SUPPORTED_REGIONS = {'ap-southeast-1', 'ap-southeast-2', 'ap-northeast-1', 'eu-central-1'}
 
 NOVICE_SIGNALS = (
     "i don't know aws", 'i dont know aws', "i don't know infrastructure", 'i dont know infrastructure',
@@ -41,8 +41,8 @@ NOVICE_SIGNALS = (
     'khong ranh cloud', 'chi biet chay', 'chi chay local', 'chi biet run',
 )
 QUESTION_TERMS = {
-    'region': ('region', 'khu vuc aws', 'aws region'),
-    'size': ('instance type', 'instance size', 'server size', 'cau hinh server', 't3.'),
+    'region': ('region', 'khu vuc'),
+    'size': ('instance type', 'instance size', 'server size', 'cau hinh server', 'cau hinh may chu', 't3.'),
     'delivery': ('docker', 'container image', 'public image', 'port', 'cach cai ung dung'),
     'workload': ('serverless', 'container', 'backend', 'api', 'database', 'static', 'frontend',
                  'runtime', 'workload', 'hosting profile', 'loai app'),
@@ -61,7 +61,7 @@ def plain_question(question, language, user_text=''):
     has_interactive_features = any(term in user for term in ('sign in', 'login', 'dang nhap', 'form',
         'bieu mau', 'order', 'don hang', 'submit', 'gui thong tin'))
     wants_prepared_server = any(term in user for term in ('prepare a server', 'prepare server',
-        'server is prepared', 'chuan bi may chu', 'doi ky thuat cai', 'developer to install'))
+        'server is prepared', 'chuan bi may chu', 'chuan bi server', 'doi ky thuat cai', 'developer to install'))
     if (any(term in clean for term in QUESTION_TERMS['workload']) and has_interactive_features
             and wants_prepared_server):
         return ('Bạn chạy thử với ít người trước, hay sẽ có đông khách ngay từ đầu?'
@@ -81,7 +81,7 @@ def plain_question(question, language, user_text=''):
                 if language == 'vi' else
                 'What should visitors do in the app: only read information, or also sign in, submit a form, place an order or save data?')
     if any(term in clean for term in QUESTION_TERMS['delivery']):
-        return ('Bạn muốn mình chuẩn bị máy chủ rồi cài ứng dụng sau, hay đã có sẵn gói ứng dụng để chạy luôn?'
+        return ('Bạn muốn mình chuẩn bị server rồi cài ứng dụng sau, hay đã có sẵn gói ứng dụng để chạy luôn?'
                 if language == 'vi' else
                 'Should I prepare a server for your developer to install the app later, or do you already have a packaged app ready to install?')
     return ('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form, đặt hàng hoặc lưu dữ liệu?'
@@ -128,8 +128,8 @@ def _source_deployment_request(text):
 
 
 def _source_deployment_reply(language):
-    return ('MAGI viết Terraform để dựng hạ tầng, chứ chưa cài mã nguồn hay đọc thư mục trên máy bạn được. '
-            'Mình có thể chuẩn bị sẵn máy chủ để bạn hoặc đội kỹ thuật cài app sau, '
+    return ('Mình viết Terraform để dựng hạ tầng, chứ chưa cài source code hay đọc thư mục trên máy bạn được. '
+            'Mình có thể chuẩn bị sẵn server để bạn hoặc đội kỹ thuật cài app sau, '
             'còn tự lấy code từ repository rồi chạy thì chưa làm được.'
             if language == 'vi' else
             'This workspace creates Terraform for infrastructure; it cannot install your source code or read a folder on your device. '
@@ -215,7 +215,7 @@ class IntakeGraph:
             language = state['brief'].get('language', 'en')
             previous_goal = state['previous_brief'].get('objective')
             user_turn = sum(message.get('role') == 'user' for message in state.get('messages', [])) or 1
-            gap = ('MAGI chưa tự đưa mã nguồn của bạn lên máy chủ được.' if language == 'vi'
+            gap = ('Mình chưa tự đưa source code của bạn lên server được.' if language == 'vi'
                    else 'Deploying application source code is not supported.')
             analysis = {'scope': 'in_scope', 'intent': 'advise',
                 'goal_change': 'none' if previous_goal else 'new',
@@ -334,7 +334,7 @@ class IntakeGraph:
             return {'readiness': deepcopy(state['previous_brief']['intake']['readiness']),
                     'path': [*state['path'], 'assess']}
         if source_gap:
-            message = ('MAGI chưa tự đưa mã nguồn của bạn lên máy chủ được.' if state['brief'].get('language') == 'vi'
+            message = ('Mình chưa tự đưa source code của bạn lên server được.' if state['brief'].get('language') == 'vi'
                        else 'Deploying application source code is not supported.')
             readiness.update(status='CAPABILITY_GAP', branch='design',
                              capability_gaps=list(dict.fromkeys([*gaps, message])))
@@ -356,12 +356,14 @@ class IntakeGraph:
             if profile == 'web_server' and any(word in facts.get('delivery', '').lower() for word in ('container', 'docker')):
                 required.extend(('image', 'port'))
             vi = state['brief'].get('language') == 'vi'
-            labels = {'region': ('quốc gia hoặc khu vực nơi khách hàng chủ yếu ở', 'country or area where most customers are'),
-                'application': ('lệnh bạn dùng để chạy ứng dụng trên máy mình', 'command you use to run the app locally'),
-                'size': ('quy mô lúc bắt đầu: thử với ít người hay có nhiều khách truy cập', 'whether this starts as a small trial or with many visitors'),
-                'delivery': ('có cần chuẩn bị máy chủ để đội kỹ thuật cài ứng dụng sau không', 'whether to prepare a server for your developer to install the app later'),
-                'image': ('gói ứng dụng đã được đội kỹ thuật chuẩn bị', 'app package prepared by your developer'),
-                'port': ('địa chỉ ứng dụng đang mở trên máy bạn, ví dụ localhost:3000', 'address where the app opens locally, such as localhost:3000')}
+            prompts = {
+                'region': ('Khách hàng của bạn chủ yếu ở quốc gia hoặc khu vực nào?', 'Which country or area are most of your customers in?'),
+                'application': ('Bạn dùng lệnh nào để chạy ứng dụng trên máy mình?', 'What command do you use to run the app locally?'),
+                'size': ('Bạn định chạy thử với ít người hay sẽ có nhiều khách truy cập ngay từ đầu?', 'Will you start with a small trial or expect many visitors right away?'),
+                'delivery': ('Bạn có muốn mình chuẩn bị server để đội kỹ thuật cài ứng dụng sau không?', 'Should I prepare a server so your developer can install the app later?'),
+                'image': ('Đội kỹ thuật đã chuẩn bị Docker image nào?', 'Which Docker image has your developer prepared?'),
+                'port': ('Bạn mở ứng dụng trên máy mình ở địa chỉ nào, ví dụ localhost:3000?', 'What address do you use to open the app locally, for example localhost:3000?'),
+            }
             for field in required:
                 present = bool(facts.get(field))
                 valid = present
@@ -369,7 +371,9 @@ class IntakeGraph:
                     locations = regions_in(facts[field])
                     valid = len(locations) == 1 and locations[0] in SUPPORTED_REGIONS
                     if len(locations) == 1 and locations[0] not in SUPPORTED_REGIONS:
-                        readiness['capability_gaps'] = [*gaps, f'Generation region is not supported: {locations[0]}']
+                        code = locations[0]
+                        place = f'{REGIONS[code]} ({code})' if code in REGIONS else code
+                        readiness['capability_gaps'] = [*gaps, f'tạo code cho Region {place}' if vi else f'generating code for {place}']
                 elif field == 'size' and present:
                     valid = any(value in normal(facts[field]) for value in ('t3.micro', 't3.small', 't3.medium', 'small', 'balanced', 'larger', 'can bang', 'nho', 'lon'))
                 elif field == 'delivery' and present:
@@ -378,8 +382,7 @@ class IntakeGraph:
                     valid = facts[field].isdigit() and 1 <= int(facts[field]) <= 65535
                 readiness['checks'].append({'field': field, 'status': 'VALID' if valid else 'INVALID' if present else 'MISSING'})
                 if not valid and not questions:
-                    label = labels[field][0 if vi else 1]
-                    questions.append(f'Bạn có thể cho biết {label} nào không?' if vi else f'Can you tell me {label}?')
+                    questions.append(prompts[field][0 if vi else 1])
             readiness.update(status='NEEDS_INPUT' if questions else 'READY', branch='clarify' if questions else 'handoff')
             if readiness['capability_gaps']:
                 readiness.update(status='CAPABILITY_GAP', branch='design')
@@ -431,9 +434,9 @@ class IntakeGraph:
             reply = planning_reply(state['brief'], state['text'])
         else:
             gaps = '; '.join(state['readiness']['capability_gaps'])
-            reply = (f'MAGI chưa viết code được cho phần: {gaps}. Mình vẫn giữ nguyên yêu cầu của bạn để bàn tiếp thiết kế, không tự thay bằng bản nhỏ hơn.'
+            reply = (f'Mình chưa viết code được cho phần: {gaps}. Mình vẫn giữ nguyên yêu cầu của bạn để bàn tiếp thiết kế, không tự thay bằng bản nhỏ hơn.'
                      if state['brief'].get('language') == 'vi' else
-                     f'The generator does not support the full requirement: {gaps}. Your requirement is retained for design guidance; no smaller template is substituted.')
+                     f'I can’t generate code for the entire request yet. I can still help you plan the full design, including {gaps}.')
         return {'decision': Decision('advise', reply, diagnostic='SCOPE_NOT_SUPPORTED'),
                 'path': [*state['path'], 'design']}
 

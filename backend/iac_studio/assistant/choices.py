@@ -42,8 +42,8 @@ def intake_question(readiness, prompt, vi):
         'size': [('t3.micro', 'Dưới khoảng 100 người mỗi ngày' if vi else 'Under about 100 people daily', 'Web ít khách.' if vi else 'For light traffic.'),
                  ('t3.small', 'Vài trăm đến vài nghìn' if vi else 'Hundreds to a few thousand', 'Cần thêm bộ nhớ.' if vi else 'For more memory.'),
                  ('t3.medium', 'Nhiều hơn hoặc tăng đột biến' if vi else 'More or sudden peaks', 'Ứng dụng nặng.' if vi else 'For demanding apps.')],
-        'delivery': [('Chuẩn bị máy chủ' if vi else 'Prepare server', 'Cài web sau' if vi else 'Install later',
-                      'Máy chủ HTTP công khai.' if vi else 'Prepare a public HTTP server.'),
+        'delivery': [('Chuẩn bị server' if vi else 'Prepare server', 'Cài web sau' if vi else 'Install later',
+                      'Server HTTP công khai.' if vi else 'Prepare a public HTTP server.'),
                      ('Docker', 'Đã đóng gói để chạy' if vi else 'Already packaged to run',
                       'Khi đã có gói công khai.' if vi else 'If you have a public image.')],
     }
@@ -52,7 +52,7 @@ def intake_question(readiness, prompt, vi):
     if all(c['status'] != 'INVALID' for c in readiness['checks']):
         # A fallback is used only on explicit delegation. Facts never receive a badge.
         fallback = {'application': 'Chưa rõ' if vi else 'Still deciding', 'region': 'Singapore',
-                    'size': 't3.micro', 'delivery': 'Chuẩn bị máy chủ' if vi else 'Prepare server'}
+                    'size': 't3.micro', 'delivery': 'Chuẩn bị server' if vi else 'Prepare server'}
         for option in options:
             if option['value'] == fallback[field]:
                 option['fallback'] = True

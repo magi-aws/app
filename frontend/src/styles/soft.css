@@ -22,6 +22,17 @@
 .icon-button { border-color: transparent; }
 .badge { padding: var(--xs) var(--sm); font-weight: 600; }
 .primary:not(:disabled) { box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 26%, transparent); }
+:root[data-theme='dark'] .primary {
+  --primary: #f1f1f4;
+  --primary-hover: #ffffff;
+  --primary-pressed: #f1f1f4;
+  box-shadow: none;
+}
+:root[data-theme='dark'] :is(.user-turn .turn-content, .recent-run[aria-current], .new-run, .new-run:hover) {
+  background: #24242c;
+  color: var(--ink);
+  border-color: transparent;
+}
 .picker-menu { padding: var(--sm); border-color: var(--line); border-radius: var(--corner); box-shadow: var(--panel-shadow); }
 .resource-inspector :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
 .output-format select, .code-version-controls select, .code-file-picker select {

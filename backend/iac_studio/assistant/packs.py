@@ -12,8 +12,8 @@ PACKS = {
     'booking': ('app', 'phong kham|dat san|booking service|clinic', ('Đặt lịch', 'Book a visit'), .1),
     'class': ('site', 'lop hoc|truong hoc|school|classroom', ('Xem lịch học', 'See class times'), .5),
     'team': ('app', 'cong cu noi bo|internal tool|team tool', ('Đăng nhập', 'Sign in'), .05),
-    'archive': ('files', 'kho luu file|luu anh|sao luu file|file archive|file backup', ('Ảnh gốc', 'Original photos'), .5),
-    'developer': ('server', 'may chu rieng|dev server|developer server', ('Máy thử nghiệm', 'Test server'), .5),
+    'archive': ('files', 'kho luu file|luu anh|sao luu file|backup file|file archive|file backup', ('Ảnh gốc', 'Original photos'), .5),
+    'developer': ('server', '(?:may chu|server) rieng|dev server|developer server', ('Máy thử nghiệm', 'Test server'), .5),
     'neutral': (None, '', ('Xem thông tin', 'Read information'), .5),
 }
 
@@ -29,7 +29,7 @@ PROMPTS = {
     'access': ('Ai cần mở các file này?', 'Who needs to open these files?'),
     'region': ('Người dùng của bạn chủ yếu ở đâu?', 'Where are most of your users?'),
     'recovery': ('Lỡ xoá hoặc ghi đè nhầm, bạn có cần lấy lại file cũ không?', 'Do you need to recover deleted or overwritten files?'),
-    'traffic': ('Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?', 'How many people at once at the busiest time?'),
+    'traffic': ('Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?', 'How many people will use the server at the same time during peak hours?'),
     'visitors': ('Khách vào trang sẽ làm gì?', 'What will visitors do?'),
 }
 ACTIVITIES = {

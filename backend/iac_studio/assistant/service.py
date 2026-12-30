@@ -71,7 +71,7 @@ def _review_change(fields, text, vi):
 
     field, target = next(iter(proposal.items()))
     old = fields[field]['value']
-    label = {'versioning': ('Giữ bản cũ của file:', 'Versioning'), 'region': ('Khu vực', 'Region'),
+    label = {'versioning': ('Giữ bản cũ của file:', 'Versioning'), 'region': ('Region', 'Region'),
              'instance_type': ('Cỡ máy', 'Server size'), 'disk_size': ('Ổ đĩa (GiB)', 'Disk (GiB)'),
              'http_source': ('Ai vào được web', 'Who can open the site')}[field][int(not vi)]
     if old == target:
@@ -396,9 +396,9 @@ class AssistantService:
                         reply = planning_reply(brief, body['text'])
                     elif understanding:
                         reply = (
-                            "Mình đã ghi lại yêu cầu của bạn. Phần này MAGI chưa viết Terraform được, mình với bạn bàn tiếp thiết kế trước nhé."
+                            "Mình đã ghi lại yêu cầu của bạn. Mình chưa viết được Terraform cho phần này, nhưng có thể giúp bạn hoàn thiện thiết kế."
                             if brief.get("language") == "vi" else
-                            "Your requirements are retained. This scope does not support Terraform generation yet; continue design planning and clarify the missing information."
+                            "I’ve saved your requirements. I can help you work out the design, but I can’t generate Terraform for it yet."
                         )
                     else:
                         reply = planning_reply(brief, body["text"])

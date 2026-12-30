@@ -92,7 +92,7 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
         purpose = ("Bucket S3 riêng tư dùng để lưu file. Với website tĩnh, S3 có thể lưu nội dung để CloudFront phân phối cho người xem."
                    if vi else S3_PURPOSE)
         website = ("Mình có thể chuẩn bị máy EC2 chạy web qua HTTP, hướng dẫn cài ứng dụng hoặc cấu hình Docker image công khai. "
-                   "Cần biết ứng dụng, khu vực, cấu hình máy và cách cài đặt." if vi else WEBSITE_LIMIT)
+                   "Cần biết ứng dụng, Region, cấu hình máy và cách cài đặt." if vi else WEBSITE_LIMIT)
         if re.search(r"\bs3\b", text, re.IGNORECASE):
             if website_hosting_requested(run["text"]):
                 return f"{purpose}\n\n{website}"
@@ -125,7 +125,7 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
             details.append(f"{identifier} is {data['status'].lower()}.{detail}")
         else:
             resources = ", ".join(line.strip() for line in data.splitlines() if line.startswith('resource "'))
-            details.append(f"{identifier} chứa các khối tài nguyên sau: {resources or 'không có'}."
+            details.append(f"{identifier} chứa các khối resource sau: {resources or 'không có'}."
                            if vi else f"{identifier} contains these resource blocks: {resources or 'none listed'}.")
     if not details:
         checks = run.get("report", {}).get("checks", [])

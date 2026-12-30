@@ -7,27 +7,26 @@ import { useI18n } from '../../lib/i18n';
 
 const questions = {
   idea: ["Ý tưởng của bạn là gì?", "What’s your idea?", [], []],
-  start: ["Hoặc chọn cái gần giống nhất", "Or pick the closest match", ["Trang web giới thiệu", "Web hoặc app có chức năng", "Kho lưu file", "Máy chủ riêng", "Mình chưa chắc"], ["Information website", "Interactive website or app", "File storage", "My own server", "I’m not sure"]],
+  start: ["Hoặc chọn cái gần giống nhất", "Or pick the closest match", ["Trang web giới thiệu", "Web hoặc app có chức năng", "Kho lưu file", "Server riêng", "Mình chưa chắc"], ["Information website", "Interactive website or app", "File storage", "My own server", "I’m not sure"]],
   visitors: ["Khách vào trang sẽ làm gì?", "What will visitors do?", ["Xem thông tin", "Để lại lời nhắn", "Đăng ký tài khoản", "Đặt hàng hoặc đặt lịch", "Gửi ảnh hoặc file lên"], ["Read information", "Leave a message", "Create an account", "Place orders or make bookings", "Upload photos or files"]],
   access: ["Ai cần mở các file này?", "Who needs to open these files?", ["Chỉ mình tôi", "Nhóm hoặc đồng nghiệp", "Bất kỳ ai có link"], ["Just me", "My team or colleagues", "Anyone with a link"]],
   recovery: ["Lỡ xoá hoặc ghi đè nhầm, bạn có cần lấy lại file cũ không?", "Do you need to recover deleted or overwritten files?", ["Có, cần lấy lại được", "Không cần"], ["Yes, keep previous versions", "No"]],
   region: ["Người dùng của bạn chủ yếu ở đâu?", "Where are most of your users?", ["Việt Nam, Đông Nam Á", "Nhật Bản", "Châu Âu", "Mỹ"], ["Vietnam or Southeast Asia", "Japan", "Europe", "United States"]],
-  reach: ["Ai cần kết nối đến máy chủ?", "Who should be able to reach the server?", ["Chỉ nội bộ", "Ai cũng vào được", "Chưa rõ"], ["Internal only", "Anyone", "Not sure"]],
-  traffic: ["Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?", "How many people at once at the busiest time?", ["Vài người", "Vài chục người", "Vài trăm trở lên", "Chưa biết"], ["A few people", "A few dozen", "Hundreds or more", "Not sure yet"]],
+  reach: ["Ai cần kết nối đến server?", "Who should be able to reach the server?", ["Chỉ nội bộ", "Ai cũng vào được", "Chưa rõ"], ["Internal only", "Anyone", "Not sure"]],
+  traffic: ["Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?", "How many people will use the server at the same time during peak hours?", ["Vài người", "Vài chục người", "Vài trăm trở lên", "Chưa biết"], ["A few people", "A few dozen", "Hundreds or more", "Not sure yet"]],
 } as const;
 const helpText: Record<string, string[]> = {
   idea: ["Kể mình nghe trong một câu nhé.", "One sentence is enough."],
-  start: ["Sau này đổi được.", "You can change it later."],
   visitors: ["Chọn tất cả ý đúng. Trang chỉ để xem thì đơn giản hơn nhiều, có thêm chức năng thì cần chỗ xử lý và lưu dữ liệu.", "Choose all that apply. Interactive features need processing and storage."],
   access: ["File luôn được khoá với người lạ. Câu này để biết bạn cần cấp quyền cho ai.", "Files stay private. This helps identify who needs permission."],
-  recovery: ["MAGI có thể giữ các bản cũ để bạn khôi phục. Đổi lại sẽ tốn thêm dung lượng lưu trữ.", "Keeping previous versions lets you restore them but uses more storage."],
+  recovery: ["Có thể giữ các bản cũ để bạn khôi phục. Đổi lại sẽ tốn thêm dung lượng lưu trữ.", "Keeping previous versions lets you restore them but uses more storage."],
   region: ["AWS có trung tâm dữ liệu ở nhiều nước. Đặt gần người dùng thì mở nhanh hơn.", "AWS has data centers around the world. Nearby locations load faster."],
-  traffic: ["Để chọn cỡ máy ban đầu. Ước chừng là được, sau này đổi được.", "An estimate helps size the server. You can change it later."],
+  traffic: ["Ước tính để chọn cỡ server ban đầu.", "An estimate helps size the server."],
 };
 const examples: Record<string, string[][]> = {
-  start: [["Khách chỉ vào xem. Ví dụ: trang quán cà phê, công ty, hồ sơ cá nhân.", "Khách đăng nhập, đặt hàng, đặt lịch. Ví dụ: shop online, app đặt sân.", "Cất ảnh, tài liệu, bản sao lưu ở một nơi riêng tư trên mạng.", "Một máy tính chạy trên mạng để bạn tự cài phần mềm. Cần biết chút kỹ thuật.", "Kể ý tưởng bằng một câu, MAGI gợi ý giúp."], ["Visitors just read. For example, a café, company or portfolio.", "Customers sign in, order or book a time.", "Keep photos, documents or backups private online.", "A computer for installing software. Some technical knowledge needed.", "Describe your idea and MAGI will suggest a starting point."]],
+  start: [["Khách chỉ vào xem. Ví dụ: trang quán cà phê, công ty, hồ sơ cá nhân.", "Khách đăng nhập, đặt hàng, đặt lịch. Ví dụ: shop online, app đặt sân.", "Cất ảnh, tài liệu, bản backup ở một nơi riêng tư trên mạng.", "Một máy tính chạy trên mạng để bạn tự cài phần mềm. Cần biết chút kỹ thuật.", "Viết ý tưởng bằng một câu, sẽ có gợi ý cho bạn."], ["Visitors read about a café or company, or browse a portfolio.", "Customers sign in, order or book a time.", "Keep photos, documents or backups private online.", "Install your own software on a server. Some technical knowledge is required.", "Describe your idea and get a suggested starting point."]],
   visitors: [["Menu, giá, hình ảnh, địa chỉ.", "Tên và số điện thoại để bạn gọi lại.", "Mỗi người có phần riêng của mình.", "Bạn nhận được đơn của khách.", "Ví dụ: ảnh hoá đơn."], ["Menus, prices, photos or directions.", "A name and phone number for a callback.", "A personal area for each visitor.", "Receive customer orders.", "For example, a receipt."]],
-  access: [["Ảnh cá nhân.", "Những người bạn cho phép.", "MAGI chưa làm được phần này, file sẽ được giữ riêng tư."], ["Personal photos.", "People you authorize.", "MAGI cannot create public links yet. Files stay private."]],
+  access: [["Ảnh cá nhân.", "Những người bạn cho phép.", "Chưa làm được phần này, file sẽ được giữ riêng tư."], ["Personal photos.", "People you authorize.", "Public links are not available yet. Files stay private."]],
   recovery: [["Hợp với giấy tờ, ảnh gốc, dữ liệu khách hàng.", "Hợp với file tạm hoặc file đã có bản khác."], ["Original photos, documents or customer data.", "Temporary files or copies."]],
   region: [["Đặt ở Singapore.", "Đặt ở Tokyo.", "Đặt ở Frankfurt.", "Đặt ở Bắc Virginia."], ["Singapore.", "Tokyo.", "Frankfurt.", "Northern Virginia."]],
   traffic: [["Dùng thử hoặc nội bộ.", "Ví dụ: một lớp học.", "Một máy nhỏ có thể không đủ, cần thử tải trước.", "Bắt đầu với máy nhỏ."], ["Testing or internal use.", "A small class.", "Test the load first. One small server may not be enough.", "Start small."]],
@@ -46,12 +45,24 @@ const openings = [
 ];
 /** Wording used by earlier versions, so saved chats still show what was asked. */
 const earlier: Record<string, string[]> = {
-  start: ['Trang giới thiệu (quán, công ty, cá nhân)', 'App hoặc cửa hàng online', 'Chỗ cất file', 'Máy chủ để tự cài phần mềm', 'Mới có ý tưởng thôi',
+  start: ['Trang giới thiệu (quán, công ty, cá nhân)', 'App hoặc cửa hàng online', 'Chỗ cất file', 'Máy chủ riêng', 'Máy chủ để tự cài phần mềm', 'Server để tự cài phần mềm', 'Mới có ý tưởng thôi',
     'An information site for a cafe, business or myself', 'An app or online store', 'A place to store files', 'A server for installing my own software', 'Just an idea so far'],
   recovery: ['Không sao, làm lại được', 'Hơi phiền', 'Không được phép mất', 'No problem, I can recreate it', 'A bit inconvenient', 'I can’t lose it'],
 };
 const asked = (field: string, vi: boolean) => field === 'start' ? vi ? 'Bạn cần gì?' : 'What do you need?'
   : questions[field as keyof typeof questions]?.[vi ? 0 : 1] ?? '';
+
+// Older engine options use a bilingual value as their stable answer ID.
+const answerLabels: Record<string, [string, string]> = {
+  'Chuẩn bị máy chủ trước / prepare server': ['Chuẩn bị server trước', 'Prepare server first'],
+  'Chuẩn bị server trước / prepare server': ['Chuẩn bị server trước', 'Prepare server first'],
+  'Chạy public Docker image / container': ['Chạy Docker image công khai', 'Run a public Docker image'],
+  'Nhỏ / small (t3.micro)': ['Nhỏ (t3.micro)', 'Small (t3.micro)'],
+  'Cân bằng / balanced (t3.small)': ['Cân bằng (t3.small)', 'Balanced (t3.small)'],
+  'Lớn hơn / larger (t3.medium)': ['Lớn hơn (t3.medium)', 'Larger (t3.medium)'],
+  'Máy cô lập, không inbound, không NAT': ['Máy cô lập, không nhận kết nối, không NAT', 'Isolated server without inbound access or NAT'],
+};
+const answerLabel = (value: string, vi: boolean) => answerLabels[value]?.[vi ? 0 : 1] ?? value;
 
 /** The questions behind a form reply. Without them a saved chat is a list of answers to nothing. */
 export function answeredQuestions(turn: ChatMessage, before: ChatMessage[], vi: boolean) {
@@ -70,10 +81,15 @@ export function answeredQuestions(turn: ChatMessage, before: ChatMessage[], vi: 
     }
     return rows;
   }
+  const previous = before.at(-1);
+  if (previous?.role === 'assistant' && previous.kind === 'question' && answerLabels[turn.text]
+      && previous.question.options?.some(option => option.value === turn.text)) {
+    return [{ question: '', answer: answerLabel(turn.text, vi) }];
+  }
   // Older chats only kept the answer text, and only the opening questions were lost.
   if (before.some(message => message.role === 'assistant')) return;
   for (const part of turn.text.split(' · ')) {
-    const answer = part.replace(/ \(MAGI (chọn|default)\)$/, '');
+    const answer = part.replace(/ \((MAGI chọn|MAGI default|chọn giúp tôi|default)\)$/, '');
     const field = Object.entries(questions).find(([name, row]) =>
       [...row[2], ...row[3], ...earlier[name] ?? []].some(label => label === answer))?.[0];
     if (!field && !rows.length) return;
@@ -110,7 +126,13 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
   const [answers, setAnswers] = useState<Answers>(() => {
     try {
       const stored = sessionStorage.getItem(key);
-      if (stored) return JSON.parse(stored);
+      if (stored) {
+        const saved: Answers = JSON.parse(stored);
+        if (saved.start && ['Máy chủ riêng', 'Máy chủ để tự cài phần mềm', 'Server để tự cài phần mềm'].includes(saved.start[0])) {
+          saved.start = [questions.start[2][3]];
+        }
+        return saved;
+      }
     } catch { /* Storage can be disabled. */ }
     if (!survey || survey.next) return {};
     const values: Answers = {};
@@ -166,7 +188,7 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
     for (const field of fields) {
       const items = values[field] ?? [];
       const value = items[0] === other ? items[1]?.trim() : items[0] === unsure
-        ? recommended(field) + (vi ? ' (MAGI chọn)' : ' (MAGI default)') : items.join(' · ').trim();
+        ? recommended(field) + (vi ? ' (chọn giúp tôi)' : ' (default)') : items.join(' · ').trim();
       if (!value) {
         const missing = document.getElementById('survey-' + field);
         missing?.focus();
@@ -205,8 +227,8 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
     }}>
     {initial && <div className="survey-progress"><progress value={progress} max={total} />{progress}/{total}</div>}
     {start && <>
-      <h2>{vi ? 'Kể MAGI nghe bạn cần gì' : 'Tell MAGI what you need'}</h2>
-      <p>{vi ? 'Trả lời vài câu đời thường, MAGI chọn dịch vụ AWS phù hợp, vẽ sơ đồ và viết code cho bạn. Chưa có gì được tạo trên AWS và chưa tốn tiền.' : 'Answer a few simple questions. MAGI will choose AWS services, draw the diagram and write the code. Nothing has been created or charged.'}</p>
+      <h2>{vi ? 'Bạn muốn làm gì trên AWS?' : 'What do you want to build on AWS?'}</h2>
+      <p>{vi ? 'Trả lời vài câu là có sơ đồ, giá tiền và code.' : 'Answer a few questions to get a diagram, a price and code.'}</p>
       <label>
         <input type="text" aria-label={vi ? 'Kể mình nghe bạn định làm gì' : 'Tell me what you plan to do'} placeholder={openings[example][vi ? 0 : 1]} value={answers.idea?.[0] ?? ''}
           onChange={event => setAnswers({ idea: [event.target.value] })} /></label>
@@ -222,10 +244,10 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
       const custom = selected[0] === other;
       return <fieldset key={field}>
         <legend><h2 ref={n === 0 ? heading : undefined} tabIndex={-1} id={'survey-' + field} aria-live="polite">{prompt(field)}</h2></legend>
-        <p>{field === 'website_delivery' ? vi ? 'Docker image là gói phần mềm đóng sẵn, ví dụ nginx:latest. Nếu chưa có, hãy chọn cài sau.' : 'A Docker image is packaged software, such as nginx:latest. If you don’t have one, install later.'
+        {field !== 'start' && <p>{field === 'website_delivery' ? vi ? 'Docker image là gói phần mềm đóng sẵn, ví dụ nginx:latest. Nếu chưa có, hãy chọn cài sau.' : 'A Docker image is packaged software, such as nginx:latest. If you don’t have one, install later.'
           : field === 'recovery' && index !== 2 && survey?.goal !== 'files'
-          ? vi ? 'MAGI chưa tự sao lưu máy chủ. Hãy tính trước phần dữ liệu cần giữ.' : 'MAGI does not back up servers automatically. Plan which data to keep.'
-          : helpText[field]?.[vi ? 0 : 1] ?? question(field)?.reason}</p>
+          ? vi ? 'Server chưa được tự động backup. Hãy tính trước phần dữ liệu cần giữ.' : 'Servers are not backed up automatically. Plan which data to keep.'
+          : helpText[field]?.[vi ? 0 : 1] ?? question(field)?.reason}</p>}
         {field !== 'idea' && <div className="survey-options">
           {choices.map((label, i) => {
             const exampleLine = (i === 0 && row?.example || examples[field]?.[vi ? 0 : 1][labels(field).indexOf(label)]) ?? question(field)?.options?.[i]?.description;
@@ -277,7 +299,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
   return <section className="design-card" aria-labelledby="design-title">
     <h2 id="design-title">{card.services.join(' + ')} · {card.region.split(' (')[0]}</h2>
     {card.settings.some(item => /Public HTTP|HTTP công khai/.test(item)) && <p>{card.settings[1]}</p>}
-    {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'MAGI chọn Singapore.' : 'MAGI chose Singapore.'}</p>}
+    {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'Mình chọn sẵn Singapore.' : 'Singapore was chosen for you.'}</p>}
     {card.notice && <p>{card.notice}</p>}
     {card.editor && <button className="delegate" onClick={() => setEditing(true)}>{vi ? 'Sửa' : 'Edit'}</button>}
     <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>
@@ -291,12 +313,11 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
       <button className="button primary" onClick={() => send(vi ? 'Tạo code' : 'Create the code')}>
         <Icon name="code" size={16} />{vi ? 'Tạo code' : 'Create the code'}</button>
     </div>
-    <small>{vi ? 'Chỉ tạo code và sơ đồ để xem, chưa tạo gì trên AWS.' : 'Creates code and a diagram for review only. Nothing is created on AWS.'}</small>
     <details>
       <summary>{vi ? 'Xem chi tiết' : 'View details'}</summary>
 
       <p>{card.region} · {card.settings.join(' · ')}</p>
-      {!!defaults.length && <p>{vi ? 'MAGI chọn' : 'MAGI defaults'} · {defaults.join(' · ')}</p>}
+      {!!defaults.length && <p>{vi ? 'Chọn sẵn' : 'Chosen for you'} · {defaults.map(value => answerLabel(value, vi)).join(' · ')}</p>}
       <button className="delegate" onClick={() => {
         setEditing(true);
         if (!survey?.fields) document.getElementById('message')?.focus();

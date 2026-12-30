@@ -219,6 +219,7 @@ window.addEventListener('message', async (event) => {
   if (event.origin !== origin || event.source !== window.parent || !event.data) return;
   const { type, xml, action } = event.data;
   if (type === 'magi.drawio.palette') {
+    document.documentElement.dataset.theme = event.data.theme;
     for (const [key, value] of Object.entries(event.data.colors)) document.documentElement.style.setProperty(key, value);
   } else if (type === 'magi.drawio.open' && typeof xml === 'string') {
     openDiagram(xml);

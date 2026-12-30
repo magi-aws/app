@@ -134,7 +134,7 @@ export function Welcome({ onChoose, disabled }: { onChoose: (text: string) => vo
   const { t } = useI18n();
   return <div className="chat-empty">
     <div className="welcome-mark" aria-hidden="true"><BrandMark size={52} /></div>
-    <span className="welcome-label">{t("Build with MAGI")}</span>
+    <span className="welcome-label">{t("Get started")}</span>
     <h2>{t("What would you like to build?")}</h2>
     <p>{t("Describe your workload or ask about AWS. Review the generated Terraform before deploying.")}</p>
     <div className="starter-prompts" aria-label={t("Suggested starting points")}>

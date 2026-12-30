@@ -5,7 +5,7 @@ from . import design, kinds
 from .brief import NEW_SCOPE, capabilities
 from .choices import default_command
 from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
-from .text import normal
+from .text import answer_key, normal
 
 QUESTIONS = {
     'kind': ('Mọi người sẽ làm gì khi vào đây?', 'What will people do when they visit?',
@@ -20,7 +20,7 @@ QUESTIONS = {
               'Chọn những việc phù hợp.', 'Choose all that apply.',
               {'pages': ('Chỉ xem trang', 'Only view pages'), 'accounts': ('Đăng nhập', 'Sign in'),
                'data': ('Ghi lại thông tin', 'Save information'), 'uploads': ('Gửi ảnh hoặc tệp', 'Upload photos or files'),
-               'jobs': ('Gửi thư hoặc làm việc ngầm', 'Send mail or run jobs in the background')}),
+               'jobs': ('Gửi email hoặc chạy tác vụ nền', 'Send mail or run jobs in the background')}),
     'visitors': ('Mỗi ngày có khoảng bao nhiêu người dùng?', 'How many people use it each day?',
                  'Mình ước tính mức khởi đầu, sau này tăng được.', 'This is a starting estimate. You can scale up later.',
                  {'few': ('Dùng thử hoặc vài người', 'Trying it out or a few people'), 'small': ('Dưới khoảng 100', 'Under about 100'),
@@ -171,7 +171,7 @@ def prepare(engine, text, form, draft, brief, messages):
         found = extract(text)
         for q in draft.get('question', {}).get('fields', []):
             for option in q['options']:
-                if q['id'] in DOMAINS and normal(text)==normal(option['label']):
+                if q['id'] in DOMAINS and answer_key(text) == answer_key(option['label']):
                     found[q['id']] = [option['value']] if q['id']=='needs' else option['value']
         if draft and 'needs' in found and not {'pages', 'unknown'} & set(found['needs']):
             found['needs'] = sorted(set(facts.get('needs', [])) - {'pages','unknown'} | set(found['needs']))
@@ -184,7 +184,7 @@ def prepare(engine, text, form, draft, brief, messages):
                         break
         if draft.get('question', {}).get('id') == 'plan':
             for index, item in enumerate(draft['question']['fields'][0]['options']):
-                if normal(text).strip() in (normal(item['label']), str(index + 1), ('first', 'second')[index]):
+                if answer_key(text) in (answer_key(item['label']), str(index + 1), ('first', 'second')[index]):
                     selected = item['value']
     t = normal(original)
     if not form and 'visitors' not in draft.get('app', {}) and re.search(r'\b(?:peaks?|spikes?|sudden|dot bien)\b', t) and not re.search(
@@ -259,7 +259,7 @@ def prepare(engine, text, form, draft, brief, messages):
             q['options'][1]['label'] = 'Code trên GitHub' if vi else 'Source code on GitHub'
         if key == 'uptime':
             q['prompt'] = pause
-            q['reason'] = 'Giá tạm tính, chưa gồm dung lượng và lưu lượng.' if vi else 'Estimates exclude storage and traffic.'
+            q['reason'] = 'Giá tạm tính, chưa gồm dung lượng và traffic.' if vi else 'Estimates exclude storage and traffic.'
             for item, labels in zip(q['options'], [('Chờ sửa được, tiết kiệm hơn', 'Wait for repairs and pay less'),
                                                    ('Cần máy khác chạy tiếp', 'Keep serving people on a second server')]):
                 d = supported(options(dict(f, uptime=item['value']))[0])
@@ -304,7 +304,7 @@ def prepare(engine, text, form, draft, brief, messages):
                 title = 'Hai máy dự phòng cho nhau, ít bị ngưng hơn' if vi else 'Two servers for fewer interruptions'
                 trade = 'Một máy hỏng thì máy kia vẫn phục vụ khách.' if vi else 'If one fails, the other keeps serving visitors.'
             else:
-                title = 'Một máy chủ, tiết kiệm nhất' if vi else 'One server, lowest cost'
+                title = 'Một server, tiết kiệm nhất' if vi else 'One server, lowest cost'
                 trade = 'Máy hỏng thì phải chờ sửa.' if vi else 'If it fails, everyone waits for repairs.'
             cards.append(dict(value=str(n), label=title, recommended=n==0,
                               description='\n'.join([trade, estimate(actual,vi), describe(actual)])))
@@ -359,8 +359,8 @@ def prepare(engine, text, form, draft, brief, messages):
                 continue
             label = ', '.join(o['label'] for o in q['options'] if o['value'] in q['selected'])
             summary.append((('Mình đoán · ' if vi else 'My guess · ') if q['inferred'] else '') + label)
-        summary.append((f'MAGI dựng chỗ chạy, chưa có phần mềm cho {noun}. Bạn cần có code hoặc dùng phần mềm có sẵn.' if vi else
-                        f'MAGI sets up hosting for your {noun}. You’ll need your own code or existing software.'))
+        summary.append((f'Thiết kế này lo chỗ chạy, chưa có phần mềm cho {noun}. Bạn cần có code hoặc dùng phần mềm có sẵn.' if vi else
+                        f'This covers hosting for your {noun}. You’ll need your own code or existing software.'))
         if 'school' in keys or 'members' in keys or re.search(r'clinic|phong kham|benh nhan|thanh toan|tra tien|payment|checkout', t):
             summary.append('Chỉ cho người có quyền xem thông tin cá nhân.' if vi else 'Restrict access to personal details to authorized people.')
         result['notice'] = '\n'.join(summary + [result['notice']])

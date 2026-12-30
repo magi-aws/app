@@ -64,12 +64,12 @@ export function Picker({ label, value, options, onChange, disabled, children }: 
       {children}<span>{options[selected]?.[1] ?? label}</span><Icon name="chevron" size={12} />
     </button>
     {bounds && createPortal(<div className="picker-menu" id={id} role="listbox" aria-label={label}
-      style={{ left: Math.max(0, Math.min(bounds.left, innerWidth - 280)),
-        ...(bounds.bottom < innerHeight / 2 ? { top: bounds.bottom } : { bottom: innerHeight - bounds.top }) }}
+      style={{ left: Math.max(0, Math.min(bounds.left, innerWidth - Math.max(280, bounds.width))), minWidth: bounds.width,
+        ...(bounds.bottom < innerHeight / 2 ? { top: bounds.bottom + 6 } : { bottom: innerHeight - bounds.top + 6 }) }}
       onMouseDown={event => event.preventDefault()}>
       {options.map(([key, name], index) => <div key={key} id={id + index} role="option"
         aria-selected={key === value} data-value={key} data-active={active === index}
-        onClick={() => choose(index)}>{name}</div>)}
+        onClick={() => choose(index)}>{name}{key === value && <Icon name="check" size={14} />}</div>)}
     </div>, document.body)}
   </>;
 }

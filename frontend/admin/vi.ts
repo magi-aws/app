@@ -205,7 +205,7 @@ export const adminVi: Record<string, string> = {
   "Actions appear here once people start using the assistant.": "Khi có người dùng trợ lý, hoạt động sẽ hiện ở đây.",
   "See whether the service is healthy and what people have been doing.": "Xem hệ thống có ổn không và người dùng vừa làm gì.",
   "Every saved assistant action, newest first. Message content is never shown.": "Mọi thao tác đã lưu của trợ lý, mới nhất ở trên. Không bao giờ hiện nội dung tin nhắn.",
-  "Services linked to MAGI and how they are configured.": "Các dịch vụ nối với MAGI và cấu hình của chúng.",
+  "Linked services and how they are configured.": "Các dịch vụ đang nối và cấu hình của chúng.",
   "Follow one request through each agent and tool.": "Theo dõi một yêu cầu qua từng tác tử và công cụ.",
   "Request volume, response time and error rate.": "Số yêu cầu, thời gian phản hồi và tỷ lệ lỗi.",
   "Find a service event and inspect its context.": "Tìm một sự kiện của dịch vụ và xem chi tiết.",

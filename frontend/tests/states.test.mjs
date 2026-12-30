@@ -7,9 +7,9 @@ before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
 
 for (const [status, code, heading] of [
-  [503, 'BACKEND_NOT_READY', 'MAGI is getting ready'],
-  [503, 'MAINTENANCE_MODE', 'MAGI is under maintenance'],
-  [502, 'BAD_GATEWAY', 'MAGI is temporarily unavailable'],
+  [503, 'BACKEND_NOT_READY', 'Getting ready'],
+  [503, 'MAINTENANCE_MODE', 'Under maintenance'],
+  [502, 'BAD_GATEWAY', 'Temporarily unavailable'],
   [504, 'GATEWAY_TIMEOUT', 'The request took too long'],
   [401, 'UNAUTHORIZED', 'Access could not be verified'],
   [403, 'FORBIDDEN', 'Access is restricted'],
@@ -32,7 +32,7 @@ for (const [status, code, heading] of [
       await page.clock.runFor(5000);
     } else await page.locator('.service-state-actions button').first().click();
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
+    await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
     assert.equal(writes, 0);
   } finally { await page.close(); }
 });
@@ -43,14 +43,14 @@ test('outage keeps an editable draft, recovers read-only and never resends a mut
     await page.clock.install();
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const input = page.getByRole('textbox', { name: 'Message MAGI' });
+    const input = page.getByRole('textbox', { name: 'Write a message' });
     await input.fill('Keep my draft');
     await page.clock.install();
     let failed = true, writes = 0;
     page.on('request', (request) => { if (request.url().includes('/conversations') && request.method() === 'POST') writes++; });
     await page.route('**/api/v1/ready', (route) => failed ? route.fulfill({ status: 503, json: { error: { code: 'MAINTENANCE_MODE' } } }) : route.continue());
     await page.clock.runFor(30_000);
-    await page.getByRole('heading', { name: 'MAGI is under maintenance', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Under maintenance', exact: true }).waitFor();
     await input.fill('Keep my draft, still editable');
     assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
     failed = false;
@@ -66,12 +66,12 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
   try {
     await page.goto(fixture.baseURL);
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
-    await page.getByRole('heading', { name: 'Kể MAGI nghe bạn cần gì' }).waitFor();
+    await page.getByRole('heading', { name: 'Bạn muốn làm gì trên AWS?' }).waitFor();
     await page.locator('.survey .delegate').click();
-    const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI' });
+    const input = page.getByRole('textbox', { name: 'Nhập tin nhắn' });
     await input.fill('My exact draft');
     await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), 'My exact draft');
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), 'My exact draft');
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
     assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -86,7 +86,7 @@ test('the workspace has no admin screens, links or API, whatever the role', asyn
   const page = await fixture.browser.newPage();
   try {
     await page.goto(fixture.baseURL + '/#/observability/logs');
-    await page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'What do you want to build on AWS?', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Observability', exact: true }).count(), 0);
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Search pages and conversations' }).fill('logs');
@@ -132,7 +132,7 @@ test('a previous access failure recovers on return to the tab after backend rest
     unavailable = false;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
+    await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
     assert.equal(writes, 0);
   } finally { await page.close(); }
 });
@@ -142,7 +142,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     const resource = page.getByLabel('Select resource', { exact: true });
@@ -167,14 +167,14 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     await retry.waitFor();
     if (automatic) {
       await pick(resource, 'aws_s3_bucket.app');
-      await page.getByRole('button', { name: 'IaC', exact: true }).click();
+      await page.getByRole('button', { name: 'Source code', exact: true }).click();
     }
     await page.locator('.result .service-state-unavailable:visible').waitFor();
     offline = false;
     if (!automatic) await retry.click();
     await retry.waitFor({ state: 'hidden' });
     await page.locator('.result .service-state-unavailable').first().waitFor({ state: 'detached', timeout: 5000 });
-    if (!automatic) await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    if (!automatic) await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await resource.waitFor();

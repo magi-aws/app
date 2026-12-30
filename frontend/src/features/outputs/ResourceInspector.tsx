@@ -101,7 +101,7 @@ function SettingRow({ row, editor, id, full, children }: {
     Object.keys(editor.changes).some(key => editor.schema?.fields[key]?.component && !(key === 'rule' && editor.changes.rule)));
   const editable = row.field && !pending && !editor.saving;
   const quick = editable && ['versioning', 'instance_type', 'disk_size', 'http_source'].includes(row.field!);
-  const locked = t(pending && row.field ? 'Finish the pending edit first' : 'Not editable in MAGI yet');
+  const locked = t(pending && row.field ? 'Finish the pending edit first' : 'Not editable yet');
   return <div ref={ref} data-setting={row.key}>
     <dt>{row.label}{full && <button className="setting-icon" aria-label={t('About {{name}}', { name: row.label })}
       aria-expanded={help} onClick={() => show(!help)}><Icon name="help" size={14} /></button>}</dt>
@@ -219,7 +219,7 @@ export function ResourceInspector({ editor, runId, nodes, icons, region, selecte
         onClick={() => setMenu(menu ? '' : node.id)}><Icon name="more" size={16} /></button>
       {menu === node.id && <div className="resource-menu" onClick={() => setMenu('')}>
         <button onClick={() => node.id === 'region' ? onAsk(reference, t('What does the Region {{name}} mean for this design?', { name: region })) : onAttach(reference)}>
-          <Icon name="chat" size={16} />{t('Ask MAGI')}</button>
+          <Icon name="chat" size={16} />{t('Ask about this')}</button>
         <button onClick={() => open(node, 'Code')}><Icon name="code" size={16} />{t('View source code')}</button>
         {editor.schema?.undo && !editor.busy && !editor.count && !editor.preview &&
           <button onClick={() => editor.submit('preview', true)}><Icon name="refresh" size={16} />{t('Undo')}</button>}

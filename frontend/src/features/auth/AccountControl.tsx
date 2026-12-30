@@ -3,27 +3,29 @@ import { useAuth } from './AuthProvider';
 import { useI18n } from '../../lib/i18n';
 import { Icon } from '../../components/Icon';
 
-export function AccountControl({ onMemory }: { onMemory?: () => void }) {
-  const { client, user, signOut, changePassword } = useAuth();
-  const { t } = useI18n();
+export function useSignOut() {
+  const { client, user, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  if ((!client && !signOut) || !user) return null;
-  const actions = <>{onMemory ? <div className="profile-identity"><span className="profile-initial" aria-hidden="true">{(user.email ?? '?')[0].toUpperCase()}</span>
-      <span><strong>{t('Signed in as')}</strong><span>{user.email}</span></span></div>
-      : <><strong>{t('Signed in as')}</strong><span>{user.email}</span></>}
-      {changePassword && <button type="button" className="button secondary" onClick={() => void changePassword().catch(() => setFailed(true))}>{t('Change password')}</button>}
-      {onMemory && <button type="button" className="button secondary" onClick={onMemory}>{t('Saved memory')}</button>}
+  async function leave() {
+    setBusy(true); setFailed(false);
+    const { error } = signOut ? await signOut().then(() => ({ error: false }), () => ({ error: true }))
+      : await client!.auth.signOut({ scope: 'local' });
+    if (error) { setFailed(true); setBusy(false); }
+    else { try { localStorage.removeItem('iac-studio.runs.' + user!.id); } catch { /* Session is already cleared. */ } }
+  }
+  return { available: !!user && !!(client || signOut), busy, failed, leave };
+}
+
+/** Small menu for the admin app. The workspace has a full account page. */
+export function AccountControl() {
+  const { user } = useAuth();
+  const { t } = useI18n();
+  const { available, busy, failed, leave } = useSignOut();
+  if (!available) return null;
+  return <details className="account-control"><summary aria-label={t('Account')} title={user!.email}><Icon name="user" size={17} /></summary>
+    <div className="account-menu"><strong>{t('Signed in as')}</strong><span>{user!.email}</span>
       {failed && <p role="alert">{t('That did not work. Please try again.')}</p>}
-      <button className="button secondary" type="button" disabled={busy} onClick={async () => {
-        setBusy(true); setFailed(false);
-        const { error } = signOut ? await signOut().then(() => ({ error: false }), () => ({ error: true }))
-          : await client!.auth.signOut({ scope: 'local' });
-        if (error) { setFailed(true); setBusy(false); }
-        else { try { localStorage.removeItem('iac-studio.runs.' + user.id); } catch { /* Session is already cleared. */ } }
-      }}>{t(busy ? 'Signing out…' : 'Sign out')}</button></>;
-  if (onMemory) return actions;
-  return <details className="account-control"><summary aria-label={t('Account')} title={user.email}><Icon name="user" size={17} /></summary>
-    <div className="account-menu">{actions}</div>
+      <button className="button secondary" type="button" disabled={busy} onClick={() => void leave()}>{t(busy ? 'Signing out…' : 'Sign out')}</button></div>
   </details>;
 }

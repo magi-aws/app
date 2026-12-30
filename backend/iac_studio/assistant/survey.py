@@ -5,13 +5,13 @@ from . import packs
 from .workloads import static_hosting
 from .brief import regions_in
 from .planning import extract
-from .text import normal
+from .text import answer_key, normal
 
 START = {
     'site': ('Trang giới thiệu (quán, công ty, cá nhân)', 'An information site for a cafe, business or myself'),
     'app': ('App hoặc cửa hàng online', 'An app or online store'),
     'files': ('Chỗ cất file', 'A place to store files'),
-    'server': ('Máy chủ để tự cài phần mềm', 'A server for installing my own software'),
+    'server': ('Server để tự cài phần mềm', 'A server for installing my own software'),
     'idea': ('Mới có ý tưởng thôi', 'Just an idea so far'),
 }
 REGIONS = {
@@ -38,7 +38,8 @@ def find(options, text):
 
 
 def start(text):
-    return next((k for k, labels in START.items() if normal(text.split(" · ")[0]) in map(normal, labels)), None)
+    answer = answer_key(text.split(" · ")[0])
+    return next((k for k, labels in START.items() if answer in map(answer_key, labels)), None)
 
 
 def details(text):
@@ -103,9 +104,9 @@ def collect(state, record, previous):
         if default:
             defaults[field] = ids[0]
     for part in ([] if form else text.split(' · ')):
-        if re.search(r'\(MAGI (?:chọn|default)\)$', part):
+        if re.search(r'\((?:MAGI chọn|MAGI default|chọn giúp tôi|default)\)$', part):
             for field in details(part):
-                defaults[field] = part.split(' (MAGI')[0]
+                defaults[field] = part.rsplit(' (', 1)[0]
     data.update(answers, history=history, chosen=defaults, defaults=list(defaults.values()))
     if 'access' in answers:
         data['link'] = 'link' in form['access'][0] if form.get('access') else 'link' in clean
@@ -159,11 +160,11 @@ def collect(state, record, previous):
 
 def notice(data, vi):
     if data.get('access') == 'shared':
-        return ('MAGI chưa làm được phần chia sẻ công khai, nên mình cứ để file ở chế độ riêng tư nhé.' if vi else
+        return ('Mình chưa làm được phần chia sẻ công khai, nên mình cứ để file ở chế độ riêng tư nhé.' if vi else
                 'Sharing and public links aren’t supported yet. Your files will stay private.')
     if data.get('recovery') in ('prefer', 'required') and data['goal'] != 'files':
-        return ('Mình nhớ là bạn cần khôi phục được dữ liệu. MAGI chưa tự sao lưu máy chủ, nên phần này bạn cần làm thêm.' if vi else
-                'I’ve noted the need for recovery. MAGI doesn’t back up server data automatically.')
+        return ('Mình nhớ là bạn cần khôi phục được dữ liệu. Server chưa được tự động backup, nên phần này bạn cần làm thêm.' if vi else
+                'I’ve noted the need for recovery. Server data is not backed up automatically.')
     return ''
 
 
@@ -194,7 +195,7 @@ def opening(state):
     if start(text):
         return start(text)
     clean = normal(text)
-    if static_hosting(text) or re.search(r'\b(?:s3|ec2|vpc|wordpress|docker|tren may chu|giup minh mot may chu rieng|server for|kho tep)\b', clean):
+    if static_hosting(text) or re.search(r'\b(?:s3|ec2|vpc|wordpress|docker|tren (?:may chu|server)|giup minh mot (?:may chu|server) rieng|server for|kho tep)\b', clean):
         return None
     if not state['previous_brief'].get('intake') and not state['context'].get('run') and '?' not in text:
         return packs.identify(text)[1]

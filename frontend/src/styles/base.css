@@ -153,7 +153,8 @@ button:disabled { transform: none; }
 .picker-menu {
   position: fixed;
   z-index: 100;
-  width: min(100vw, var(--menu));
+  width: max-content;
+  max-width: min(100vw, var(--menu));
   max-height: 45dvh;
   overflow: auto;
   padding: var(--xs);
@@ -162,5 +163,6 @@ button:disabled { transform: none; }
   border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
-.picker-menu [aria-selected=true] { color: var(--primary-hover); font-weight: 600; }
+.picker-menu [aria-selected=true] { font-weight: 600; }
+.picker-menu .icon { margin-left: auto; color: var(--primary); }
 .picker:hover, .picker[aria-expanded=true], .picker-menu :is([data-active=true], [role=option]:hover) { background: var(--accent-soft); }

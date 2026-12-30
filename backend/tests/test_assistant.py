@@ -107,7 +107,7 @@ class AssistantTests(unittest.TestCase):
 
     def test_all_requested_website_parts_are_named(self):
         for text, domain in [
-            ('Tạo website trên EC2 với CloudFront + HTTPS, Cognito, RDS, SageMaker và tên miền thứ hai', 'tên miền'),
+            ('Tạo website trên EC2 với CloudFront + HTTPS, Cognito, RDS, SageMaker và tên miền thứ hai', 'domain'),
             ('I need a website on EC2 with CloudFront, HTTPS, Cognito, RDS, SageMaker and a second domain', 'custom domain'),
         ]:
             state = self.service.create({'text': text})
@@ -190,7 +190,7 @@ class AssistantTests(unittest.TestCase):
         for text, expected in [('Who can access it?', 'Anyone'), ('Ai vào được?', 'Ai cũng'),
                                ('Có HTTPS chưa?', 'Chưa có HTTPS'), ('Is HTTPS configured?', 'neither HTTPS'),
                                ('Which ports are open?', '80'), ('Cổng nào đang mở?', '80'),
-                               ('Bước tiếp theo là gì?', 'tên miền'), ('What is the next step?', 'domain')]:
+                               ('Bước tiếp theo là gì?', 'domain'), ('What is the next step?', 'domain')]:
             state = self.send(state, text)
             self.assertIn(expected, state['messages'][-1]['text'], text)
 

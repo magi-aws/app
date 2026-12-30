@@ -66,14 +66,14 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
       if (valid && !disabled) onSend(text.trim());
     }}>
       <div className="prompt-form">
-        <label className="visually-hidden" htmlFor="message">{waiting ? t("Your answer") : t("Message MAGI")}</label>
+        <label className="visually-hidden" htmlFor="message">{waiting ? t("Your answer") : t("Write a message")}</label>
         {attachments.length > 0 && <div className="context-chips" aria-label={t("Attached context")}>
           {attachments.map((reference, index) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference}
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
         </div>}
         {excess > 0 && <div role="alert">{t('Your message is {{count}} characters over the 8,000 character limit.', { count: String(excess) })}</div>}
         <textarea ref={input} id="message" rows={1} value={text} disabled={busy}
-          placeholder={waiting ? t("Your answer") : processing || followUp ? t("Message MAGI") : t("Describe infrastructure or ask an AWS question…")}
+          placeholder={waiting ? t("Your answer") : processing || followUp ? t("Write a message") : t("Describe infrastructure or ask an AWS question…")}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -99,7 +99,7 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
     <article lang={replyLanguage} className={assistant ? 'chat-turn assistant-turn' : 'chat-turn user-turn'} data-pending={pending || undefined}>
       {assistant && <span className="assistant-avatar"><BrandMark size={18} /></span>}
       <div className="turn-content">
-        <strong className={assistant ? 'speaker' : 'speaker visually-hidden'}>{assistant ? 'MAGI' : t("You")}</strong>
+        <strong className="visually-hidden">{t(assistant ? 'Assistant' : 'You')}</strong>
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}

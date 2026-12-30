@@ -4,7 +4,7 @@ MAGI supports Amazon Cognito (used by the public site) and Supabase. Sign-in is 
 
 ## Amazon Cognito
 
-1. Create a stack from `infra/aws/identity-public.yml`. Its outputs are not secrets.
+1. Create a stack from `infra/stacks/identity.yml`. Its outputs are not secrets.
 2. Start the backend with:
 
 ```dotenv

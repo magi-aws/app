@@ -6,7 +6,7 @@ from ..tracing import span
 from .brief import feedback, regions_in, NEW_SCOPE, REGIONS
 from .choices import default_command, visitor_question
 from .routing import SERVICES, Decision, network_answer
-from .text import normal
+from .text import answer_key, normal
 from . import survey
 from .workloads import static_hosting
 
@@ -21,7 +21,7 @@ NEEDS = {
     'saved_data': ('luu du lieu|save data|database|co so du lieu', 'lưu dữ liệu', 'saved data'),
     'contact_form': ('loi nhan|so dien thoai|leave a message|phone number|lien he|forms?|bieu mau', 'gửi liên hệ', 'contact form'),
     'internal_files': (SERVICES['private_s3'][1] + '|cho cat file', 'lưu file riêng', 'private files'),
-    'custom_server': (SERVICES['isolated_ec2'][1] + '|wordpress|docker', 'chạy máy chủ', 'running a server'),
+    'custom_server': (SERVICES['isolated_ec2'][1] + '|wordpress|docker', 'chạy server', 'running a server'),
     'read_only': ('xem menu|view the menu|browse the menu|xem thong tin roi di|read the information|reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
     'unknown': (None, 'chưa rõ nhu cầu', 'purpose still unclear'),
 }
@@ -49,11 +49,11 @@ REFERENCES = {'recent': 'cai do|phuong an do|that one|switch to that|choose that
 CATALOG = {
     'restricted': (None, 'IAM + SSO', ('giới hạn người xem', 'restricts viewers'), ('cần xác thực', 'requires authentication')),
     'static': ('static', 'S3 + CloudFront', ('hiển thị trang chỉ để xem', 'serves static files'), ('không xử lý biểu mẫu', 'cannot process forms alone')),
-    'web_server': ('web_server', 'EC2', ('chạy ứng dụng tùy chỉnh', 'runs custom software'), ('cần quản lý máy chủ', 'requires server maintenance')),
+    'web_server': ('web_server', 'EC2', ('chạy ứng dụng tùy chỉnh', 'runs custom software'), ('cần quản lý server', 'requires server maintenance')),
     'dynamic': (None, 'API + database', ('xử lý yêu cầu và lưu dữ liệu', 'processes and stores submissions'), ('cần thêm phần xử lý', 'requires application logic')),
     'private_s3': ('private_s3', 'S3', ('giới hạn quyền đọc file', 'restricts file access'), ('không chạy ứng dụng', 'cannot run an app')),
-    'isolated_ec2': ('isolated_ec2', 'EC2', ('máy chủ cô lập', 'isolated server'), ('không có truy cập ngoài', 'no external access')),
-    'isolated_network': ('isolated_network', 'VPC', ('mạng cô lập', 'isolated network'), ('không lưu file', 'no file storage')),
+    'isolated_ec2': ('isolated_ec2', 'EC2', ('cung cấp server cô lập', 'provides an isolated server'), ('không có truy cập ngoài', 'no external access')),
+    'isolated_network': ('isolated_network', 'VPC', ('tạo mạng cô lập', 'provides an isolated network'), ('không lưu file', 'no file storage')),
 }
 SITE = r'\b(?:web(?:site|shop)?|site|blog|wordpress|intranet|landing page|app|application|ung dung|web shop|online shop|trang (?:gioi thieu|noi bo|chi|tinh)|gioi thieu cong ty)\b'
 
@@ -157,8 +157,9 @@ def decide(state, brief):
         target = target or model_turn.get('reference')
     static = static_hosting(text)
     active = not (blocked or outside or (not describes_goal and not (static and not prev)) or command or analysis.get('scope', 'in_scope') != 'in_scope')
+    selected = pending and any(answer_key(o['value']) == answer_key(text) for o in pending.get('options', []))
     if active:
-        if pending and any(normal(o['value']) == clean for o in pending.get('options', [])):
+        if selected:
             updates.append((pending['id'], text, index))
         if re.search(PRIVATE, clean):
             private = True
@@ -258,7 +259,7 @@ def decide(state, brief):
         kind = 'new_goal'
     elif ref or denied or (need != old and old != 'unknown' and need == 'read_only') or re.search(r'\b(doi sang|change to|switch to|enable|disable|bat versioning|tat versioning)\b', clean):
         kind = 'changes_choice'
-    elif pending and (need != old or regions or any(normal(o['value']) == clean for o in pending.get('options', []))):
+    elif pending and (need != old or regions or selected):
         kind = 'answers_pending'
     else:
         kind = 'adds_detail'
@@ -367,15 +368,15 @@ def answer(record, run, vi):
         return ('Nếu khách chỉ xem thì S3 + CloudFront thường rẻ hơn nuôi một máy EC2 suốt ngày. Con số cụ thể còn tuỳ lượng truy cập và dung lượng.' if vi else
                 'For reading only, S3 + CloudFront can cost less than always-on EC2. It depends on traffic and storage.')
     if topic == 'price' and choice == 'static':
-        return ('Trang chỉ để xem nên dùng Amazon S3 và CloudFront, không phải nuôi máy chủ chạy suốt ngày. Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Chưa có báo giá chính xác.' if vi else
+        return ('Trang chỉ để xem nên dùng Amazon S3 và CloudFront, không phải nuôi server chạy suốt ngày. Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Chưa có báo giá chính xác.' if vi else
                 'For a read-only site, Amazon S3 with CloudFront avoids an always-on server. You pay for visits, data sent to visitors and storage. There is no verified estimate yet.')
     if topic == 'price' and not done:
         drivers = {
-            'web_server': ('cỡ máy, giờ chạy, ổ đĩa và lưu lượng', 'instance size, hours, disk and traffic'),
+            'web_server': ('cỡ máy, giờ chạy, ổ đĩa và traffic', 'instance size, hours, disk and traffic'),
             'isolated_ec2': ('cỡ máy, giờ chạy và ổ đĩa', 'instance size, hours and disk'),
-            'restricted': ('xác thực nhân viên, lưu trữ và lưu lượng', 'staff authentication, storage and traffic'),
-            'dynamic': ('lượt gọi API, database và lưu lượng', 'API requests, database usage and traffic'),
-        }.get(choice, ('dung lượng, lượt đọc và lưu lượng', 'storage, requests and traffic'))
+            'restricted': ('xác thực nhân viên, lưu trữ và traffic', 'staff authentication, storage and traffic'),
+            'dynamic': ('lượt gọi API, database và traffic', 'API requests, database usage and traffic'),
+        }.get(choice, ('dung lượng, lượt đọc và traffic', 'storage, requests and traffic'))
         return (f'Tiền mỗi tháng của {name} tuỳ vào {drivers[0]}. Mình chưa có con số chính xác để báo bạn.' if vi else
                 f'{name} — monthly cost depends on {drivers[1]}. No verified estimate yet.')
     if topic == 'access':
@@ -401,8 +402,8 @@ def answer(record, run, vi):
                 f'I can explain the {name} design, check Terraform and guide edits. I cannot deploy to AWS.')
     if topic == 'possible':
         if choice and not CATALOG[choice][0]:
-            return (f'{name} làm được. Mình tư vấn được cho bạn, còn viết code cho mẫu này thì MAGI chưa hỗ trợ.' if vi else
-                    f'{name} is possible. MAGI can advise but cannot generate this template yet.')
+            return (f'{name} làm được. Mình tư vấn được, còn viết code cho mẫu này thì mình chưa làm được.' if vi else
+                    f'{name} is possible. I can advise but cannot generate this template yet.')
         supported = name if choice else 'S3, VPC, EC2'
         return (f'Mình thiết kế, viết và kiểm tra Terraform được cho {supported}. Riêng việc chạy lên AWS thì bạn tự làm nhé.' if vi else
                 f'I can design, generate and check Terraform for {supported}. I cannot deploy to AWS.')
@@ -416,7 +417,7 @@ def answer(record, run, vi):
         if choice == 'static':
             return ('Người xem chỉ vào được trang, không vào được kho chứa file gốc. Kết nối được mã hoá (HTTPS).' if vi else
                     'Visitors can view the site but cannot open the bucket directly. HTTPS encrypts the connection.')
-        return name + ' — ' + prefix + ('Mình chưa dám nói là an toàn. Bạn nên xem lại ba thứ: ai có quyền vào, dữ liệu đã mã hoá chưa và có bản sao lưu không.' if vi else
+        return name + ' — ' + prefix + ('Mình chưa dám nói là an toàn. Bạn nên xem lại ba thứ: ai có quyền vào, dữ liệu đã mã hoá chưa và có bản backup không.' if vi else
                          'Safety is not guaranteed. Verify least privilege, encryption and backups.')
     if topic == 'next':
         if done:
@@ -444,7 +445,7 @@ def answer(record, run, vi):
         return ('S3 versioning giữ lại các bản cũ, lỡ xoá hay ghi đè nhầm thì bạn vẫn lấy lại được.' if vi else
                 'S3 versioning keeps older copies so you can recover overwritten or deleted files.')
     if topic == 'server':
-        return ('EC2 là máy chủ để chạy phần mềm của bạn. Nếu khách chỉ vào xem thì bạn không cần tới nó.' if vi else
+        return ('EC2 là server để chạy phần mềm của bạn. Nếu khách chỉ vào xem thì bạn không cần tới nó.' if vi else
                 'EC2 is a server for running application code. Read-only pages do not require EC2.')
     if topic == 'storage':
         return ('Amazon S3 là chỗ cất file, và bạn quyết định ai được đọc.' if vi else
@@ -487,9 +488,9 @@ def respond(state):
             region = REGIONS.get(data.get('region'), '')
             if region:
                 region = f'Mình đề xuất đặt ở {region}.' if vi else f'I suggest {region}.'
-            detail = (f"Phần {record['need']['label']} thì MAGI chưa viết code được. "
+            detail = (f"Phần {record['need']['label']} thì mình chưa viết code được. "
                       "Mình giúp bạn lên kế hoạch trước nhé: bạn cần lưu những dữ liệu gì?" if vi else
-                      f"MAGI has no template for {record['need']['label']} yet. Start by listing the data you need to save.")
+                      f"There is no template for {record['need']['label']} yet. Start by listing the data you need to save.")
             return reply(' '.join(filter(None, [region, detail, survey.notice(data, vi)])), 'DESIGN_ONLY')
     if kind == 'rejects':
         return reply('Bạn muốn thay đổi phần nào?' if vi else 'Which part should change?')
@@ -523,8 +524,8 @@ def respond(state):
     if run.get('status') == 'SUCCEEDED' and kind == 'changes_choice' and regions_in(clean):
         return reply('Xem trước thay đổi.' if vi else 'Preview the change.', 'REVIEW_EDIT')
     if choice == 'restricted':
-        return reply('Trang nội bộ thì cần có đăng nhập để chặn người ngoài. Phần này MAGI chưa viết code được.' if vi else
-                     'A staff-only site needs sign-in and group access controls. MAGI cannot generate private websites yet.', 'DESIGN_ONLY')
+        return reply('Trang nội bộ thì cần có đăng nhập để chặn người ngoài. Phần này mình chưa viết code được.' if vi else
+                     'A staff-only site needs sign-in and group access controls. I cannot generate private websites yet.', 'DESIGN_ONLY')
     if not analysis and pending and re.search(r'\b(noi bo|internal only|staff only)\b', clean):
         return reply('Ok, mình vẫn để chỉ người nội bộ vào được.' if vi else 'I kept access internal.')
     if brief.get('unsupported') and set(brief['unsupported']) != {'Static website hosting'}:
@@ -551,15 +552,15 @@ def respond(state):
         return Decision('generate', task_request='Create a static website. ' + request, diagnostic='DIRECT_SERVICE')
     if choice == 'dynamic' and record['site'] and not CATALOG[choice][0]:
         if kind == 'confirms':
-            return reply('Theo mình, bạn cần ba phần: đăng nhập, một API kiểm tra quyền và một database riêng. MAGI chưa viết code trọn bộ này được.' if vi else
-                         'Plan sign-in, an API that checks permissions and a private database. MAGI cannot generate the full design yet.')
+            return reply('Theo mình, bạn cần ba phần: đăng nhập, một API kiểm tra quyền và một database riêng. Mình chưa viết code trọn bộ này được.' if vi else
+                         'Plan sign-in, an API that checks permissions and a private database. I cannot generate the full design yet.')
         admin = (' và trang quản trị' if vi else ' and admin page') if re.search('quan tri|admin', clean) else ''
         label = ('WordPress + ' if 'wordpress' in clean else '') + record['need']['label'] + admin
         if 'traffic' in record['need']['constraints'] and re.search(r'\d+', clean):
             return reply('Mình ghi lại rồi. Để tính API chịu nổi không, mình cần biết lúc đông nhất có bao nhiêu người dùng cùng lúc.' if vi else
                          'I recorded the audience size. Measure concurrent usage to size the API.')
-        return reply((f'Để làm {label}, bạn cần một database lưu dữ liệu khách và một chương trình xử lý (API). MAGI chưa viết được code cho phần này, nhưng mình giúp bạn lên kế hoạch được.' if vi else
-                      f'For {label}, plan an API, authorization and database. MAGI can help design these but cannot generate them together yet.'), 'DESIGN_ONLY')
+        return reply((f'Để làm {label}, bạn cần một database lưu dữ liệu khách và một chương trình xử lý (API). Mình chưa viết được code cho phần này, nhưng mình giúp bạn lên kế hoạch được.' if vi else
+                      f'For {label}, plan an API, authorization and database. I can help design these but cannot generate them together yet.'), 'DESIGN_ONLY')
     if choice == 'static' and CATALOG[choice][0] and state['spec']['generation_requested']:
         return Decision('generate', task_request=state['spec']['request'])
     if record['site'] and choice == 'web_server' and not analysis and (
@@ -619,7 +620,7 @@ def checks(record, decision, previous=''):
                    or 'region' in known and regions and not set(regions_in(known['region'])).intersection(regions)))
     unsupported_claim = re.search(r'(?:i can|magi can|co the) (?:generate|create|tao|sinh).{0,50}(?:rds|database|lambda)', text)
     repeated = record['gap'] == 'website_need' and choice or (
-        'region' in known and re.search(r'which (?:aws )?region|chon khu vuc nao', text))
+        'region' in known and re.search(r'which (?:aws )?region|chon (?:khu vuc|region) nao', text))
     return dict(
         distinct_reply=not text or text.strip() != normal(previous).strip(),
         answers_last=bool(text.strip() or decision.action != 'advise') and

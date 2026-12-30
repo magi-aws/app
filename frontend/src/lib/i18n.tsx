@@ -37,5 +37,5 @@ export function LanguagePicker({ inline = false }: { inline?: boolean }) {
   const Control = inline ? Preference : Picker;
   const { language, setLanguage, t } = useI18n();
   return <Control label={t('Interface language')} value={language} onChange={next => setLanguage(next as Language)}
-    options={[['en', 'EN'], ['vi', 'VI']]} />;
+    options={[['vi', 'Tiếng Việt'], ['en', 'English']]} />;
 }

@@ -3,7 +3,7 @@ import type { IconName } from '../components/Icon';
 
 export const outputViews = [
   { id: 'architecture', label: 'Architecture', icon: 'layers' },
-  { id: 'terraform', label: 'IaC', icon: 'code' },
+  { id: 'terraform', label: 'Source code', icon: 'code' },
   { id: 'checklist', label: 'Checklist', icon: 'shield' },
   { id: 'cost', label: 'Monthly cost', icon: 'wallet' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];

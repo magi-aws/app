@@ -20,7 +20,6 @@
 .chat-turn { display: flex; align-items: flex-start; gap: var(--sm); min-width: 0; overflow-wrap: anywhere; }
 .assistant-avatar { display: grid; flex: 0 0 27px; place-items: center; width: 27px; height: 27px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--primary); background: var(--surface); }
 .turn-content { min-width: 0; max-width: 100%; }
-.speaker { display: block; margin-bottom: var(--xs); color: var(--muted); font-size: var(--caption); font-weight: 600; line-height: 25px; }
 .message-body { max-width: var(--measure); min-width: 0; font-size: var(--heading); line-height: 1.7; }
 .message-body p { white-space: pre-wrap; }
 .message-body p + p, .message-code + p { margin-top: var(--sm); }

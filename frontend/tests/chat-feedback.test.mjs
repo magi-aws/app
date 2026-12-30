@@ -26,7 +26,7 @@ test('send immediately clears the composer and displays one pending message befo
       });
       await page.goto(fixture.baseURL);
       await page.locator('.survey .delegate').click();
-      const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+      const composer = page.getByRole('textbox', { name: 'Write a message' });
       const text = 'Explain how S3 stores files.';
       await composer.fill(text);
       await composer.press('Enter');
@@ -34,7 +34,7 @@ test('send immediately clears the composer and displays one pending message befo
       assert.equal(await composer.inputValue(), '');
       assert.equal(await page.locator('.user-turn .message-body').innerText(), text);
       await page.locator('.working').getByText('Preparing a reply…', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: 'What do you want to build on AWS?', exact: true }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
       await page.screenshot({ path: `/tmp/magi-chat-pending-${width}.png` });
@@ -55,7 +55,7 @@ test('a server refresh during a delayed follow-up response does not duplicate th
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('What is S3?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.assistant-turn .message-body').waitFor();
@@ -94,7 +94,7 @@ test('a failed send restores its text and a manual retry reuses its idempotency 
     });
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     const text = 'Explain S3.';
     await composer.fill(text);
     const failed = page.waitForResponse(response => response.request().method() === 'POST' && response.status() === 503);

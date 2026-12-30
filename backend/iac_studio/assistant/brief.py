@@ -62,6 +62,7 @@ FEATURES = {
 }
 REGIONS = {
     "ap-southeast-1": "Singapore",
+    "ap-southeast-2": "Sydney",
     "eu-central-1": "Frankfurt",
     "ap-northeast-1": "Tokyo",
     "us-east-1": "N. Virginia",
@@ -225,24 +226,31 @@ def from_messages(messages, stored=None, preferences=None, ui_language=None):
 
 def planning_reply(brief, text):
     vi = brief.get("language") == "vi"
-    extra = ', '.join(brief.get('unsupported', []))
+    translations = {
+        "custom domain": "domain riêng", "sign-in": "đăng nhập", "separate admin page": "trang quản trị riêng",
+        "CloudFormation output": "bản CloudFormation", "Multi-region architecture": "kiến trúc đa Region",
+        "Multiple VPCs per region": "nhiều VPC trong mỗi Region", "High availability across AZs": "tính sẵn sàng cao trên nhiều AZ",
+        "SSH access": "truy cập qua SSH", "Custom IAM / KMS / WAF / GuardDuty": "cấu hình riêng cho IAM / KMS / WAF / GuardDuty",
+        "Production monitoring": "giám sát môi trường production", "Cross-region replication": "sao chép dữ liệu giữa các Region",
+        "Failover and recovery targets": "mục tiêu chuyển đổi dự phòng và khôi phục",
+        "Reusable modules / remote state / CI/CD": "module dùng lại / lưu trạng thái từ xa / CI/CD",
+    } if vi else {}
+    extra = ', '.join(translations.get(part, part) for part in brief.get('unsupported', []))
     if extra and static_hosting(text):
         return (
-            f'MAGI viết được code cho trang chỉ để xem, dùng Amazon S3 và CloudFront, nhưng chưa thêm được: {extra}. '
-            'Bạn nhắn lại yêu cầu bỏ phần đó ra, mình tạo trang trước, rồi gắn thêm sau nhé.'
+            f'Mình viết được code cho trang chỉ để xem, dùng Amazon S3 và CloudFront, nhưng chưa thêm được: {extra}. '
+            'Nếu muốn tạo trang trước, bạn gửi lại yêu cầu bỏ qua phần này rồi tự thêm sau nhé.'
             if vi else
-            f'MAGI can generate a read-only site with Amazon S3 and CloudFront, but cannot add: {extra}. '
+            f'I can generate a read-only site with Amazon S3 and CloudFront, but cannot add: {extra}. '
             'Send the request again without that part to create the site first, then add it yourself.'
         )
     if 'CloudFormation output' in brief.get('unsupported', []):
         return (
-            'Mình nhớ là bạn muốn CloudFormation. Với thiết kế này, MAGI mới viết được Terraform, '
-            'chưa có bản CloudFormation. Mình vẫn tư vấn thiết kế cho bạn được, '
-            'chỉ là đổi định dạng thì chưa giúp có code ngay.'
+            'Mình đã ghi nhận yêu cầu dùng CloudFormation. Hiện mình chỉ tạo được Terraform cho các mẫu có sẵn. '
+            'Nếu thiết kế nằm ngoài các mẫu đó, mình vẫn có thể tư vấn nhưng chưa tạo được code dù bạn đổi định dạng.'
             if vi else
-            'Your CloudFormation requirement is retained. This generator only exports Terraform for '
-            'supported templates; CloudFormation generation is not supported. I can help with the design. '
-            'Switching format alone does not make an unsupported architecture supported.'
+            'I’ve noted your request for CloudFormation. I can only generate Terraform for supported templates. '
+            'If your design falls outside those templates, I can help you plan it, but changing formats won’t let me generate the code.'
         )
     locations = ", ".join(REGIONS.get(code, code) for code in brief.get("regions", []))
     parts = list(brief.get("unsupported", []))
@@ -255,8 +263,6 @@ def planning_reply(brief, text):
         goal = re.sub(r"\b(?:no|without|khong(?: can| co)?)\s+(?:" + pattern + r")\b", "", goal)
         if re.search(r"\b(?:" + pattern + r")\b", goal) and label not in parts:
             parts.append(label)
-    translations = {"custom domain": "tên miền riêng", "sign-in": "đăng nhập",
-                    "separate admin page": "trang quản trị riêng", "database": "cơ sở dữ liệu"} if vi else {}
     excluded = ", ".join(translations.get(part, part) for part in parts)
     if not excluded:
         return "Bạn muốn thay đổi phần nào của thiết kế?" if vi else "Which part of the design should change?"
@@ -265,13 +271,13 @@ def planning_reply(brief, text):
         return (
             "Mình đã ghi lại những chỗ bạn muốn sửa. "
             if vi
-            else "I have kept these corrections in the conversation brief. "
+            else "I’ve recorded your corrections. "
         ) + (
-            "Route Table được associate với subnet; Security Group áp dụng cho ENI của EC2. S3 nằm ngoài VPC; truy cập S3 riêng tư cần Gateway VPC Endpoint gắn với Route Table và policy phù hợp. "
-            "Đây là yêu cầu thay đổi, chưa phải code đã sửa hoặc tài nguyên đã deploy. Bộ sinh hiện chưa hỗ trợ endpoint; mình không coi topology nhỏ hơn là hoàn thành mục tiêu gốc."
+            "Route Table liên kết với subnet. Security Group áp dụng cho ENI của EC2. S3 nằm ngoài VPC. Để truy cập S3 qua mạng riêng, cần gắn Gateway VPC Endpoint với Route Table và đặt chính sách truy cập phù hợp. "
+            "Mình chưa sửa code hay deploy resource nào. Mình chưa hỗ trợ endpoint nên thiết kế thiếu phần này vẫn chưa đáp ứng yêu cầu của bạn."
             if vi
             else "A route table is associated with a subnet; a security group applies to the EC2 ENI. S3 is outside the VPC; private access needs an S3 Gateway VPC Endpoint associated with route tables and appropriate policies. "
-            "These are requested changes, not implemented code or deployed resources. The current generator does not support endpoints; smaller output does not complete the original goal."
+            "I haven’t changed the code or deployed any resources. I can’t generate endpoints yet, so the design would still be missing part of your request."
         )
     identity = (
         (
@@ -291,7 +297,7 @@ def planning_reply(brief, text):
     ):
         question = "dr_mode"
         next_step = (
-            "Câu hỏi tiếp theo: khi một khu vực gặp sự cố, bạn muốn có hệ thống dự phòng chờ sẵn (active-passive) hay hai nơi cùng chạy (active-active)?"
+            "Câu hỏi tiếp theo: khi một Region gặp sự cố, bạn muốn có hệ thống dự phòng chờ sẵn (active-passive) hay hai nơi cùng chạy (active-active)?"
             if vi
             else "Next: should DR be active-passive or active-active? The RTO/RPO values are targets to verify with failover drills."
         )

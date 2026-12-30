@@ -1,5 +1,6 @@
 import unittest
 
+import re
 import test_assistant
 from iac_studio.assistant import app_plan, planning, topics
 from iac_studio.assistant.planning import SG, JP, DE, US
@@ -162,7 +163,7 @@ class ConversationTests(unittest.TestCase):
                                              expected_version=state['version']))
                         state = self.service.get(state['conversation_id'])
                     self.assertIsNone(state['run'])
-                    self.assertEqual(1, state['card']['notice'].count('MAGI'))
+                    self.assertEqual(1, len(re.findall('Thiết kế này lo chỗ chạy|This covers hosting', state['card']['notice'])))
                     self.assertTrue(state['card']['editor'])
 
     def test_unknown_accepts_free_text(self):

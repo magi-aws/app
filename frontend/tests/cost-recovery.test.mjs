@@ -66,12 +66,12 @@ test('website choices explain region and instance resources and keep the selecte
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a server for my website.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a server for my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('Next.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const options = page.getByLabel('Suggested answers', { exact: true });
-    await options.getByText('Near Southeast Asia. Language alone is a weak hint.', { exact: true }).waitFor();
+    await options.getByText('For visitors in Southeast Asia.', { exact: true }).waitFor();
     await options.getByRole('radio', { name: /Singapore/ }).click();
     await options.getByText('t3.small', { exact: true }).waitFor();
     assert.equal(await page.getByText('2,000 daily users', { exact: false }).count(), 0);

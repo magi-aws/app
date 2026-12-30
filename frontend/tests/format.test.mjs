@@ -18,7 +18,8 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await send('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
-    await button('IaC').click();
+    await page.getByText('I wrote the code for Amazon S3 in Tokyo (ap-northeast-1).', { exact: false }).waitFor();
+    await button('Source code').click();
     assert.equal(await format.inputValue(), 'Terraform');
     const posts = [];
     page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
@@ -29,7 +30,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     const checks = page.locator('.output-panel:visible').filter({ hasText: 'Verification checklist' });
     await checks.getByText(/cfn-lint/).waitFor();
     assert.match(await checks.innerText(), /Terraform copy/);
-    await button('IaC').click();
+    await button('Source code').click();
     const template = await page.locator('.source:visible code').textContent();
     assert.ok(await page.locator('.source:visible .keyword').filter({ hasText: 'Resources' }).count());
     await button('Copy').click();
@@ -43,7 +44,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await page.getByRole('link', { name: 'Download CloudFormation ZIP' }).waitFor();
     assert.deepEqual(posts, []);
     await page.reload();
-    await button('IaC').click();
+    await button('Source code').click();
     assert.equal(await format.inputValue(), 'CloudFormation');
     await button('Architecture').click();
     const select = page.getByRole('combobox', { name: 'Select resource' });
@@ -64,7 +65,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await button('Architecture').click();
     await details.getByRole('button', { name: 'Code', exact: true }).click();
     await details.locator('.source').first().filter({ hasText: 'resource "aws_s3_bucket"' }).waitFor();
-    await button('IaC').click();
+    await button('Source code').click();
     await format.selectOption('CloudFormation');
     await button('Architecture').click();
     await details.getByRole('button', { name: 'Configuration', exact: true }).click();
@@ -73,7 +74,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await page.locator('.edit-bar pre').filter({ hasText: 'VersioningConfiguration' }).waitFor();
     await page.locator('.edit-bar .primary').click();
     await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
-    await button('IaC').click();
+    await button('Source code').click();
     await page.locator('.source:visible').filter({ hasText: 'VersioningConfiguration' }).waitFor();
     await button('Version history').click();
     const diff = page.getByLabel('Generated CloudFormation diff');

@@ -144,7 +144,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
     if (example.id === 'private-ec2-s3') {
-      await page.getByRole('button', { name: 'IaC', exact: true }).click();
+      await page.getByRole('button', { name: 'Source code', exact: true }).click();
       await page.locator('.declaration[aria-label="aws_security_group.app"]').click();
       await inspector.locator('.resource-card[aria-current=true] h3[title="aws_security_group.app"]').waitFor();
       await frame.getByText(/^Security group/).waitFor();
@@ -191,10 +191,10 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     }
     assert.equal(await inspector.getByRole('button', { name: 'Security settings' }).count(), 0);
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), '');
     await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
-    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    await inspector.getByRole('button', { name: 'Ask about this', exact: true }).click();
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('What is this for?');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     await page.screenshot({ path: join(output, file('ask.png')) });
@@ -213,7 +213,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await panels.getByRole('button', { name: 'Results', exact: true }).click();
     await pick(page.getByLabel('Select resource'), example.expected.selected);
     await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
-    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Ask about this', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -328,6 +328,14 @@ test('diagram, cards, links, keyboard and the docked review share one selection 
     await page.goto(fixture.baseURL);
     const frame = page.frameLocator('.drawio-frame');
     const gateway = frame.locator('[aria-label="Internet gateway"]');
+    const badge = frame.locator('path[pointer-events="none"] + path[fill="#232f3e" i]');
+    await badge.waitFor();
+    assert.deepEqual(await badge.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.fill, style.outlineColor, style.outlineWidth, getComputedStyle(el.previousElementSibling).stroke];
+    }), ['rgb(35, 47, 62)', 'rgb(107, 107, 120)', '1px', 'rgb(107, 107, 120)']);
+    const filters = await frame.locator('path[pointer-events="none"] + path').evaluateAll(paths => paths.map(p => getComputedStyle(p).filter));
+    assert.ok(filters.length >= 4 && filters.every(filter => filter.includes('#badge')));
     await gateway.click({ force: true });
     await page.locator('.resource-card[aria-current=true][data-resource="aws_internet_gateway.app"]').waitFor();
     await page.keyboard.press('Escape');
@@ -382,7 +390,7 @@ test('diagram, cards, links, keyboard and the docked review share one selection 
     await page.keyboard.press('Escape');
     await frame.locator('.dimmed').first().waitFor({ state: 'detached' });
     assert.equal(await panel.count(), 0);
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('CloudFormation');
     await page.locator('.source:visible').filter({ hasText: 'AWS::EC2::RouteTable' }).waitFor();
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();

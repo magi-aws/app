@@ -12,6 +12,13 @@ def normal(text):
     )
 
 
+def answer_key(text):
+    """Compare saved and current option wording without changing the original message."""
+    key = re.sub(r"\bmay chu\b", "server", normal(text).strip())
+    key = re.sub(r"\bkhu vuc\b", "region", key)
+    return key.replace("gui thu hoac lam viec ngam", "gui email hoac chay tac vu nen")
+
+
 def language(text, previous="en"):
     # Literal values and pasted Terraform are data, not language instructions.
     text = re.sub(r"```.*?```|`[^`]*`", " ", text, flags=re.S)
@@ -45,8 +52,8 @@ def reply_language(messages, fallback="en"):
     texts = []
     for message in messages:
         if message.get("kind") == "question":
-            options = {option.get("value") for option in message.get("question", {}).get("options") or []}
-        elif message["role"] == "user" and message.get("text") not in options:
+            options = {answer_key(option.get("value", "")) for option in message.get("question", {}).get("options") or []}
+        elif message["role"] == "user" and answer_key(message.get("text", "")) not in options:
             if normal(message.get("text", "")).strip(' .!') not in ('create the code', 'tao code'):
                 texts.append(message.get("text", ""))
     for text in reversed(texts):

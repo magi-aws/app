@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
 test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation and logout', async () => {
   const fixture = await startBrowserFixture({ mode: 'http', cognito: true });
@@ -52,6 +52,17 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     const calls = [];
     page.on('request', request => { if (request.url().includes('/api/')) calls.push(new URL(request.url()).pathname); });
     await page.goto(baseURL);
+    for (const width of [360, 560]) {
+      await page.setViewportSize({ width, height: 800 });
+      await pick(page.getByRole('combobox', { name: 'Interface language' }), 'vi');
+      await pick(page.getByRole('combobox', { name: 'Giao diện', exact: true }), 'dark');
+      await page.locator('html[data-theme=dark]').waitFor();
+      assert.equal(await page.locator('.landing').evaluate(el => el.scrollWidth), width);
+      await pick(page.getByRole('combobox', { name: 'Ngôn ngữ giao diện' }), 'en');
+      await pick(page.getByRole('combobox', { name: 'Appearance' }), 'system');
+      assert.equal(await page.locator('.landing').evaluate(el => el.scrollWidth), width);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     for (const [name, services] of [['Company website', 'CloudFront'], ['Private file storage', 'S3'], ['Online shop', 'RDS']]) {
       await page.getByRole('button', { name }).click();
       const diagram = page.getByRole('img', { name: new RegExp('Architecture diagram.*' + services) });
@@ -63,7 +74,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.deepEqual([...new Set(calls)], ['/api/v1/auth/config']);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     assert.equal(new URL(page.url()).searchParams.has('code'), false);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
@@ -92,15 +103,35 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.equal((await request('conversations/' + id, alice.id_token)).status, 401);
     assert.equal((await request('operations', alice.access_token)).status, 404);
     await page.getByRole('button', { name: 'Account', exact: true }).first().click();
-    const profile = page.getByRole('dialog', { name: 'Account' });
-    await profile.getByText('@').first().waitFor();
-    if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/profile.png' });
-    await profile.getByRole('button', { name: 'Change password' }).waitFor();
-    await profile.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const account = page.getByRole('main', { name: 'Your account' });
+    await account.getByRole('button', { name: 'Change password' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/account');
+    await page.goBack();
+    await account.waitFor({ state: 'hidden' });
+    assert.equal(new URL(page.url()).pathname.startsWith('/c/' + id), true);
+    await page.goForward();
+    await account.waitFor();
+    if (process.env.MAGI_SHOTS) for (const [name, language, theme, width] of [['light', 'vi', 'light', 1440], ['dark', 'vi', 'dark', 1440], ['phone', 'vi', 'light', 390], ['en', 'en', 'light', 1280]]) {
+      await page.evaluate(([l, t]) => { localStorage.setItem('magi.language', l); localStorage.setItem('magi.theme', t); }, [language, theme]);
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await page.locator('.account-page').waitFor();
+      await page.screenshot({ path: process.env.MAGI_SHOTS + '/account-' + name + '.png' });
+    }
+    await page.reload();
+    await account.getByRole('button', { name: 'Delete all chats' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete all chats' }).click();
+    await account.getByText('All your chats were deleted.').waitFor();
+    assert.equal((await request('conversations/' + id, alice.access_token)).status, 404);
+    await account.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
     assert.equal(loggedOut, true);
     if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/signin.png' });
-    await page.getByRole('button', { name: 'Create account' }).first().click();
+    const idea = page.getByRole('textbox', { name: 'What do you want to build on AWS?' });
+    await page.getByRole('button', { name: 'Company website' }).click();
+    assert.match(await idea.inputValue(), /website about my company/);
+    await idea.fill('A private S3 bucket in Sydney');
+    await idea.press('Enter');
     await page.waitForFunction(() => document.body.textContent === 'signup');
     assert.equal(redeemed, 1);
     await page.goto(baseURL + '/?code=untrusted&state=wrong');

@@ -17,7 +17,7 @@ test('quick search, deep links and browser history preserve the current draft', 
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const composer = page.getByRole('textbox', { name: 'Message MAGI' });
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('Keep my draft');
     await composer.press('/');
     assert.equal(await composer.inputValue(), 'Keep my draft/');
@@ -161,12 +161,12 @@ test('view controls support arrow keys, Home and End with visible button feedbac
     const views = page.getByRole('navigation', { name: 'Workspace views' });
     await views.getByRole('button', { name: 'Architecture', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
-    assert.equal(await views.getByRole('button', { name: 'IaC', exact: true }).getAttribute('aria-current'), 'true');
+    assert.equal(await views.getByRole('button', { name: 'Source code', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('End');
     assert.equal(await views.getByRole('button', { name: 'Monthly cost', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('Home');
     assert.equal(await views.getByRole('button', { name: 'Architecture', exact: true }).getAttribute('aria-current'), 'true');
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Draft message');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Draft message');
     const send = page.getByRole('button', { name: 'Send', exact: true });
     await page.mouse.move(1000, 100);
     const normal = await send.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -188,14 +188,14 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
     page.on('request', (request) => { if (request.url().includes('/api/') && request.method() === 'POST') writes++; });
     await openSavedChat(page);
     await page.goto(fixture.baseURL);
-    const input = page.getByRole('textbox', { name: 'Message MAGI' });
+    const input = page.getByRole('textbox', { name: 'Write a message' });
     await input.fill('Keep this exact draft');
     const views = page.getByRole('navigation', { name: 'Workspace views' });
-    await views.getByRole('button', { name: 'IaC', exact: true }).click();
+    await views.getByRole('button', { name: 'Source code', exact: true }).click();
     assert.equal(new URL(page.url()).hash, '#/assistant/terraform');
     await views.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.goBack();
-    await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'IaC');
+    await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'Source code');
     assert.equal(await input.inputValue(), 'Keep this exact draft');
     await page.goForward();
     await page.waitForFunction(() => document.querySelector('.tabs button[aria-current="true"]')?.textContent === 'Checklist');
@@ -218,17 +218,17 @@ test('mobile output deep links and conversation switch share the same URL state'
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).waitFor();
     assert.equal(await panels.getByRole('button', { name: 'Results', exact: true }).getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).getAttribute('aria-current'), 'true');
+    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Source code', exact: true }).getAttribute('aria-current'), 'true');
     await panels.getByRole('button', { name: 'Conversation', exact: true }).click();
     assert.equal(new URL(page.url()).hash, '#/assistant/terraform?panel=conversation');
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('A draft while reviewing Terraform');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('A draft while reviewing Terraform');
     await page.goBack();
     await page.waitForFunction(() => document.querySelector('.workspace').dataset.panel === 'workspace');
     await page.goForward();
     await page.waitForFunction(() => document.querySelector('.workspace').dataset.panel === 'conversation');
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), 'A draft while reviewing Terraform');
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), 'A draft while reviewing Terraform');
     await page.reload();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
+    await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   } finally { await page.close(); }

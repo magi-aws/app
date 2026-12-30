@@ -10,7 +10,7 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     const button = name => page.getByRole('button', { name, exact: true });
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a private S3 bucket in Tokyo.');
     await button('Send').click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
@@ -29,7 +29,7 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     await button('Save and recalculate').click();
     await page.getByText('500 GB per month', { exact: true }).waitFor();
     await page.reload();
-    await button('IaC').click();
+    await button('Source code').click();
     await button('Version history').click();
     await page.getByLabel('Code version', { exact: true }).locator('option').nth(1).waitFor({ state: 'attached' });
     await page.goto(fixture.adminURL + '/#/activity');

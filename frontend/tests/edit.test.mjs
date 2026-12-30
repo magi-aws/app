@@ -12,7 +12,7 @@ test('keyboard edits preview before changing the conversation and code history',
     page.setDefaultTimeout(10000);
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
@@ -33,7 +33,7 @@ test('keyboard edits preview before changing the conversation and code history',
     assert.match(await dialog.innerText(), /aws_s3_bucket_versioning/);
     await dialog.locator('.primary').press('Enter');
     await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await page.getByLabel('Code version', { exact: true }).locator('option').nth(1).waitFor({state: 'attached'});
   } finally { await page.close(); }
@@ -46,7 +46,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
     const send = async text => {
-      await page.getByRole('textbox', { name: 'Message MAGI' }).fill(text);
+      await page.getByRole('textbox', { name: 'Write a message' }).fill(text);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await send('Create a private S3 bucket in Tokyo.');
@@ -54,7 +54,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
     await page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true }).click();
     for (const text of ['What is versioning?', 'Enable versioning']) {
       await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
-      await page.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
+      await page.getByRole('button', { name: 'Ask about this', exact: true }).click();
       const response = page.waitForResponse(r => r.url().endsWith('/messages'));
       await send(text);
       const result = await (await response).json();

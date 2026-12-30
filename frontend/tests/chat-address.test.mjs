@@ -24,7 +24,7 @@ test('chat addresses open independently, restore history and send the exact chip
   assert.equal(await page.getByRole('button', { name: chip }).count(), 0);
   await page.getByRole('button', { name: 'Tạo code', exact: true }).click();
   await page.locator('.result[data-status=SUCCEEDED]').waitFor();
-  await page.getByRole('button', { name: 'Mã nguồn', exact: true }).click();
+  await page.getByRole('button', { name: 'Source code', exact: true }).click();
   await page.waitForURL(url + '/terraform');
   const second = await fixture.browser.newPage({ locale: 'vi' });
   second.setDefaultTimeout(10000);

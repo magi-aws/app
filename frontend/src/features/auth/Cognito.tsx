@@ -92,14 +92,14 @@ export function Cognito({ auth, children, welcome: Welcome }: { auth: ReturnType
   return <main className="auth-shell">
     <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI</a></header>
     <section className="auth-card"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
-      <h1>{t('Sign in to MAGI')}</h1>
+      <h1>{t('Sign in to your account')}</h1>
       <p>{t('Plan infrastructure, review Terraform and track code changes.')}</p>
       {expired && <p role="alert" className="auth-error">{t('Your session expired. Sign in again to continue.')}</p>}
       <button className="button primary" onClick={go(() => auth.manager.signinRedirect())}>
         {t(auth.google ? 'Sign in with email' : 'Sign in')}</button>
       {auth.google && <button className="button secondary" onClick={go(auth.google)}>
         {t('Continue with Google')}</button>}
-      <p className="auth-footnote">{t('Your email is only used to sign in. MAGI never asks for AWS access keys.')}</p>
+      <p className="auth-footnote">{t('Your email is only used to sign in. You never need to share AWS access keys.')}</p>
     </section>
   </main>;
 }

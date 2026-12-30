@@ -129,7 +129,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     await page.goto(fixture.baseURL);
     await page.locator('.workspace-loading-shell').waitFor();
     const bounds = await page.locator('.workspace-panels').boundingBox();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).count(), 0);
     releaseAuth();
     await page.locator('.workspace-loading-shell').waitFor({ state: 'hidden' });
     await page.locator('.workspace-loading').waitFor();
@@ -138,7 +138,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     assert.equal(checking.width, bounds.width);
     releaseReady();
     await page.getByRole('button', { name: "Skip, I'll type" }).click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
+    await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
     const loaded = await page.locator('.workspace-panels:visible').boundingBox();
     assert.equal(loaded.x, bounds.x);
     assert.equal(loaded.width, bounds.width);
@@ -263,7 +263,7 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const zoomed = await label.boundingBox();
       assert.ok(zoomed.width > fitted.width + 2, `${width}px: zoom must change rendered width: ${fitted.width} → ${zoomed.width}`);
-      await page.getByRole('button', { name: 'IaC', exact: true }).click();
+      await page.getByRole('button', { name: 'Source code', exact: true }).click();
       await page.getByRole('button', { name: 'Architecture', exact: true }).click();
       // Include the resize animation frame that follows making the iframe visible.
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

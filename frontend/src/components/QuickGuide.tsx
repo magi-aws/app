@@ -16,7 +16,7 @@ export const QuickGuide = forwardRef<HTMLDialogElement>(function QuickGuide(_, r
       <header><span className="eyebrow">{t("A LITTLE GUIDANCE")}</span>
         <form method="dialog"><button className="icon-button" aria-label={t("Close quick guide")}><Icon name="close" /></button></form>
       </header>
-      <h2 id="guide-title">{t("How MAGI works")}</h2>
+      <h2 id="guide-title">{t("How to use this app")}</h2>
       <p>{t("Describe requirements, answer clarifying questions, and review the generated files.")}</p>
       <ol>{steps.map((step) => <li key={t(step.title)}><span className="guide-icon"><Icon name={step.icon} /></span>
         <div><h3>{t(step.title)}</h3><p>{t(step.text)}</p></div></li>)}</ol>

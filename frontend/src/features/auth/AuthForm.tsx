@@ -17,7 +17,7 @@ export function AuthForm({ client, recovery, expired, invalidLink, onRecovered }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
-  const title = recovery ? 'Choose a new password' : view === 'register' ? 'Create your account' : view === 'forgot' ? 'Reset your password' : 'Sign in to MAGI';
+  const title = recovery ? 'Choose a new password' : view === 'register' ? 'Create your account' : view === 'forgot' ? 'Reset your password' : 'Sign in to your account';
   const go = (next: typeof view) => { setView(next); setError(''); setNotice(''); setFields({}); setPassword(''); setConfirmation(''); };
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -98,7 +98,7 @@ export function AuthForm({ client, recovery, expired, invalidLink, onRecovered }
         <button className="button primary" type="submit" disabled={busy}>{t(busy ? 'Please wait…' : recovery ? 'Save new password' : view === 'register' ? 'Create account' : view === 'forgot' ? 'Send reset link' : 'Sign in')}</button>
       </form>
       {!recovery && <nav className="auth-links" aria-label={t('Account options')}>
-        {view === 'login' ? <><button className="text-button" type="button" disabled={busy} onClick={() => go('forgot')}>{t('Forgot password?')}</button><span>{t('New to MAGI?')} <button className="text-button" type="button" disabled={busy} onClick={() => go('register')}>{t('Create account')}</button></span></>
+        {view === 'login' ? <><button className="text-button" type="button" disabled={busy} onClick={() => go('forgot')}>{t('Forgot password?')}</button><span>{t('No account yet?')} <button className="text-button" type="button" disabled={busy} onClick={() => go('register')}>{t('Create account')}</button></span></>
           : <button className="text-button" type="button" disabled={busy} onClick={() => go('login')}>{t('Back to sign in')}</button>}
       </nav>}
     </section><p className="auth-footnote">{t('Review generated files before deployment.')}</p></main>;

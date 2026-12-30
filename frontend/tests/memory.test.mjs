@@ -12,7 +12,7 @@ test('Context shows actual intake state and graph steps for an unsupported stati
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a static website landing page in Singapore with AWS WAF.');
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a static website landing page in Singapore with AWS WAF.');
     const sent = page.waitForResponse(response => response.url().endsWith('/api/v1/conversations') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const value = await (await sent).json();
@@ -39,7 +39,7 @@ test('a full enterprise goal pasted into a pending answer is preserved, kept out
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox',{name:'Message MAGI'}).fill('Create a private S3 bucket.');
+    await page.getByRole('textbox',{name:'Write a message'}).fill('Create a private S3 bucket.');
     await page.getByRole('button',{name:'Send',exact:true}).click();
     const input=page.getByRole('textbox',{name:'Your answer',exact:true});await input.waitFor();
     assert.equal(await input.getAttribute('maxlength'),null);
@@ -79,7 +79,7 @@ test('short follow-ups keep the enterprise objective and do not repeatedly resta
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const input=page.getByRole('textbox',{name:'Message MAGI'});
+    const input=page.getByRole('textbox',{name:'Write a message'});
     for(const text of [request,'customer của chúng tôi','xây dựng thôi','Singapore']) {
       await input.fill(text);
       const response=page.waitForResponse(value=>value.url().includes('/conversations')&&value.request().method()==='POST');
@@ -115,13 +115,13 @@ test('account memory is explicitly saved, restored and cleared with SDK session 
     await page.goto(fixture.baseURL);await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill('memory-password');
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox',{name:'Message MAGI'}).waitFor();
-    await page.locator('[popovertarget=settings]').click();await page.getByRole('button',{name:'Account',exact:true}).filter({visible:true}).click();await page.getByRole('button',{name:'Saved memory',exact:true}).click();
+    await page.getByRole('textbox',{name:'Write a message'}).waitFor();
+    await page.locator('[popovertarget=settings]').click();await page.getByRole('button',{name:'Account',exact:true}).filter({visible:true}).click();await page.getByRole('button',{name:'View and edit',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Context and memory',exact:true});
     await dialog.getByLabel('Project context to remember',{exact:true}).waitFor();assert.equal(writes,0);
     await dialog.getByLabel('Project context to remember',{exact:true}).fill(request);await dialog.getByLabel('Preferred reply language',{exact:true}).selectOption('vi');
     await dialog.getByRole('button',{name:'Save preferences',exact:true}).click();await dialog.getByText('Saved preferences updated.',{exact:true}).waitFor();assert.equal(writes,1);
-    await page.keyboard.press('Escape');await page.reload();await page.locator('[popovertarget=settings]').click();
+    await page.keyboard.press('Escape');await page.getByRole('button',{name:'Back to chat'}).click();await page.reload();await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button',{name:'Conversation context',exact:true}).click();
     await dialog.getByRole('button',{name:'Saved for you',exact:true}).click();await dialog.getByLabel('Project context to remember',{exact:true}).waitFor();
     assert.equal(await dialog.getByLabel('Project context to remember',{exact:true}).inputValue(),request);

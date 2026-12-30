@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 import re
-from .text import language, normal
+from .text import answer_key, language, normal
 from .brief import CONTINUE, planning_reply, feedback, goal_request, workload_need
 from .workloads import static_hosting
 
@@ -155,7 +155,7 @@ class IntentRouter:
         if understanding and understanding["scope"] != "in_scope":
             if understanding["scope"] == "out_of_scope":
                 return Decision("advise", (
-                    "Việc này nằm ngoài phạm vi của MAGI, nhưng mình có thể giúp bạn thiết kế mạng riêng trên AWS."
+                    "Việc này nằm ngoài phần mình làm được, nhưng mình có thể giúp bạn thiết kế mạng riêng trên AWS."
                     if vi else
                     "That’s outside this workspace’s scope, but I can help design a private AWS network."
                 ), source="policy", diagnostic="OUT_OF_SCOPE")
@@ -203,7 +203,7 @@ class IntentRouter:
         ):
             return Decision("cost")
         if question and any(
-            normal(option["value"]).strip() == clean
+            answer_key(option["value"]) == answer_key(text)
             for option in question.get("options", [])
         ):
             return Decision("answer")
@@ -232,7 +232,7 @@ class IntentRouter:
                             reply,
                         )
                         repeats_region = brief.get("regions") and re.search(
-                            r"which (?:aws )?region|what region|khu vuc nao|chon region",
+                            r"which (?:aws )?region|what region|(?:khu vuc|region) nao|chon (?:khu vuc|region)",
                             reply,
                         )
                         repeats_audience = brief.get("decisions", {}).get(
@@ -334,7 +334,7 @@ class IntentRouter:
             if "s3" in clean:
                 return Decision(
                     "advise",
-                    "Amazon S3 là chỗ cất file và bản sao lưu. Để bucket riêng tư thì chỉ người bạn cho phép mới đọc được."
+                    "Amazon S3 là chỗ cất file và bản backup. Để bucket riêng tư thì chỉ người bạn cho phép mới đọc được."
                     if vi else "Amazon S3 stores objects such as files and backups. A private bucket lets you control who can read them.",
                 )
             return Decision(
@@ -345,11 +345,11 @@ class IntentRouter:
         if brief.get("unsupported") and goal_request(text):
             return Decision("advise", planning_reply(brief, text))
         if reason := outside_catalog(clean):
-            return Decision("advise", ("MAGI chưa hỗ trợ " if vi else "MAGI does not yet support ") + reason + ".")
+            return Decision("advise", ("Mình chưa hỗ trợ " if vi else "I do not yet support ") + reason + ".")
         if re.search(r"\b(?:ecs|rds|alb|ssh|2 ec2|dynamodb)\b", clean):
             return Decision(
                 "advise",
-                "Mình thiết kế phần này cùng bạn được, dù MAGI chưa viết trọn code. Bạn cho mình biết các máy dùng để làm gì và ai cần vào nhé."
+                "Mình thiết kế phần này cùng bạn được, dù mình chưa viết trọn code. Bạn cho mình biết các máy dùng để làm gì và ai cần vào nhé."
                 if vi else "I can help design this infrastructure. What will the services do, and who needs access? The generator cannot build the complete design yet.",
             )
         if not re.search(r'\b(?:database|dont|don.t|do not|khong|public|cong khai|vpc|ssm|no|without)\b', clean):
@@ -466,7 +466,7 @@ def outside_catalog(clean):
 
 
 def network_answer(clean, access, vi):
-    if re.search(r"\b(ai (?:vao|truy cap|mo)|who (?:can|has)|cong nao|(?:which|what) ports?|open ports)\b", clean):
+    if re.search(r"\b(ai (?:vao|truy cap|mo)|who (?:can|has)|(?:cong|port) nao|(?:which|what) ports?|open ports)\b", clean):
         paths = ", ".join(access["paths"])
         if not paths:
             return "Từ Internet không ai vào được, vì code Terraform không mở lối nào." if vi else "Terraform shows no verified inbound Internet path."
@@ -474,9 +474,9 @@ def network_answer(clean, access, vi):
             return ("Ai cũng có thể truy cập qua " if vi else "Anyone can connect over ") + paths + "."
         return ("Nguồn được phép" if vi else "Allowed sources") + " — " + ", ".join(access["sources"]) + " (" + paths + ")."
     if re.search(r"\b(https|ten mien|domain)\b", clean) and re.search(r"\?|chua|\b(is|does|do|has|have)\b", clean):
-        return ("Bản này chưa có HTTPS hay tên miền riêng." if vi else "This package configures neither HTTPS nor a domain.")
+        return ("Bản này chưa có HTTPS hay domain riêng." if vi else "This package configures neither HTTPS nor a domain.")
     if re.search(r"buoc tiep theo|lam gi tiep|next steps?|what.*next", clean):
         if access["paths"]:
-            return ("Trước khi dùng thật, bạn xem lại ai được vào, rồi thêm HTTPS và tên miền nhé." if vi else
+            return ("Trước khi dùng thật, bạn xem lại ai được vào, rồi thêm HTTPS và domain nhé." if vi else
                     "Review allowed sources and configure HTTPS and a domain before use.")
         return "Bạn xem lại cấu hình rồi chạy terraform plan nhé." if vi else "Review the configuration and run terraform plan."

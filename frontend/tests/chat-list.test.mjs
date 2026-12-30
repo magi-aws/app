@@ -55,7 +55,7 @@ test('long messages remain editable and a new design is named immediately', asyn
   assert.match(await page.locator('h1').innerText(), /S3.*Tokyo/);
   assert.ok(await page.getByText(/Private S3 bucket/).count() >= 2);
   await page.locator('[popovertarget=settings]').click();
-  await page.getByRole('button', { name: 'VI', exact: true }).click();
+  await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
   await page.locator('.suggestions').getByText('Có an toàn không?').waitFor();
   assert.doesNotMatch(await page.locator('.suggestions').innerText(), /month|safe/);
 });

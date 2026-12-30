@@ -10,12 +10,12 @@ test('generated code is automatically versioned and real Git diffs remain Englis
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const input = page.getByRole('textbox', { name: 'Message MAGI' });
+    const input = page.getByRole('textbox', { name: 'Write a message' });
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
-    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     const versions = page.getByRole('combobox', { name: 'Code version', exact: true });
     await versions.waitFor();
@@ -29,7 +29,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     // A newly generated run opens its own output panel.
-    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await versions.locator('option').nth(1).waitFor({ state: 'attached' });
     assert.equal(await versions.locator('option').count(), 2);
@@ -58,13 +58,13 @@ test('open history follows new versions until the user chooses a comparison', as
     const base = page.getByLabel('Compare code version', { exact: true });
     const options = version.locator('option');
     const generate = async (city) => {
-      await page.getByRole('textbox', { name: 'Message MAGI' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
+      await page.getByRole('textbox', { name: 'Write a message' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     };
     await generate('Tokyo');
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
-    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await version.waitFor();
     const first = await version.inputValue();
