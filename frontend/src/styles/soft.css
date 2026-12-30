@@ -2,9 +2,10 @@
    Shape and depth live here; layout stays in the files above. */
 
 /* Brand */
-/* One mark everywhere: dark surfaces get a white tile instead of a recoloured cloud. */
+/* One mark everywhere: a soft glow lifts the black cloud off dark surfaces. */
 .brand-cloud { fill: #0b0b0f; }
-[data-theme=dark] .brand-symbol { border-radius: 4px; background: #fff; box-shadow: 0 0 0 3px #fff; }
+[data-theme=dark] .brand-symbol { overflow: visible; }
+[data-theme=dark] .brand-cloud { filter: drop-shadow(0 0 3px #9db4ffb3); }
 .brand .brand-mark, .chat-empty .welcome-mark { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
 .brand strong { font-size: var(--body); font-weight: 700; }
 
