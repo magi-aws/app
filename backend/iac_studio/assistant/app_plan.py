@@ -1,7 +1,7 @@
 """Conversation adapter for the application planner. Only confirmed choices reach generation."""
 import re
 
-from . import design, kinds
+from . import design, kinds, request_plan
 from .brief import NEW_SCOPE, capabilities
 from .choices import default_command
 from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
@@ -126,7 +126,7 @@ def supported(d):
     return {**d, 'size': size, 'components': sorted(parts | {'server', 'load_balancer'})}
 
 
-def prepare(engine, text, form, draft, brief, messages):
+def prepare(engine, text, form, draft, brief, messages, plan):
     vi = brief['language']=='vi'
     intake = brief['intake']
     record = intake['steps']
@@ -197,6 +197,11 @@ def prepare(engine, text, form, draft, brief, messages):
     edited = bool(draft.get('edited') or form and 'needs' in form)
     if edited:
         needs = explicit - {'unknown'}
+    elif plan['reason'] == 'view':
+        needs, login = {'pages'}, 'no'
+    elif plan['reason'] == 'write':
+        needs.discard('pages')
+        needs.add('data')
     elif 'pages' in explicit or re.search(r'\b(?:read.only|chi doc|chi xem|only read)\b', t):
         needs = {'pages'}
     else:
@@ -207,6 +212,9 @@ def prepare(engine, text, form, draft, brief, messages):
                 needs.discard(need)
                 if need == 'accounts':
                     login = 'no'
+    if not edited and any(f['name'] == 'guest' and not f['negated'] for f in plan['facts']):
+        needs.discard('accounts')
+        login = 'no'
     if login == 'yes' and not edited:
         needs.add('accounts')
     if len(needs)>1:
@@ -220,6 +228,8 @@ def prepare(engine, text, form, draft, brief, messages):
     if not keys or edited or len(keys)>1 or needs != implied:
         labels = [QUESTIONS['needs'][4][k][i].lower() for k in f['needs']]
         action = ('mọi người có thể ' if vi else 'people can ') + ', '.join(labels)
+    if plan['reason'] == 'write' and not edited and 'blog' in keys:
+        action = 'độc giả có thể gửi bình luận' if vi else 'readers can post comments'
     if keys == ['shop'] and needs == {'data'} and login == 'no':
         action = 'khách chọn sản phẩm rồi đặt hàng mà không cần đăng nhập' if vi else 'customers place orders without signing in'
     if needs == {'pages'} and implied != needs:
@@ -238,6 +248,10 @@ def prepare(engine, text, form, draft, brief, messages):
     elif count := re.search(r'\b\d[\d,.]*\s*(?:người|nhân viên|khách|users?|visitors?|staff|people)\b', original, re.I):
         size = count.group()
     intro += (f' Mình tạm tính {size}, chủ yếu ở {place}.' if vi else f' I’ll plan for {size}, mainly in {place}.')
+    if 'jobs' in needs:
+        intro += ' ' + request_plan.COPY['background'][i]
+    if plan['reason'] == 'hold' and needs != {'pages'}:
+        intro += ' ' + request_plan.COPY['hold'][i]
     record['app'] = dict(f, needs=list(f['needs']), kind='+'.join(keys) or ('generic' if needs else 'unknown'),
                          priorities=priorities, explicit=facts)
     record['parts'] = {}

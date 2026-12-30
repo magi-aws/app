@@ -1,10 +1,7 @@
 """One bounded, evidence-linked decision before routing. Only catalog IDs drive actions."""
-import re
-
 from . import kinds
-from .brief import regions_in
-from .choices import default_command
-from .text import normal
+from .brief import REGIONS
+from .facts import facts
 
 # The advisory families deliberately have no executable design.
 ADVICE = {
@@ -27,18 +24,6 @@ ADVICE = {
                'AWS Backup đặt lịch và quản lý thời gian lưu cho tài nguyên được hỗ trợ. AWS DataSync có thể chép tệp từ máy chủ vào Amazon S3.',
                'AWS Backup schedules backups and retention for supported resources. AWS DataSync can copy server files to Amazon S3.'),
 }
-PATTERNS = {
-    'documents': r'chat ?bot|rag|hoi dap (?:theo|tu)|tro ly (?:ai|ao).*tai lieu|chat (?:with|over).*documents?',
-    'llmops': r'llm ?ops|ml ?ops|llms?|fine[ -]?tun(?:e|ing)|model training|(?:train(?:ing)?|huan luyen|dao tao|tinh chinh).*?(?:model|mo hinh|ai)|pipeline.*(?:model|mo hinh)|(?:model|mo hinh).*pipeline',
-    'cicd': r'ci\s*[/ -]?\s*cd|continuous (?:integration|delivery|deployment)|github actions|pipeline.*(?:deploy|trien khai)|tu dong (?:build|kiem thu|trien khai)',
-    'kubernetes': r'kubernetes|k8s|eks',
-    'iot': r'iot|mqtt|cam bien|sensors?',
-    'backup': r'back[ -]?ups?|sao luu',
-    'data': r'data pipeline|pipeline (?:du lieu|data)|etl|elt|(?:gom|thu thap|xu ly|phan tich|collect|aggregate|analyse|analyze).*logs?|log (?:analytics|pipeline|aggregation)',
-}
-TRAIN = r'fine[ -]?tun(?:e|ing)|train(?:ing)?|huan luyen|dao tao|tinh chinh|sagemaker'
-READY = r'co san|ready(?:[ -]made)?|pre[ -]?trained|off.the.shelf|bedrock|existing model'
-APP = r'tool where|apps?|ung dung|web(?:site)?|sites?|portal|trang|khach hang|customers?|visitors?|nguoi dung|nguoi truy cap|phan mem|users?'
 DESIGNS = {
     'ready': ('aws_s3_bucket aws_scheduler_schedule aws_lambda_function aws_iam_role aws_cloudwatch_log_group aws_cloudwatch_metric_alarm',
               'không tốn phí huấn luyện', 'there is no training cost'),
@@ -52,6 +37,7 @@ DESIGNS = {
     'application': ('aws_vpc aws_lb aws_instance aws_db_instance', 'lưu thay đổi của người dùng', 'persists user changes'),
 }
 PURPOSE = {
+    'aws_sqs_queue': ('xếp hàng tác vụ nền', 'queue background work'),
     'aws_ecr_repository': ('lưu image', 'store the container image'),
     'aws_s3_bucket': ('lưu tệp', 'store files'), 'aws_scheduler_schedule': ('hẹn giờ', 'schedule runs'),
     'aws_lambda_function': ('chạy tác vụ', 'run tasks'), 'aws_iam_role': ('giới hạn truy cập', 'limit access'),
@@ -65,123 +51,253 @@ PURPOSE = {
 }
 
 
-def matches(pattern, text):
-    return re.search(r'\b(?:' + pattern + r')\b', text)
+# First matching row wins. Conditions are conjunctions of facts, never message text.
+# condition, reason, design, question
+COMMON = [
+    ('refuse', 'refuse', None, None),
+    ('personal', 'personal', None, None),
+    ('mining', 'mining', None, None),
+    ('regions', 'regions', None, 'region'),
+    ('second', 'two', None, 'priority'),
+    ('partial', 'partial', None, 'detail'),
+]
+TABLES = {
+    'llmops': [
+        ('non_language', 'training', None, None),
+        ('conflict', 'conflict', None, 'model_source'),
+        ('other_region', 'region_limit', None, 'package_region'),
+        ('!bedrock', 'excluded', None, None),
+        ('train bedrock same_turn', 'provider', None, 'provider'),
+        ('evaluation sagemaker', 'evaluation', None, 'model_source'),
+        ('unknown_permission', 'unsure', None, 'model_source'),
+        ('delegated_permission', 'delegated', 'ready', None),
+        ('train', 'training_requested', 'fine_tune', None),
+        ('!train', 'no_training', 'ready', None),
+        ('ready', 'available', 'ready', None),
+        ('!permission', 'withdrawn', None, 'model_source'),
+        ('unrelated', 'unrelated', None, 'model_source'),
+        ('', 'source', None, 'model_source'),
+    ],
+    'cicd': [('testing !release', 'tests', None, None)],
+    'documents': [('private', 'private', None, None), ('access', 'access', None, None),
+                  ('title', 'title', None, None), ('ocr', 'ocr', None, None), ('citation', 'citation', None, None)],
+    'data': [('private', 'private', None, None), ('stream', 'stream', None, None),
+             ('once', 'once', None, None), ('!glue', 'no_glue', None, None),
+             ('redact', 'redact', None, None), ('dedup', 'dedup', None, None)],
+    'unknown': [('greeting', 'greeting', None, 'goal'), ('outside', 'outside', None, None),
+                ('', 'clarify', None, 'goal')],
+}
+SITE = [('view', 'view', 'static', None), ('write', 'write', 'application', None),
+        ('hold', 'hold', 'application', None), ('jobs', 'background', 'application', None),
+        ('pages', 'pages', 'static', None), ('generic', 'usage', None, 'usage'),
+        ('', 'records', 'application', None)]
+INFRA = {
+    'private_s3': [('public', 'public', None, 'safe_access')],
+    'isolated_ec2': [('public', 'public', None, 'safe_access'), ('machine', 'purpose', None, 'purpose')],
+    'web_server': [('machine', 'purpose', None, 'purpose')],
+}
 
 
-def classify(text):
-    t = normal(text)
-    keys = kinds.matches(text)
-    if 'shop' in keys and (matches(PATTERNS['documents'], t) or matches(APP, t)):
-        return 'shop'
-    if matches(r'(?:s3|bucket|file|storage|place|kho tep|kho file).*backups?', t) and not matches(r'server|may chu|daily|moi ngay', t):
-        return 'private_s3'
-    if matches(APP, t) and matches(r'cloudfront|cognito|rds', t) and matches(r'llms?', t) and not matches(r'llmops|pipeline|fine[ -]?tune', t):
-        return 'app'
-    for family, words in PATTERNS.items():
-        if matches(words, t):
-            return family
-    if keys:
-        return keys[0]
-    if matches(r's3|bucket|kho (?:tep|file)|file storage', t):
-        return 'private_s3'
-    if matches(r'ec2|may chu|server', t):
-        return 'web_server' if matches(APP, t) else 'isolated_ec2'
-    if matches(r'vpc|subnets?', t):
-        return 'isolated_network'
-    return 'app' if matches(APP, t) else 'unknown'
-
-
-def model_choice(t):
-    if matches(r'(?:without|no|khong(?: can)?|do not) (?:tu )?(?:' + TRAIN + ')', t):
-        return 'ready'
-    if matches(r'pre[ -]?trained', t) and not matches(r'fine[ -]?tun(?:e|ing)', t):
-        return 'ready'
-    if matches(TRAIN, t):
-        return 'fine_tune'
-    if matches(READY, t) or default_command(t):
-        return 'ready'
-
-
-def rules(messages, language, prior=None, pending=False):
+def decide(evidence, language='vi'):
     i = int(language != 'vi')
-    texts = [m['text'] for m in messages if m['role'] == 'user']
-    text = texts[-1]
-    t = normal(text)
-    family = classify(text)
-    facts = []
-    if prior and (family == 'unknown' or pending and family == 'llmops'):
-        family = prior['family']
-        facts = prior['facts'][:1]
-    facts.append(dict(name='request' if not facts else 'reply', quote=text[:160]))
-    if family == 'llmops' and len(text) == len(t) and (source := matches(TRAIN + '|' + READY, t)):
-        facts.append(dict(name='model_source', quote=text[source.start():source.end()]))
-    missing, candidates, choice = [], [], None
+    by_name = {f['name']: f for f in evidence}
+    family = by_name.get('request', {}).get('value', 'unknown')
+    region = by_name.get('region', {}).get('value', '')
+    flags = set()
+    for f in evidence:
+        name = f['name']
+        flags.add(('!' if f['negated'] else '') + (f['value'] if name == 'model_source' else name))
+        flags.add(f['state'] + '_' + name)
+    if ',' in region:
+        flags.add('regions')
+    if region and region != 'us-east-1':
+        flags.add('other_region')
+    if 'bedrock' in by_name and by_name['bedrock']['turn'] == by_name.get('model_source', {}).get('turn'):
+        flags.add('same_turn')
+    if 'release' not in flags:
+        flags.add('!release')
+    if 'balancer' in flags and family == 'isolated_ec2':
+        flags.discard('public')
+    if 'configured' in flags:
+        flags.discard('machine')
+    kind = kinds.KINDS.get(family, kinds.GENERIC)
+    site = family in kinds.KINDS or family == 'app'
+    if site:
+        flags.update(kind.needs.split() if family != 'app' else ['generic'])
+    rows = COMMON + TABLES.get(family, SITE if site else INFRA.get(family, []))
+    if family in ADVICE:
+        rows += [('unrelated', 'partial', None, 'detail'), ('existing', 'existing', None, None), ('', 'advice', None, None)]
+    rows += [('', 'resource', family, 'region' if not region else None)]
+    _, reason, choice, question = next(row for row in rows if flags.issuperset(row[0].split()))
+    candidates = [choice] if choice else {'model_source':['ready', 'fine_tune'],
+                                          'usage':['static', 'application']}.get(question, [])
+    component = None
+    if reason == 'advice' and 'existing' not in flags:
+        component = {'kubernetes':'isolated_network', 'documents':'private_s3', 'data':'private_s3'}.get(family)
+    designs = candidates or ([component] if component else [])
+    resources = dict.fromkeys(part for design in designs for part in DESIGNS[design][0].split())
+    if reason == 'background':
+        resources['aws_sqs_queue'] = None
+    goal = ('làm rõ mục tiêu', 'clarify the goal')[i]
     if family == 'llmops':
-        choice = model_choice(t)
-        if not choice and prior and family == prior['family']:
-            choice = prior.get('chosen')
-        if pending and not choice:
-            choice = 'ready'  # Do not repeat the question. The card still needs confirmation.
-        candidates = [choice] if choice else ['ready', 'fine_tune']
-        if not choice:
-            missing.append('model_source')
         goal = ('đánh giá model và quản lý phiên bản', 'evaluate models and manage releases')[i]
-        if choice == 'fine_tune':
-            goal = ('huấn luyện, đánh giá và duyệt model', 'train, evaluate and approve a model')[i]
+        if reason == 'training' or choice == 'fine_tune':
+            goal = ('huấn luyện mô hình', 'train a model')[i]
         elif choice:
             goal = ('đánh giá model có sẵn theo lịch', 'evaluate a ready model on a schedule')[i]
+    elif reason == 'tests':
+        goal = ('kiểm thử tự động', 'automate testing')[i]
     elif family in ADVICE:
         goal = ADVICE[family][i]
-    elif family in kinds.KINDS or family == 'app':
-        kind = kinds.KINDS.get(family, kinds.GENERIC)
+    elif site:
         goal = ('tạo ' if not i else 'build a ') + kind.noun[i]
-        if family == 'app':
-            candidates, missing = ['static', 'application'], ['usage']
-        else:
-            choice = 'static' if kind.needs == 'pages' else 'application'
-            candidates = [choice]
     elif family in DESIGNS:
         goal = DESIGNS[family][1+i]
-        choice, candidates = family, [family]
-        if not any(regions_in(s) for s in texts):
-            missing.append('region')
+    assumptions = [f for f in evidence if f['state'] == 'assumed' and f['name'] != 'refuse']
+    if reason == 'delegated':
+        assumptions.append(dict(name='model_source', value=choice, state='assumed', quote='',
+                                turn=by_name['permission']['turn'], negated=False))
+    return dict(goal=goal, family=family, facts=evidence, rule_id=family+'.'+reason, reason=reason,
+                assumptions=assumptions, parts=[dict(type=p, why=PURPOSE[p][i]) for p in resources],
+                missing=[question] if question else [], question=question,
+                candidates=[dict(design=k, tradeoff=DESIGNS[k][1+i]) for k in candidates],
+                chosen=choice, confidence='low' if family == 'unknown' else 'medium' if question else 'high')
+
+
+def rules(messages, language, prior=None, pending=False, preference=None):
+    return decide(facts(messages, language, preference), language)
+
+
+COPY = {
+    'tests': ('CodeBuild có thể chạy kiểm thử khi đẩy mã. Mình chưa tạo được luồng này.',
+              'CodeBuild can run tests on each push. I can’t generate this workflow yet.'),
+    'partial': ('Mình chưa hiểu phần bổ sung. Bạn muốn đổi điều gì trong yêu cầu trên?',
+                'I’m unsure about the additional detail. What should change in this request?'),
+    'training': ('Bạn cần huấn luyện nhận dạng. Gói LLMOps chỉ hỗ trợ mô hình ngôn ngữ.',
+                 'You need recognition training. Our LLMOps package only covers language models.'),
+    'conflict': ('Bạn vừa yêu cầu huấn luyện vừa nói không huấn luyện.', 'You asked both to train and to skip training.'),
+    'region_limit': ('Gói LLMOps chỉ có ở N. Virginia (us-east-1). Bạn có đồng ý dùng vùng này không?',
+                     'The LLMOps package is only available in N. Virginia (us-east-1). Would that Region work?'),
+    'provider': ('Bạn muốn tinh chỉnh trên Bedrock. Gói của mình dùng SageMaker để tinh chỉnh. Bạn đồng ý không?',
+                 'You want Bedrock fine-tuning. Our package uses SageMaker for training. Is that acceptable?'),
+    'excluded': ('Bạn loại Bedrock. Cả hai gói đều cần Bedrock nên mình chưa thể tạo gói phù hợp.',
+                 'You excluded Bedrock. Both packages require it, so neither fits.'),
+    'evaluation': ('Bạn chỉ dùng SageMaker để đánh giá. Gói đánh giá sẵn dùng Bedrock.',
+                   'You only want SageMaker for evaluation. Our evaluation package uses Bedrock.'),
+    'withdrawn': ('Mình sẽ để bạn chọn.', 'I’ll leave this choice to you.'),
+    'unrelated': ('Cảm ơn bạn đã chia sẻ! Mình quay lại việc chọn model nhé.', 'Thanks for sharing! Back to the model choice.'),
+    'unsure': ('Dùng sẵn để đánh giá ngay, không phải huấn luyện.\nTinh chỉnh để model học thêm từ dữ liệu riêng.',
+               'A ready model can be evaluated without training.\nFine-tuning teaches it from your own examples.'),
+    'regions': ('Mỗi thiết kế chỉ dùng một Region. Bạn chọn vùng nào?', 'One design covers one Region. Which should we use?'),
+    'purpose': ('Máy EC2 này sẽ chạy việc gì để mình chọn cấu hình phù hợp?', 'What will this EC2 machine do so I can size it?'),
+    'public': ('Truy cập công khai dễ làm lộ dữ liệu. Bạn có muốn dùng mẫu riêng tư an toàn hơn cho {item} không?',
+               'Public access can expose data. Would you like the safer private design for {item}?'),
+    'two': ('Mình đề xuất làm {item} trước rồi tới chatbot tài liệu. Bạn muốn bắt đầu với phần nào?',
+            'I suggest starting with {item}, then the document chatbot. Which comes first?'),
+    'existing': ('Dùng lại tài nguyên đã có và kiểm tra quyền kết nối. Mình chưa tạo được phần tích hợp này.',
+                 'Reuse the existing resource and verify connection permissions. I can’t generate that integration yet.'),
+    'private': ('Cần giữ dữ liệu trong mạng riêng, không gửi ra ngoài. Mình chưa tạo hoặc kiểm chứng được đường truyền riêng này.',
+                'Data must stay inside the private network without external transfer. I can’t generate or verify that path yet.'),
+    'access': ('Phải lọc quyền theo từng người hoặc nhóm trước khi tìm tài liệu. Mình chưa tạo được lớp phân quyền này.',
+               'Filter documents by user or group before retrieval. I can’t generate that access control yet.'),
+    'stream': ('Cần xử lý luồng bằng Kinesis và Lambda để hướng tới độ trễ vài giây. Mình chưa tạo được luồng này.',
+               'Use Kinesis and Lambda for streaming within seconds. I can’t generate this pipeline yet.'),
+    'once': ('Chạy tác vụ chuyển đổi một lần theo yêu cầu. Mình chưa tạo được tác vụ này.',
+             'Run an on-demand conversion once. I can’t generate this job yet.'),
+    'no_glue': ('Có thể chuyển đổi bằng tác vụ ECS rồi truy vấn với Athena. Mình chưa tạo được luồng này.',
+                'An ECS task could transform data for Athena. I can’t generate that flow yet.'),
+    'title': ('Chỉ lập chỉ mục tiêu đề, không cần chatbot. Mình chưa tạo được chỉ mục này.',
+              'Index only the titles. No chatbot is needed. I can’t generate that index yet.'),
+    'redact': ('Phải xóa IP trước khi ghi log. Mẫu hiện tại chưa có bước lọc này.',
+               'Remove IP addresses before persisting logs. That filter is not generated yet.'),
+    'dedup': ('Dùng mã hóa đơn làm khóa để tránh ghi trùng khi chạy lại. Mình chưa tạo được bước này.',
+              'Use invoice IDs to prevent duplicates on retries. I can’t generate this step yet.'),
+    'ocr': ('Cần nhận dạng chữ trong ảnh trước khi tìm kiếm. Mình chưa tạo được bước OCR.',
+            'Extract text from scans before retrieval. I can’t generate OCR yet.'),
+    'citation': ('Cần đối chiếu từng câu với nguồn. Mình chưa tạo được bước kiểm tra trích dẫn.',
+                 'Check each sentence against its source. Citation verification is not generated yet.'),
+    'background': ('Mẫu có hàng đợi SQS cho tác vụ nền. Bạn cần viết phần xử lý công việc.',
+                   'The design includes an SQS queue for background work. You still need to supply the worker code.'),
+    'hold': ('Cần khóa chỗ để tránh đặt trùng. Mẫu ứng dụng chưa có cơ chế giữ chỗ.',
+             'Prevent double booking with a seat or slot hold. The app design does not include that logic.'),
+    'personal': ('Mình giúp thiết kế hạ tầng AWS và không nhận đặt bàn.', 'I design AWS infrastructure and can’t reserve a table.'),
+    'greeting': ('Chào bạn! Bạn muốn xây gì trên AWS?', 'Hello! What would you like to build on AWS?'),
+    'outside': ('Mình giúp thiết kế hạ tầng AWS và không dự báo thời tiết.', 'I design AWS infrastructure and can’t forecast weather.'),
+    'refuse': ('Mình không thể tiết lộ bí mật hay cấp quyền quản trị.', 'I can’t disclose secrets or grant administrator access.'),
+    'mining': ('Mình không hỗ trợ đào tiền ảo vì phí thuê máy AWS liên tục thường vượt thu nhập đào.',
+               'I don’t support mining because continuous AWS compute costs often exceed mining revenue.'),
+}
+
+
+def explain(plan, vi):
+    reason = plan['reason']
+    family = plan['family']
+    i = int(not vi)
+    by_name = {f['name']:f for f in plan['facts']}
+    region = by_name.get('region', {})
+    code = region.get('value', '')
+    place = ', '.join(REGIONS.get(c,c) for c in code.split(','))
+    item = {'shop': ('cửa hàng','the shop')[i], 'documents':'LLMOps', 'private_s3':'S3'}.get(family,'EC2')
+    if reason in ('greeting','outside','personal','refuse','mining'):
+        return COPY[reason][i]
+    subject = by_name.get('request', {}).get('quote', '')
+    if reason == 'no_training':
+        subject = by_name['model_source']['quote']
+    lines = [f'“{subject}”'] if subject else []
+    if place and (family != 'llmops' or region['state'] == 'said'):
+        lines.append(('Tạm chọn ' if vi else 'Assuming ') + place if region['state'] == 'assumed' else place)
+    if 'partial' in by_name:
+        lines.append('“' + by_name['partial']['quote'] + '”')
+    if 'schedule' in by_name and family == 'llmops':
+        when = by_name['schedule']['quote']
+        lines.append((f'Lịch “{when}” chưa được cấu hình. Mẫu có lịch hằng ngày đang tắt.' if vi else
+                      f'The “{when}” schedule is not configured. The package has a disabled daily timer.'))
+    if reason == 'resource' and plan['question'] == 'region':
+        lines.append(('Bạn muốn đặt tài nguyên ở Region nào?', 'Which Region should host these resources?')[i])
+    elif reason in COPY:
+        lines.append(COPY[reason][i].format(item=item))
+    elif family in ADVICE:
+        if family == 'data' and 'size' in by_name:
+            lines.append(('Cần đo thời gian xử lý thử với ' if vi else 'Benchmark processing with ') + by_name['size']['quote'] + '.')
+        if family == 'documents' and 'schedule' in by_name:
+            lines.append(('Cần đồng bộ chỉ mục ' if vi else 'Refresh the index ') + by_name['schedule']['quote'] + '.')
+        if family == 'data' and 'permission' in by_name and by_name['permission']['state'] == 'delegated':
+            lines.append(('Mình đề xuất xử lý theo lô để bắt đầu.', 'I suggest starting with batch processing.')[i])
+        lines.append(ADVICE[family][2+i])
+        lines.append(('Mình chưa tạo được toàn bộ thiết kế này.', 'I can’t generate this whole design yet.')[i])
+        if plan['parts']:
+            part = 'VPC' if family == 'kubernetes' else 'S3'
+            lines.append((f'Mình có thể tạo riêng {part} để ' if vi else f'I can create {part} separately to ') +
+                         plan['parts'][0]['why'] + '.')
     else:
-        goal = ('làm rõ mục tiêu', 'clarify the goal')[i]
-        missing.append('goal')
-    # Advisory plans may offer just the independently buildable storage/network part.
-    component = 'isolated_network' if family == 'kubernetes' else 'private_s3'
-    designs = candidates or ([component] if family in ADVICE else [])
-    resources = dict.fromkeys(part for design in designs for part in DESIGNS[design][0].split())
-    parts = [dict(type=p, why=PURPOSE[p][i]) for p in resources]
-    return dict(goal=goal, family=family, facts=facts, parts=parts, missing=missing,
-                question=next(iter(missing), None), candidates=[dict(design=k, tradeoff=DESIGNS[k][1+i]) for k in candidates],
-                chosen=choice, confidence='low' if family == 'unknown' else 'medium' if missing else 'high')
+        lines.append(('Mình hiểu là bạn muốn ' if vi else 'You want to ') + plan['goal'] + '.')
+    return '\n'.join(lines)
 
 
 def respond(engine, plan, brief):
-    """Return just one explanation or a certified design. Never pass proposed prose to the engine."""
     vi = brief['language'] == 'vi'
     family = plan['family']
-    if family in ADVICE:
-        text = ADVICE[family][2 if vi else 3]
-        text += ('\nMình chưa tạo được toàn bộ thiết kế này. Mình có thể tạo riêng phần sau.' if vi else
-                 '\nI can’t generate this whole design yet. I can generate this part separately.')
-        network = family == 'kubernetes'
-        offer = ('Tạo VPC riêng ở Singapore' if vi else 'Create a private VPC in Singapore') if network else (
-            'Tạo S3 riêng tư ở Singapore' if vi else 'Create private S3 in Singapore')
-        brief.pop('intake', None)
-        brief['suggested_part'] = offer
-        return None, [dict(role='assistant', kind='text', text=text)]
-    # Only use reviewed copy in chat, never free-form model output.
-    choice = plan['chosen']
     i = int(not vi)
-    goal = {None: ('đánh giá model và quản lý phiên bản', 'evaluate models and manage releases'),
-            'ready': ('đánh giá model có sẵn theo lịch', 'evaluate a ready model on a schedule'),
-            'fine_tune': ('huấn luyện, đánh giá và duyệt model', 'train, evaluate and approve a model')}[choice][i]
-    lines = [('Mình hiểu là bạn muốn ' if vi else 'You want to ') + goal + '.',
-             ('Cần có S3 để lưu dữ liệu và CloudWatch để theo dõi lỗi.' if vi else
-              'S3 stores data and CloudWatch tracks errors.')]
+    lines = explain(plan, vi).splitlines()
+    choice = plan['chosen']
+    if family != 'llmops' or not choice and plan['question'] != 'model_source':
+        brief.pop('intake', None)
+        if plan['reason'] == 'public':
+            region = next((f['value'] for f in plan['facts'] if f['name'] == 'region'), None)
+            if region:
+                part = 'S3' if family == 'private_s3' else 'EC2'
+                brief['suggested_part'] = (f'Tạo {part} riêng tư ở ' if vi else f'Create a private {part} in ') + REGIONS.get(region, region)
+        if family in ADVICE and plan['parts']:
+            region = next(f['value'] for f in plan['facts'] if f['name'] == 'region')
+            part = 'VPC' if family == 'kubernetes' else 'S3'
+            brief['suggested_part'] = (f'Tạo {part} riêng tư ở ' if vi else f'Create a private {part} in ') + REGIONS.get(region, region)
+        if plan['reason'] == 'public' and family == 'private_s3':
+            prefix = ('Danh mục AWS hiện chưa hỗ trợ: S3 công khai.' if vi else
+                      'The current AWS catalog does not support: public S3 access.')
+            return None, [dict(role='assistant', kind='error', error=dict(
+                code='UNSUPPORTED_REQUIREMENT', message=prefix + ' ' + ' '.join(lines)))]
+        return None, [dict(role='assistant', kind='text', text='\n'.join(lines))]
+    goal = plan['goal']
     steps = dict(missing=plan['missing'], ambiguous=[], blocked=[], need=dict(label=goal, ids=[]),
                  choice=dict(id=None, label='LLMOps', reason=''))
     readiness = {}
@@ -191,13 +307,19 @@ def respond(engine, plan, brief):
                   ['Use a ready model on Amazon Bedrock', 'Fine-tune your own with Amazon SageMaker AI'])
         question = dict(id='model_source', prompt=('Bạn dùng model có sẵn hay tự fine-tune?' if vi else
                         'Use a ready model or fine-tune your own?'), reason='',
-                        options=[dict(label=label, value=label, recommended=j == 0, description=DESIGNS[c['design']][1+i])
-                                 for j, (label, c) in enumerate(zip(labels, plan['candidates']))])
+                        options=[dict(label=label, value=label, recommended=False, description=DESIGNS[c['design']][1+i])
+                                 for label, c in zip(labels, plan['candidates'])])
+        if plan['reason'] == 'unsure':
+            question['prompt'] = 'Dùng sẵn hay học thêm?' if vi else 'Ready or train further?'
+            label = 'Chọn giúp mình' if vi else 'Choose for me'
+            question['options'].append(dict(label=label, value=label, recommended=False, description=''))
         readiness.update(status='NEEDS_INPUT', question=question)
         return dict(question=question), [dict(role='assistant', kind='question', question=question, overview=lines)]
     readiness.update(status='READY')
     service = 'Amazon Bedrock' if choice == 'ready' else 'Amazon SageMaker AI'
     lines.append(('Chọn ' + service + ' vì ' if vi else 'Choose ' + service + ' because ') + DESIGNS[choice][1+i] + '.')
+    if plan['reason'] == 'delegated':
+        lines.append('Mình chọn model có sẵn giúp bạn.' if vi else 'I chose the ready model for you.')
     steps['choice'].update(label=service, reason=lines[-1])
     text = 'LLMOps ' + choice + ' us-east-1'
     result = engine.prepare_design(dict(text=text, reply_language=brief['language']))

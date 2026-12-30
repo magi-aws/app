@@ -309,7 +309,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
           <small>{vi ? 'Phổ biến, nhiều tài liệu. Chọn cái này nếu bạn chưa biết.' : 'Widely documented. Choose this if unsure.'}</small></button>
         <button aria-pressed={cloud && card.cloudformation} disabled={!card.cloudformation} onClick={() => choose(true)} aria-label="CloudFormation">CloudFormation<small>{vi ? 'Công cụ của riêng AWS.' : 'AWS’s own tool.'}</small></button>
       </div>}
-      {card.llmops && <small>{vi ? 'Chỉ có Terraform. Thiết kế này chưa hỗ trợ CloudFormation.' : 'Terraform only. CloudFormation is unavailable for this design.'}</small>}
+      {card.llmops && <small>{vi ? 'Gói dùng N. Virginia (us-east-1) vì cấu hình model và lịch đã cố định ở vùng này. Chỉ có Terraform. Thiết kế này chưa hỗ trợ CloudFormation.' : 'The package uses N. Virginia (us-east-1) because its model and schedule are configured for that Region. Terraform only. CloudFormation is unavailable for this design.'}</small>}
       {!card.llmops && !card.cloudformation && <small>{vi ? 'Thiết kế này hiện chỉ có bản Terraform.' : 'This design is currently available in Terraform only.'}</small>}
       <button className="button primary" onClick={() => send(vi ? 'Tạo code' : 'Create the code')}>
         <Icon name="code" size={16} />{vi ? 'Tạo code' : 'Create the code'}</button>

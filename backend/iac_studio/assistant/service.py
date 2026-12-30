@@ -313,11 +313,19 @@ class AssistantService:
             brief.pop('suggested_part', None)
             pending_model = draft.get('question', {}).get('id') == 'model_source'
             plan, usage = plan_model.make(state['messages'], brief['language'], state.get('plan'), pending_model,
-                                          None if confirming or form else self.planner, self.repository)
+                                          None if confirming or form else self.planner, self.repository,
+                                          next(iter(profile.get('preferences', {}).get('preferred_regions', [])), None))
             changes['plan'] = plan
             route['plan'] = usage
-            special = not (form or attachments or confirming or run or 'Multi-region architecture' in brief.get('unsupported', [])) and (
-                pending_model or request_plan.classify(body['text']) in {*request_plan.ADVICE, 'llmops'})
+            first_question = not previous_brief and (
+                plan['reason'] == 'regions' and plan['family'] in ('isolated_network', 'private_s3', 'isolated_ec2') or
+                plan['reason'] == 'purpose' and not brief.get('unsupported') and '?' not in body['text'] or
+                plan['family'] == 'isolated_network' and plan['question'] == 'region' and
+                any(f['name'] == 'subnets' for f in plan['facts']))
+            special = not (form or attachments or confirming or run) and (
+                plan['family'] in {*request_plan.ADVICE, 'llmops'} or
+                plan['reason'] in ('two', 'personal', 'mining', 'refuse', 'outside', 'greeting', 'public') or
+                first_question and not topics.identify(body['text']))
             # Resolve known questions before intake or component edit proposals.
             topic = topics.identify(body['text']) if not form else None
             if topic and not previous_brief and app_plan.describes(body['text']) and not app_plan.technical(body['text']):
@@ -349,7 +357,7 @@ class AssistantService:
                     r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                 response = ('Bấm Tạo code để nhận gói Terraform.' if vi else
                             'Press Create the code to get the Terraform package.')
-            if special and not (llmops and response) and plan['family'] in {*request_plan.ADVICE, 'llmops'}:
+            if special and not (llmops and response and topic != 'outside'):
                 changes['draft'], replies = request_plan.respond(self.tools.engine, plan, brief)
                 route.update(action='prepare' if plan['family'] == 'llmops' else 'advise')
             elif response:
@@ -366,7 +374,7 @@ class AssistantService:
                 draft = draft.get('planner', draft)
                 brief['intake'] = previous
                 brief['language'] = previous_brief['language']
-                changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
+                changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'], plan)
                 route.update(action='prepare')
             elif confirming:
                 if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
@@ -448,10 +456,12 @@ class AssistantService:
                         not draft and not previous_brief.get('unsupported') or draft.get('offer')
                         or draft.get('network')):
                     network = design.prepare_network(self.tools.engine, body['text'], draft, brief, state['messages'])
-                if not (draft or run or attachments) and app_plan.starts(
+                view_only = (plan['reason'] == 'view' and any(f['name'] == 'guest' for f in plan['facts'])
+                             and not app_plan.technical(body['text']) and not previous)
+                if not (draft or run or attachments) and (view_only or app_plan.starts(
                         body['text'], form, previous.get('readiness', {}).get('question'),
-                        opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT')):
-                    changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
+                        opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT'))):
+                    changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'], plan)
                     route.update(action='prepare')
                     summary = None
                 elif network:

@@ -37,3 +37,33 @@ test('LLMOps choice generates the confirmed package and explains its limits', as
   await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
   await page.getByText(/depends on usage/).first().waitFor();
 });
+
+test('LLMOps respects a withdrawn choice after reload and asks before changing Region', async t => {
+  const fixture = await startBrowserFixture();
+  t.after(() => fixture.close());
+  const page = await fixture.browser.newPage({ locale: 'vi' });
+  page.setDefaultTimeout(12000);
+  await page.goto(fixture.baseURL);
+  const input = page.locator('.survey input').first();
+  await input.fill('Mình cần LLMOps');
+  await input.press('Enter');
+  await page.getByText(/Bạn dùng model có sẵn hay/).waitFor();
+  const composer = page.locator('#message');
+  await composer.fill('Bạn chọn giúp mình');
+  await composer.press('Enter');
+  await page.locator('.design-card').waitFor();
+  await page.reload();
+  await page.locator('.design-card').waitFor();
+  await composer.fill('Khoan, đừng tự chọn');
+  await composer.press('Enter');
+  await page.getByText('Mình sẽ để bạn chọn.').waitFor();
+  assert.equal(await page.locator('.design-card').count(), 0);
+
+  const tokyo = await fixture.browser.newPage({ locale: 'en' });
+  await tokyo.goto(fixture.baseURL);
+  const idea = tokyo.locator('.survey input').first();
+  await idea.fill('Build LLMOps with a ready model in Tokyo');
+  await idea.press('Enter');
+  await tokyo.getByText(/only available in N. Virginia/).waitFor({ timeout: 12000 });
+  assert.equal(await tokyo.locator('.design-card').count(), 0);
+});
