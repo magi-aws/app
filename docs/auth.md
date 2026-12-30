@@ -1,11 +1,34 @@
-# Optional Supabase Auth
+# Sign-in
+
+MAGI supports Amazon Cognito (used by the public site) and Supabase. Sign-in is off by default.
+
+## Amazon Cognito
+
+1. Create a stack from `infra/aws/identity-public.yml`. Its outputs are not secrets.
+2. Start the backend with:
+
+```dotenv
+IAC_AUTH_PROVIDER=cognito
+IAC_COGNITO_POOL_ID=<PoolId>
+IAC_COGNITO_CLIENT_ID=<ClientId>
+IAC_COGNITO_DOMAIN_PREFIX=<DomainPrefix>
+IAC_COGNITO_GOOGLE=1   # only when the stack was given a Google client
+```
+
+Cognito hosts the sign-up, sign-in and password pages; MAGI never sees a password. The backend checks
+each access token against the pool's public keys, so it needs no AWS credentials. Each person can only
+open their own conversations. Members of the `admins` group can open the admin app.
+
+`infra/aws/identity.yml` is the invite-only variant with required MFA.
+
+## Supabase
 
 The backend verifies access tokens and enforces ownership/roles. It currently has no
 login/refresh endpoint or HttpOnly-cookie session store: refresh-token lifecycle is
 owned by the frontend Supabase SDK. Chat `conversation_id` and login sessions are
 separate identifiers. See [local stack verification](local-stack-verification.md).
 
-## Enable or disable
+### Enable or disable
 
 Auth defaults to `IAC_AUTH_PROVIDER=disabled`. This keeps local development and the
 existing API-token mode available; no Supabase client is created and no Supabase
