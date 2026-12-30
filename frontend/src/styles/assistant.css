@@ -140,6 +140,7 @@
 .survey progress::-webkit-progress-bar { background: var(--line); }
 .survey progress::-webkit-progress-value { background: var(--primary); }
 .survey p, .design-card p { color: var(--muted); margin-block: var(--sm); }
+.design-card p { white-space: pre-line; }
 .survey-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: var(--sm); margin-top: var(--sm); }
 .survey fieldset:only-of-type .survey-options { grid-template-columns: 1fr; margin-top: var(--lg); }
 .survey-options .starter-prompt { padding: var(--sm) var(--md); cursor: pointer; }

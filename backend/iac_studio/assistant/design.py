@@ -42,6 +42,8 @@ def card(draft, version, vi):
     if spec.get('default_page'):
         services.insert(0, 'Amazon CloudFront')
         settings.extend(['HTTPS', spec['default_page']])
+    if draft.get('network'):
+        settings.append(draft['reason'])
     region = spec['region']
     return dict(revision=version, services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
@@ -73,11 +75,11 @@ def revise(draft, text):
         return dict(text=task.strip(), answers=[a for a in answers if a['question_id'] not in fields])
 
 
-def prepare(engine, draft, brief, messages, topic=None):
+def prepare(engine, draft, brief, messages, topic=None, result=None):
     intake = brief['intake']
     record = intake['steps']
     vi = brief['language'] == 'vi'
-    result = engine.prepare_design(dict(**draft, reply_language=brief['language'], default_topic=topic))
+    result = result or engine.prepare_design(dict(**draft, reply_language=brief['language'], default_topic=topic))
     readiness = intake['readiness']
     readiness.pop('question', None)
     record.update(gap=None, missing=[])
@@ -155,3 +157,89 @@ def form_inputs(draft, text, form=None):
         answers = [a for a in answers if a['question_id'] != field['id']]
         answers.append(answer)
     return dict(text=draft['text'], answers=answers)
+
+
+def prepare_network(engine, text, draft, brief, messages):
+    """Let the engine decide whether the request belongs to the network composer."""
+    if engine.mode == 'disabled':
+        return
+    topic = None
+    inputs = dict(text=text)
+    if draft.get('question'):
+        question = draft['question']
+        inputs = dict(text=draft['text'], answers=list(draft['answers']))
+        if default_command(text):
+            topic = question['id']
+        else:
+            value = next((o['value'] for o in question['options'] if text == o['label']), text)
+            inputs['answers'] = [a for a in inputs['answers'] if a['question_id'] != question['id']]
+            inputs['answers'].append(dict(question_id=question['id'], value=value))
+    elif not re.search(r'\b(?:ec2|nat|servers?|may chu|lambda|fargate|peering|sagemaker)\b', normal(text)):
+        return
+    result = engine.prepare_design(dict(**inputs, reply_language=brief['language'], default_topic=topic,
+                                        network_only=True))
+    if not result:
+        return
+    record = brief['intake']['steps']
+    record.update(ambiguous=[], blocked=[], insists=False)
+    record.pop('survey', None)
+    record['choice'].update(label='VPC', reason='VPC', rejected=[])
+    if 'unsupported' in result:
+        record.update(missing=['design'], gap=None)
+        readiness = brief['intake']['readiness']
+        readiness.pop('question', None)
+        readiness.update(status='CAPABILITY_GAP')
+        return dict(offer=result['offer'], text=text), [dict(role='assistant', kind='text', text=result['unsupported'])]
+    result, replies = prepare(engine, inputs, brief, messages, topic, result)
+    if result:
+        result['network'] = True
+    if not result or 'design' not in result:
+        return result, replies
+    vi = brief['language'] == 'vi'
+    brief.update(unsupported=[], mode='supported_generation')
+    rows = result['design']['requirements']['blueprint']['resources']
+    subnets = [r['properties'] for r in rows if r['type'] == 'ec2.subnet']
+    servers = sum(r['type'] == 'ec2.instance' for r in rows)
+    zones = len(subnets) // 2
+    kinds = {r['type']: r['properties'] for r in rows}
+    nat = sum(r['type'] == 'ec2.nat_gateway' for r in rows)
+    services = ['VPC ' + rows[0]['properties']['cidr_block']]
+    if nat:
+        services.append(f'{nat} × NAT gateway')
+    if servers:
+        vm = kinds['ec2.instance']
+        size = vm.get('instance_type', 't3.micro')
+        if disk := vm.get('root_block_device'):
+            size += f", {disk['volume_size']} GiB"
+        services.append(f'{servers} × EC2 ({size})')
+    lb = kinds.get('elbv2.load_balancer')
+    if lb:
+        target = kinds['elbv2.target_group']
+        access = ('nội bộ' if vi else 'internal') if lb['internal'] else ('công khai' if vi else 'public')
+        services.append(f"Application Load Balancer ({access}) · HTTP 80 → {target['port']} · {target['health_check'][0]['path']}")
+    db = 'rds.instance' in kinds
+    if db:
+        services.append('RDS PostgreSQL · Secrets Manager · ' + ('sao lưu 7 ngày' if vi else '7 days of backups'))
+    result['spec']['resources'] = services
+    result['reason'] = ' · '.join(s.get('availability_zone', f'Zone {i+1}') + ' — ' + s['cidr_block'] +
+                                  ', ' + subnets[i+zones]['cidr_block'] for i, s in enumerate(subnets[:zones]))
+    lines = []
+    paid = ', '.join(name for name, present in [('NAT', nat), ('ALB', lb), ('EC2', servers), ('RDS', db)] if present)
+    if paid:
+        lines.append(paid + (' tính phí theo giờ, cả ngày.' if vi else ' incur hourly charges around the clock.'))
+    if nat == 1 and zones > 1:
+        lines.append('NAT chung hỏng thì mọi máy mất đường ra Internet.' if vi else
+                     'If the shared NAT fails, all private subnets lose internet access.')
+    if lb and not lb['internal']:
+        lines.append('Trang dùng HTTP, chưa có HTTPS.' if vi else 'Public HTTP has no HTTPS yet.')
+    if servers == 1:
+        lines.append('Chỉ có một máy, chưa có máy dự phòng.' if vi else 'A single server has no failover.')
+    if parts := result['spec'].get('leftovers'):
+        lines.append(('Mình chưa hiểu phần này: ' if vi else 'I didn’t understand this part: ') +
+                     ' · '.join(f'«{p}»' for p in parts))
+    if servers:
+        route = (('Máy riêng gọi ra qua cổng 443.' if vi else 'Private servers allow outbound TCP 443.')
+                 if nat else ('Máy riêng không có đường ra Internet.' if vi else 'Private servers have no internet route.'))
+        result['reason'] += ' · ' + route
+    result['notice'] = '\n'.join(lines)
+    return result, replies

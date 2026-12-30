@@ -406,7 +406,16 @@ class AssistantService:
                     schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
                     proposal = component_proposal(getattr(self.router, "model", None), body["text"],
                         {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-                if draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
+                network = None
+                if not (run or attachments or design.confirms(body['text'])) and (
+                        not draft and not previous_brief.get('unsupported') or draft.get('offer')
+                        or draft.get('network')):
+                    network = design.prepare_network(self.tools.engine, body['text'], draft, brief, state['messages'])
+                if network:
+                    changes['draft'], replies = network
+                    route.update(action='prepare')
+                    summary = None
+                elif draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                     changes['draft'] = draft
                     record['missing'] = []
                     replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'

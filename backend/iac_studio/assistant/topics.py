@@ -269,6 +269,8 @@ def answers(state, run, vi):
 
 
 def suggest(state, run, vi):
+    if offer := (state.get('draft') or {}).get('offer'):
+        return [dict(id='network_offer', group='chat', label=offer, parts={})]
     draft = state.get('draft') or {}
     ready = draft.get('design')
     intake = state.get('brief', {}).get('intake', {})
