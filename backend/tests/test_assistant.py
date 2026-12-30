@@ -166,9 +166,9 @@ class AssistantTests(unittest.TestCase):
         self.assertIn('What does', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'Trang giới thiệu công ty dùng Node.js')
         state = self.send(state, 'Tokyo')
-        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+        self.assertIn('Mỗi ngày', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 't3.small')
-        self.assertIn('Website của bạn', state['messages'][-1]['question']['prompt'])
+        self.assertIn('Bạn đã viết', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is the difference?')
         state = self.send(state, 'Chuẩn bị server trước / prepare server')
         reply = state['messages'][-1]['text']

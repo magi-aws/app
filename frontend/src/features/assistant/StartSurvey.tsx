@@ -129,7 +129,7 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
   const fields = (catalog?.map(item => item.id) ?? survey?.missing?.slice()
     ?? (survey?.next ? [survey.next] : paths[index]?.slice() ?? ['start'])) as Field[];
   const start = fields[0] === 'start';
-  const recommended = (field: Field) => catalog ? question(field)?.options?.find(item => item.recommended)?.label
+  const recommended = (field: Field) => catalog ? question(field)?.options?.find(item => item.recommended || item.fallback)?.label
     : labels(field)[0];
   const packed = (field: Field) => survey?.questions?.find(row => row.field === field);
   const prompt = (field: Field) => packed(field)?.prompt ?? (field === 'region' && (index === 2 || survey?.goal === 'files')
@@ -228,7 +228,7 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
             const exampleLine = (i === 0 && row?.example || examples[field]?.[vi ? 0 : 1][labels(field).indexOf(label)]) ?? question(field)?.options?.[i]?.description;
             const quiet = label === other || label === unsure;
             if (field === 'start') return <button type="button" key={label} data-choice aria-label={label} className="starter-prompt"
-              onClick={() => setAnswers({ start: [label] })}><Icon name={icons[i]} size={21} /><span>{label}<small>{exampleLine}</small></span></button>;
+              onClick={() => i === 1 ? send(label, [{field: 'start', ids: ['app'], custom: '', chosen_by_magi: false}]) : setAnswers({ start: [label] })}><Icon name={icons[i]} size={21} /><span>{label}<small>{exampleLine}</small></span></button>;
             const checked = selected.includes(label);
             return <label className={quiet ? "quiet" : "starter-prompt"} key={label}>
               <input type={multi ? 'checkbox' : 'radio'} name={field} checked={checked} onChange={() => {
@@ -237,7 +237,7 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
                 setAnswers({ ...answers, [field]: items });
               }} />
               <span><span>{label}</span>
-                {label === recommended(field) && (catalog || field === 'recovery') && <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>}
+                {question(field)?.options?.[i]?.recommended && <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>}
                 <small>{exampleLine}</small>
               </span>
             </label>;

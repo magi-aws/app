@@ -39,18 +39,23 @@ def intake_question(readiness, prompt, vi):
         'application': [('Chưa rõ' if vi else 'Still deciding', 'Chưa rõ' if vi else 'Still deciding',
                          'Chọn ứng dụng sau.' if vi else 'Choose the app later.'),
                         ('WordPress', 'Blog (WordPress)', 'Nếu bạn dùng WordPress.' if vi else 'If you use WordPress.')],
-        'size': [('t3.micro', 'Nhỏ (t3.micro)' if vi else 'Small (t3.micro)', 'Web ít khách.' if vi else 'For light traffic.'),
-                 ('t3.small', 'Vừa (t3.small)' if vi else 'Medium (t3.small)', 'Cần thêm bộ nhớ.' if vi else 'For more memory.'),
-                 ('t3.medium', 'Lớn (t3.medium)' if vi else 'Large (t3.medium)', 'Ứng dụng nặng.' if vi else 'For demanding apps.')],
+        'size': [('t3.micro', 'Dưới khoảng 100 người mỗi ngày' if vi else 'Under about 100 people daily', 'Web ít khách.' if vi else 'For light traffic.'),
+                 ('t3.small', 'Vài trăm đến vài nghìn' if vi else 'Hundreds to a few thousand', 'Cần thêm bộ nhớ.' if vi else 'For more memory.'),
+                 ('t3.medium', 'Nhiều hơn hoặc tăng đột biến' if vi else 'More or sudden peaks', 'Ứng dụng nặng.' if vi else 'For demanding apps.')],
         'delivery': [('Chuẩn bị máy chủ' if vi else 'Prepare server', 'Cài web sau' if vi else 'Install later',
                       'Máy chủ HTTP công khai.' if vi else 'Prepare a public HTTP server.'),
-                     ('Docker', 'Gói có sẵn (Docker)' if vi else 'Existing package (Docker)',
+                     ('Docker', 'Đã đóng gói để chạy' if vi else 'Already packaged to run',
                       'Khi đã có gói công khai.' if vi else 'If you have a public image.')],
     }
     topic = ('website_' if readiness['checked_profile'] == 'web_server' else '') + field
     options = [dict(value=value, label=label, description=description) for value, label, description in cards[field]]
     if all(c['status'] != 'INVALID' for c in readiness['checks']):
-        options[0]['recommended'] = True
+        # A fallback is used only on explicit delegation. Facts never receive a badge.
+        fallback = {'application': 'Chưa rõ' if vi else 'Still deciding', 'region': 'Singapore',
+                    'size': 't3.micro', 'delivery': 'Chuẩn bị máy chủ' if vi else 'Prepare server'}
+        for option in options:
+            if option['value'] == fallback[field]:
+                option['fallback'] = True
     return dict(id=topic, options=options, prompt=prompt, reason='')
 
 

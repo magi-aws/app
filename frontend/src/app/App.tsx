@@ -1,5 +1,6 @@
 import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
 import type { FormAnswer } from '../lib/api';
+import { AppQuestions } from '../features/assistant/AppQuestions';
 import { DesignCard, StartSurvey, answeredQuestions } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
@@ -426,8 +427,9 @@ function AssistantWorkspace() {
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
-              {!busy && !processing && !error && form && <StartSurvey key={conversation?.version} catalog={form}
-                storageKey={draftKey} send={send} />}
+              {!busy && !processing && !error && form && (form[0]?.selected || form[0]?.id === 'plan'
+                ? <AppQuestions key={conversation?.version} fields={form} storageKey={draftKey + '.' + conversation?.version} send={send} />
+                : <StartSurvey key={conversation?.version} catalog={form} storageKey={draftKey} send={send} />)}
               {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
                 send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               <Suggestions group="chat" send={label => void send(label, undefined, [])} />

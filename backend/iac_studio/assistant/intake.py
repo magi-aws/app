@@ -283,7 +283,7 @@ class IntakeGraph:
             decision = Decision('answer', source='policy')
         elif context.get('default_command'):
             card = state['previous_brief']['intake']['readiness']['question']
-            if any(o.get('recommended') for o in card['options']):
+            if any((o.get('recommended') or o.get('fallback')) for o in card['options']):
                 spec = state['spec']
                 request = '\n'.join([spec['goal'], *(f['quote'] for f in spec['facts'])])
                 decision = Decision('generate', task_request=request, source='policy', diagnostic='DEFAULT_INTAKE')

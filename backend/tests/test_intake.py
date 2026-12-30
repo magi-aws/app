@@ -248,7 +248,7 @@ class IntakeTests(unittest.TestCase):
                                           assessment=assessment('private_s3')))
         state = self.service.create({'text': 'Create private S3 for backups.'})
         card = state['messages'][-1]['question']
-        self.assertEqual(['Singapore'], [o['value'] for o in card['options'] if o.get('recommended')])
+        self.assertEqual([], [o['value'] for o in card['options'] if o.get('recommended')])
         state = self.send(state, 'you decide')
         self.assertEqual('SUCCEEDED', state['run']['status'])
         self.assertEqual(1, model.generate.call_count)

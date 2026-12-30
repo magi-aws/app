@@ -111,7 +111,7 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
               aria-label={[reply(option.label), option.recommended && reply('Default')].filter(Boolean).join(', ')}
               aria-description={option.description ? reply(option.description) : undefined}
               onClick={() => onReply(option.value)}><span>{reply(option.label)}{option.recommended && <strong className="default-badge">{reply('Default')}</strong>}</span>{option.description && <small>{reply(option.description)}</small>}</button>)}
-            {message.question.options.some(option => option.recommended) &&
+            {message.question.options.some(option => option.recommended || option.fallback) &&
               ['Choose for me', 'Use defaults for the rest'].map(action =>
                 <button className="delegate" type="button" key={action}
                   onClick={() => onReply(reply(action))}>{reply(action)}</button>)}

@@ -192,3 +192,19 @@
 .design-card .survey-actions .primary { flex: 1 0 100%; justify-content: center; min-height: 40px; border-radius: 999px; }
 .suggestions { display: flex; flex-flow: row wrap; gap: var(--sm); }
 .suggestions .button { width: auto; border-radius: 999px; }
+
+.app-facts { display: flex; flex-wrap: wrap; gap: var(--sm); }
+.app-facts summary { cursor: pointer; padding: 5px 10px; border-radius: var(--radius); background: var(--accent-soft); }
+.app-questions.survey-form { padding: var(--md); }
+.app-questions.survey-form fieldset { margin-top: var(--sm); }
+.app-questions.survey-form h2 { font-size: 16px; }
+.app-questions.survey-form p { margin: 2px 0; }
+.app-questions.survey-form .survey-options { margin: 0; }
+.app-questions.survey-form .quiet { grid-column: auto; }
+.plan-options.survey-form .survey-options label { border: 1px solid var(--line); align-items: flex-start; padding: var(--md); }
+.plan-options.survey-form .survey-options small { display: block; margin: var(--sm) 0 0; }
+.plan-options.survey-form fieldset:only-of-type .survey-options { grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap: var(--sm); }
+@media (max-width: 540px) {
+  .app-questions.survey-form .survey-options, .app-questions.survey-form fieldset:only-of-type .survey-options { grid-template-columns: 1fr; }
+}
+.design-card p { white-space: pre-line; }

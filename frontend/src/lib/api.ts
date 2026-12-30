@@ -41,10 +41,13 @@ interface RunState {
 
 export interface Question {
   fields?: Question[];
+  selected?: string[];
+  confirmed?: boolean;
+  inferred?: boolean;
   id: string;
   prompt: string;
   reason: string;
-  options: { label: string; value: string; description?: string; recommended?: boolean }[];
+  options: { label: string; value: string; description?: string; recommended?: boolean; fallback?: boolean }[];
 }
 
 export interface Check {

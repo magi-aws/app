@@ -20,7 +20,7 @@ async function chat(t, text, dark = false) {
   await send(text);
   const options = page.getByLabel('Suggested answers');
   await options.waitFor();
-  assert.equal(await options.locator('.default-badge').count(), (await options.locator('fieldset').count()) || 1);
+  assert.equal(await options.locator('.default-badge').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   return { page, send, options };
 }
@@ -47,7 +47,7 @@ test('choose one and then remaining website defaults by keyboard in Vietnamese',
   await capture(page, 'website-vi');
   const defaults = options.getByRole('radio', { name: /Not sure, choose for me/ });
   await defaults.first().press('Space');
-  await options.getByRole('radio', { name: /t3.micro.*Suggested/ }).waitFor();
+  await options.getByRole('radio', { name: /t3.micro/ }).waitFor();
   await capture(page, 'size-vi');
   await defaults.nth(1).press('Space');
   await defaults.nth(2).press('Space');

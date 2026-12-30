@@ -15,7 +15,7 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from . import design, forms, topics
+from . import app_plan, design, forms, topics
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
 from .steps import previous_reply, summary as decision_summary
@@ -306,6 +306,8 @@ class AssistantService:
         try:
             # Resolve known questions before intake or component edit proposals.
             topic = topics.identify(body['text']) if not form else None
+            if topic and not previous_brief and app_plan.describes(body['text']) and not app_plan.technical(body['text']):
+                topic = None  # A first message about someone's work is not a glossary question.
             previous = previous_brief.get('intake', {})
             response = None
             if topic and (draft or run or topic in topics.GLOSSARY or previous.get('steps', {}).get('survey')):
@@ -331,6 +333,11 @@ class AssistantService:
                     brief.pop('intake', None)
                 replies = [self._reply(response)]
                 route.update(action='advise', topic=topic)
+            elif 'app' in draft:
+                brief['intake'] = previous
+                brief['language'] = previous_brief['language']
+                changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
+                route.update(action='prepare')
             elif confirming:
                 if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
                     raise RequestError(409, 'ACTION_UNVERIFIED', 'Reconcile the previous generation first.')
@@ -411,7 +418,13 @@ class AssistantService:
                         not draft and not previous_brief.get('unsupported') or draft.get('offer')
                         or draft.get('network')):
                     network = design.prepare_network(self.tools.engine, body['text'], draft, brief, state['messages'])
-                if network:
+                if not (draft or run or attachments) and app_plan.starts(
+                        body['text'], form, previous.get('readiness', {}).get('question'),
+                        first=not previous and not understanding and decision.diagnostic in (None, 'CONTEXT')):
+                    changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
+                    route.update(action='prepare')
+                    summary = None
+                elif network:
                     changes['draft'], replies = network
                     route.update(action='prepare')
                     summary = None
@@ -585,11 +598,13 @@ class AssistantService:
         self._cite(replies, route, attachments, run, vi)
         if brief.get('intake'):
             steps = brief['intake'].get('steps', {})
-            scores = steps.get('survey', {}).get('scores', {})
+            scores = steps.get('parts') or steps.get('survey', {}).get('scores', {})
             route['scores'] = {'questions': scores, 'chips': {
                 row['group'] + '.' + row['id']: row['parts']
                 for row in topics.suggest({**state, **changes, 'messages': state['messages'] + replies}, run, vi)}}
             steps['scores'] = route['scores']
+            if route.get('topic') and body['text'] in topics.TOPICS.get(topic, ())[:2]:
+                route['clicked'] = topic
             if form:
                 route['unknown'] = [key for key, (ids, _, chosen) in form.items() if chosen or ids == ['unknown']]
             if body['text'] in ('Bỏ qua, để mình gõ', "Skip, I'll type"):

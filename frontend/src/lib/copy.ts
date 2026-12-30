@@ -60,6 +60,7 @@ export function errorCopy({ code, message, status }: RunError & { status?: numbe
 export function messageCopy(message: ChatMessage, t: Translate = (value) => value, locale = 'en-US') {
   if (message.role === 'user' || message.kind === 'text') return message.text;
   if (message.kind === 'question') {
+    if (message.question.fields?.length) return message.question.fields.filter(q => !q.confirmed).map(q => q.prompt).join('\n');
     const wording = !message.language && questions[message.question.id];
     return wording ? wording.map((value) => t(value)).join('\n\n') : [message.question.prompt, message.question.reason].filter(Boolean).map((value) => t(value!)).join('\n\n');
   }

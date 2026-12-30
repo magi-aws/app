@@ -38,7 +38,7 @@ class NetworkChatTests(unittest.TestCase):
     def test_balancer_and_postgres(self):
         state = self.service.create({'text': 'ALB with two private EC2 in 2 zones and RDS PostgreSQL in Tokyo'})
         question = state['messages'][-1]['question']
-        self.assertEqual(['public'], [o['value'] for o in question['options'] if o['recommended']])
+        self.assertEqual([], [o['value'] for o in question['options'] if o['recommended']])
         state = self.reply(state, 'Internal only')
         self.assertIn('hourly', state['card']['notice'])
         for word in ('internal', 'Secrets Manager', '7 days'):
@@ -67,6 +67,9 @@ class NetworkChatTests(unittest.TestCase):
         state = self.reply(state, button['label'])
         self.assertEqual('network_access', state['messages'][-1]['question']['id'])
         state = self.reply(state, 'default')
+        self.assertEqual('network_access', state['messages'][-1]['question']['id'])
+        self.assertIsNone(state['card'])
+        state = self.reply(state, 'public')
         state = self.reply(state, '2 zones')
         if not state['card']:
             state = self.reply(state, 'default')

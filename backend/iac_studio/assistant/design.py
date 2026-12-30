@@ -3,6 +3,7 @@ import re
 
 from .brief import REGIONS, regions_in
 from .choices import default_command
+from .planning import RATES, estimate
 from .survey import notice
 from .steps import engine_reply
 from .text import normal
@@ -103,6 +104,9 @@ def prepare(engine, draft, brief, messages, topic=None, result=None):
                   'A read-only site needs no always-on server.')
         warning = ('Mẫu này mới có bản Terraform, chưa có CloudFormation.' if vi else
                    'Terraform only. CloudFormation is unavailable for this template.')
+        if result['spec']['region'] in RATES:
+            cost = estimate(dict(region=result['spec']['region'], components=['static_site']), vi)
+            warning = '\n'.join([reason, cost, warning])
     if 'delivery' in result['spec']:
         warning += (' Cỡ máy này là mức khởi đầu, chạy thật rồi mới biết có đủ không.' if vi else ' Test actual traffic before relying on this size.')
     return dict(text=draft['text'], answers=result['design']['answers'], reason=reason, notice=warning, **result), []
@@ -152,7 +156,7 @@ def form_inputs(draft, text, form=None):
         if not value or (not option and part != value):
             return
         answer = dict(question_id=field['id'], value=option['value'] if option else value)
-        if part != value and option.get('recommended'):
+        if part != value and (option.get('recommended') or option.get('fallback')):
             answer['default'] = True
         answers = [a for a in answers if a['question_id'] != field['id']]
         answers.append(answer)

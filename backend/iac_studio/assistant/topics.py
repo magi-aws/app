@@ -265,6 +265,27 @@ def answers(state, run, vi):
         put('region', f"{definition('region', True)} Của bạn đang đặt ở {region}.", f"{definition('region', False)} Yours is {region}.")
     if not size and not spec and (survey.get('goal') == 'server' or 'website' in draft.get('text', '').lower()):
         put('cost', 'Bạn trả theo giờ máy bật, cộng tiền ổ đĩa. Tắt máy thì vẫn tính tiền ổ đĩa.', 'You pay for running hours and storage. Disk charges continue when stopped.')
+    if record.get('app') and not draft and (run or {}).get('requirements', {}).get('profile') == 'blueprint':
+        put('https', 'Mẫu thử chỉ có HTTP. Trước khi nhận dữ liệu thật, thêm chứng chỉ ACM cho tên miền và cấu hình HTTPS trên ALB.',
+            'The test template only has HTTP. Add an ACM certificate for your domain and configure HTTPS on the ALB before sending real data.')
+        put('next', 'Máy riêng chưa có đường ra Internet. Chuẩn bị sẵn ứng dụng trong AMI hoặc thêm NAT để tải phần mềm.',
+            'Private instances have no internet route. Package your app in an AMI or add NAT to download software.')
+        if record.get('estimate'):
+            result['cost'] = record['estimate']
+        needs = record['app'].get('needs', [])
+        if 'uploads' in needs:
+            put('share', 'Giữ kho S3 riêng tư. Tạo liên kết có thời hạn cho từng tệp cần gửi.',
+                'Keep S3 private. Create a presigned URL with a short expiry for each file you share.')
+            put('access', 'S3 chặn truy cập công khai. Chỉ cấp quyền đọc từng tệp cho người được phép.',
+                'S3 blocks public access. Grant read permission only for the specific objects each person needs.')
+        if set(needs) & {'data', 'accounts'}:
+            put('backup', 'RDS giữ bản sao lưu 7 ngày. Hãy thử khôi phục vào một cơ sở dữ liệu riêng trước khi nhận đơn thật.',
+                'RDS keeps seven days of backups. Test a restore to a separate database before taking real orders.')
+        if 'domain' in record['app'].get('priorities', []):
+            put('domain', 'Sau khi có chứng chỉ, trỏ tên miền đến ALB bằng bản ghi Alias trong Route 53.',
+                'After configuring the certificate, point a Route 53 alias record at the ALB.')
+        if 'update' in record['app'].get('priorities', []):
+            result['update'] = result.pop('next')
     return result
 
 
@@ -306,10 +327,42 @@ def suggest(state, run, vi):
         groups.update(vpc=['network'])
     if spec.get('default_page') and not ready:
         groups.update(cloudfront=['address', 'https', 'domain'], s3=['upload', 'loss'])
+    steps = intake.get('steps', {})
+    app = steps.get('app', {})
+    survey = steps.get('survey', {})
+    tags = set(app.get('priorities', []))
+    if set(app.get('needs', [])) & {'accounts','data'}:
+        tags.add('personal')
+    if survey.get('recovery') in ('prefer','required'):
+        tags.add('keep')
+    if survey.get('access') == 'shared':
+        tags.add('share')
+    if survey.get('access') == 'private':
+        tags.add('secret')
+    if app and spec.get('default_page') and not ready:
+        tags.add('publish')
+    if app and not ready and 'https' in replies and not spec.get('default_page'):
+        groups['chat'] = ['https', 'next', 'cost', 'update', 'domain']
+        if 'keep' in tags:
+            groups['chat'].append('backup')
+        if 'share' in tags:
+            groups['chat'].append('share')
+        if 'secret' in tags:
+            groups['chat'].append('access')
+        if 'short' in tags:
+            groups['chat'].append('undo')
+    boosts = {'publish': {'upload': 5}, 'personal': {'https': 12, 'backup': 6}, 'keep': {'loss': 9, 'backup': 7},
+              'money': {'cost': 5}, 'share': {'share': 9}, 'secret': {'access': 9, 'share': -20},
+              'domain': {'domain': 10}, 'update': {'update': 9}, 'short': {'cost': 5, 'undo': 4},
+              'loose': {'loss': -20, 'backup': -20}}
     rows = []
     for group, keys in groups.items():
         used = set()
         for key in keys:
+            if key == 'undo' and not tags & {'short', 'loose'}:
+                continue
+            if key in seen or replies.get(key) in said or key == 'loss' and spec.get('versioning') is True and 'keep' in tags:
+                continue
             if key not in replies or replies[key] in used:
                 continue
             used.add(replies[key])
@@ -321,6 +374,7 @@ def suggest(state, run, vi):
                          follow=w.FOLLOW - follows.index(key) if key in follows else 0,
                          recent=w.RECENT if any(word in last for word in TOPICS[key][2].split('|')) else 0,
                          seen=-w.SEEN if key in seen or replies[key] in said else 0)
+            parts.update({tag: boosts[tag][key] for tag in tags if key in boosts.get(tag, {})})
             if sum(parts.values()) >= w.MINIMUM:
                 rows.append(dict(id=key, group=group, label=label, parts=parts))
     if not ready:

@@ -69,13 +69,17 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await button('Quay lại').click();
     await button('Web hoặc app có chức năng').click();
     await shot('visitors');
-    await option('Đăng ký tài khoản').click();
+    await option('Đăng nhập và tài khoản').click();
     assert.equal(await page.locator('input[name=recovery]').count(), 0);
-    assert.ok(await page.getByRole('checkbox', { name: /Đăng ký tài khoản/ }).isChecked());
+    assert.ok(await page.getByRole('checkbox', { name: /Đăng nhập và tài khoản/ }).isChecked());
     await shot('dependent');
     await option('Nhật Bản').click();
-    await button('Gửi câu trả lời').click();
-    await page.getByText(/chưa viết code được/).first().waitFor();
+    await button('Đúng rồi, tiếp tục').click();
+    await page.getByText('Không sao, sửa sau được', { exact: true }).click();
+    await option('Dưới khoảng 100').click();
+    await option('Chưa viết').click();
+    await button('Đúng rồi, tiếp tục').click();
+    await page.getByText(/còn thiếu HTTPS/).first().waitFor();
     await shot('unsupported');
     await page.close();
 

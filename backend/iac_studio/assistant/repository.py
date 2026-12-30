@@ -349,6 +349,12 @@ class ConversationRepository:
                 state['version'] += 1
             if cache_changed:
                 state['last_run'] = run
+            if (changed or cache_changed) and run and run['status'] == 'SUCCEEDED' and state['routes']:
+                # An asynchronous run finishes after the generation route was saved.
+                from .topics import suggest
+                picks = suggest(state, run, state.get('brief', {}).get('language') == 'vi')
+                state['routes'][-1].setdefault('scores', {})['chips'] = {
+                    row['group'] + '.' + row['id']: row['parts'] for row in picks}
             if changed or cache_changed:
                 self._save(db, state, touch=changed and bool(appended))
             return state

@@ -26,12 +26,14 @@ def validate(rows, draft):
             raise error
         allowed = [o['value'] for o in catalog[key]] if catalog else OPTIONS[key]
         if (not isinstance(ids, list) or not isinstance(custom, str) or type(default) is not bool
-                or bool(ids) == bool(custom.strip()) or len(ids) > (5 if key == 'visitors' else 1)
+                or bool(ids) == bool(custom.strip()) or len(ids) > {'priorities': 9, 'visitors': 5, 'needs': 5}.get(key, 1)
                 or any(not isinstance(i, str) or i not in allowed for i in ids) or len(set(ids)) != len(ids)):
+            raise error
+        if 'app' in draft and (custom or default or len(ids) > 1 and set(ids) & {'pages','unknown'}):
             raise error
         if custom and key == 'start':
             raise error
-        if default and (key == 'start' or not ids or (catalog and not any(o.get('recommended') and o['value'] == ids[0] for o in catalog[key]))
+        if default and (key == 'start' or not ids or (catalog and not any((o.get('recommended') or o.get('fallback')) and o['value'] == ids[0] for o in catalog[key]))
                         or (not catalog and ids != [allowed[0]])):
             raise error
         result[key] = (ids, normalize_input(custom, MAX_REQUEST_LENGTH) if custom else '', default)
