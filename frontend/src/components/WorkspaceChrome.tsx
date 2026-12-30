@@ -14,10 +14,10 @@ export function statusLabel(status?: Status) {
   return 'In progress';
 }
 
-export function Sidebar({ history, busy, open, onClose, onSelect, account, collapsed, onCollapse, onSearch, onRename, onDelete }: {
+export function Sidebar({ history, busy, open, onClose, onSelect, account, onAccount, collapsed, onCollapse, onSearch, onRename, onDelete }: {
   history: History; busy: boolean; open: boolean; onClose: () => void;
   onSelect: (id: string | null) => void;
-  account?: string;
+  account?: string; onAccount: () => void;
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
   onRename: (id: string, title: string) => Promise<void>; onDelete: (id: string) => void;
 }) {
@@ -114,7 +114,8 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, colla
             </div>)}
         </section>)}
       </nav>
-      {account && <div className="sidebar-bottom"><div className="sidebar-account sidebar-nav-label" title={account}>{account}</div></div>}
+      {account && <div className="sidebar-bottom"><button type="button" className="sidebar-account" title={account} aria-label={t("Account")} onClick={onAccount}>
+        <span className="profile-initial" aria-hidden="true">{account[0].toUpperCase()}</span><span className="sidebar-nav-label">{account}</span></button></div>}
       <div ref={menu} popover="auto" className="chat-menu" role="group" aria-label={t("Chat options")}>
         <button type="button" onClick={() => { menu.current?.hidePopover(); setEditing(menuFor?.id ?? null); }}><Icon name="pencil" size={16} />{t("Rename")}</button>
         <button type="button" className="danger" onClick={() => { menu.current?.hidePopover(); if (menuFor) onDelete(menuFor.id); }}><Icon name="trash" size={16} />{t("Delete")}</button>

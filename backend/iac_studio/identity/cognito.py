@@ -32,7 +32,8 @@ class CognitoAuth(CachedJwksVerifier):
 
     def configuration(self):
         return {"provider": "cognito", "issuer": self.origin, "domain": self.domain,
-                "client_id": self.client_id, "scope": self.SCOPE}
+                "client_id": self.client_id, "scope": self.SCOPE,
+                "google": os.getenv("IAC_COGNITO_GOOGLE") == "1"}
 
     def authenticate(self, token):
         try:

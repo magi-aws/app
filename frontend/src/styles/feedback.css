@@ -167,3 +167,4 @@
 .auth-field .field-error { margin: 0; color: var(--danger); font-size: var(--control); line-height: 1.5; }
 .auth-card input[aria-invalid='true'] { border-color: var(--danger); }
 .auth-card input[aria-invalid='true']:focus-visible { outline-color: var(--danger); }
+.auth-card > .button { width: 100%; margin-top: var(--md, 12px); }

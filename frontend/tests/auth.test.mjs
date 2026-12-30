@@ -96,8 +96,9 @@ test('registration, validation, forgot password, login, session headers and logo
     await authorized;
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
-    assert.equal(await page.locator('.sidebar-account').textContent(), user.email);
+    assert.equal(await page.locator('.sidebar-account .sidebar-nav-label').textContent(), user.email);
     await page.locator('[popovertarget=settings]').click();
+    await page.getByRole('button', { name: 'Account', exact: true }).filter({ visible: true }).click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('heading', { name: 'Sign in to MAGI' }).waitFor();
     assert.equal(await page.locator('.layout').count(), 0);

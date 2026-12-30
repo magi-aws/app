@@ -75,6 +75,7 @@ function AssistantWorkspace() {
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
   const deletion = useRef<HTMLDialogElement>(null);
+  const profile = useRef<HTMLDialogElement>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const deletingEntry = history.runs.find(run => run.id === deleting);
   const guide = useRef<HTMLDialogElement>(null);
@@ -365,7 +366,7 @@ function AssistantWorkspace() {
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        account={user?.email}
+        account={user?.email} onAccount={() => profile.current?.showModal()}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
         onRename={renameChat} onDelete={askToDelete} />
@@ -385,7 +386,7 @@ function AssistantWorkspace() {
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
               <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
               {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); askToDelete(conversation.conversation_id); }}>{t("Delete conversation")}</button>}
-              <AccountControl onMemory={() => openMemory('account')} />
+              {user && <button className="button secondary" onClick={() => { settings.current?.hidePopover(); profile.current?.showModal(); }}>{t("Account")}</button>}
             </div>
           </div>
         </header>
@@ -492,6 +493,10 @@ function AssistantWorkspace() {
         </main></SuggestionContext.Provider>
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
+      <dialog className="memory-dialog profile" ref={profile} aria-label={t("Account")}>
+        <AccountControl onMemory={() => { profile.current?.close(); openMemory('account'); }} />
+        <form method="dialog" className="actions"><button className="button secondary" autoFocus>{t("Close")}</button></form>
+      </dialog>
       <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
         {deletingEntry && <strong>{chatTitle(deletingEntry)}</strong>}
         <p>{t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.")}</p>

@@ -176,6 +176,6 @@
   .canvas-tools, .code-view-switch { gap: var(--xs); }
   .canvas-tools > .picker:first-child { flex-basis: auto; max-width: 100%; }
   .memory-tabs button { padding-block: var(--xs); min-height: var(--button); }
-  .action-menu, .guide-content, .auth-card { padding: var(--lg); }
+  .action-menu, .guide-content { padding: var(--lg); }
   .quick-search-option { min-height: var(--button); padding-block: var(--xs); margin-bottom: var(--xs); }
 }

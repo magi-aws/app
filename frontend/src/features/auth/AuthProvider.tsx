@@ -6,7 +6,7 @@ import { ApiError, setAccessToken } from '../../lib/api';
 import { ServiceState } from '../../components/ServiceState';
 import { WorkspaceLoading } from '../../components/WorkspaceLoading';
 
-interface AuthState { client: SupabaseClient | null; user: Pick<User, 'id' | 'email'> | null; signOut?: () => Promise<void>; }
+interface AuthState { client: SupabaseClient | null; user: Pick<User, 'id' | 'email'> | null; signOut?: () => Promise<void>; changePassword?: () => Promise<void>; }
 type CognitoSession = { component: typeof import('./Cognito').Cognito; session: ReturnType<typeof cognitoSession> };
 export const AuthContext = createContext<AuthState>({ client: null, user: null });
 export const useAuth = () => useContext(AuthContext);

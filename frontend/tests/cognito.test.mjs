@@ -15,6 +15,10 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     await page.route(domain + '/**', async route => {
       const url = new URL(route.request().url());
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (url.pathname === '/signup') {
+        for (const key of ['client_id', 'redirect_uri', 'code_challenge', 'state']) assert.ok(url.searchParams.get(key), key);
+        return route.fulfill({ contentType: 'text/html', body: 'signup' });
+      }
       if (url.pathname === '/oauth2/authorize') {
         assert.equal(url.searchParams.get('client_id'), 'testclient');
         assert.equal(url.searchParams.get('response_type'), 'code');
@@ -76,10 +80,18 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.equal((await request('conversations/' + id, bob.access_token)).status, 404);
     assert.equal((await request('conversations/' + id, alice.id_token)).status, 401);
     assert.equal((await request('operations', alice.access_token)).status, 404);
-    await page.locator('[popovertarget=settings]').click();
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByRole('button', { name: 'Account', exact: true }).first().click();
+    const profile = page.getByRole('dialog', { name: 'Account' });
+    await profile.getByText('@').first().waitFor();
+    if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/profile.png' });
+    await profile.getByRole('button', { name: 'Change password' }).waitFor();
+    await profile.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
     assert.equal(loggedOut, true);
+    if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/signin.png' });
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.waitForFunction(() => document.body.textContent === 'signup');
+    assert.equal(redeemed, 1);
     await page.goto(baseURL + '/?code=untrusted&state=wrong');
     await page.getByRole('alert').waitFor();
     assert.equal(redeemed, 1);

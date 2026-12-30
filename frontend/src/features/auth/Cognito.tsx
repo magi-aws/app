@@ -6,7 +6,7 @@ import { setAccessToken } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { AuthContext } from './AuthProvider';
 
-export type CognitoConfig = { provider: 'cognito'; issuer: string; domain: string; client_id: string; scope: string };
+export type CognitoConfig = { provider: 'cognito'; issuer: string; domain: string; client_id: string; scope: string; google?: boolean };
 
 export function cognitoSession(config: CognitoConfig) {
   const { issuer, domain, client_id, scope } = config;
@@ -16,14 +16,15 @@ export function cognitoSession(config: CognitoConfig) {
     throw new Error('Invalid Cognito settings');
   }
   const redirect_uri = window.location.origin + '/';
-  const manager = new UserManager({
+  const settings = {
     authority: issuer, client_id, redirect_uri, response_type: 'code', scope: 'openid email ' + scope,
     disablePKCE: false, automaticSilentRenew: true, loadUserInfo: false,
     stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
     metadata: { issuer, authorization_endpoint: domain + '/oauth2/authorize',
       token_endpoint: domain + '/oauth2/token', revocation_endpoint: domain + '/oauth2/revoke' },
-  });
+  };
+  const manager = new UserManager(settings);
   const url = new URL(window.location.href);
   const restore = async () => {
     if (url.searchParams.has('code') || url.searchParams.has('error')) {
@@ -40,7 +41,12 @@ export function cognitoSession(config: CognitoConfig) {
     await manager.removeUser();
     window.location.assign(domain + '/logout?' + new URLSearchParams({ client_id, logout_uri: redirect_uri }));
   };
-  return { manager, restore, signOut };
+  // Cognito hosts these pages too. Both managers share the state store, so the callback above completes them.
+  const visit = (page: 'signup' | 'forgotPassword') =>
+    new UserManager({ ...settings, metadata: { ...settings.metadata, authorization_endpoint: domain + '/' + page } }).signinRedirect();
+  const google = config.google
+    ? () => manager.signinRedirect({ extraQueryParams: { identity_provider: 'Google' } }) : null;
+  return { manager, restore, signOut, visit, google };
 }
 
 export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSession>; children: ReactNode }) {
@@ -74,7 +80,8 @@ export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSes
   }, [auth]);
   if (user === undefined) return <WorkspaceLoading chrome />;
   if (user) return <AuthContext.Provider value={{ client: null, user: { id: user.profile.sub,
-    email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut }}>{children}</AuthContext.Provider>;
+    email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut,
+    changePassword: () => auth.visit('forgotPassword') }}>{children}</AuthContext.Provider>;
   return <main className="auth-shell">
     <header className="auth-header"><a className="auth-brand" href="/"><BrandMark />MAGI</a></header>
     <section className="auth-card"><span className="auth-eyebrow">{t('AWS infrastructure workspace')}</span>
@@ -82,7 +89,13 @@ export function Cognito({ auth, children }: { auth: ReturnType<typeof cognitoSes
       <p>{t('Plan infrastructure, review Terraform and track code changes.')}</p>
       {expired && <p role="alert" className="auth-error">{t('Your session expired. Sign in again to continue.')}</p>}
       <button className="button primary" onClick={() => void auth.manager.signinRedirect().catch(() => setExpired(true))}>
-        {t('Sign in')}</button>
+        {t(auth.google ? 'Sign in with email' : 'Sign in')}</button>
+      {auth.google && <button className="button secondary" onClick={() => void auth.google!().catch(() => setExpired(true))}>
+        {t('Continue with Google')}</button>}
+      {/* Accounts for the admin app are chosen by an administrator. */}
+      {!window.location.hostname.startsWith('admin.') && <div className="auth-links"><span>{t('New to MAGI?')} <button type="button" className="text-button"
+        onClick={() => void auth.visit('signup').catch(() => setExpired(true))}>{t('Create account')}</button></span></div>}
+      <p className="auth-footnote">{t('Your email is only used to sign in. MAGI never asks for AWS access keys.')}</p>
     </section>
   </main>;
 }
