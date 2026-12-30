@@ -202,10 +202,10 @@ test('output URLs preserve tabs on reload and Back/Forward without sending work'
     await page.reload();
     await views.getByRole('button', { name: 'Checklist', exact: true }).waitFor();
     assert.equal(await views.getByRole('button', { name: 'Checklist', exact: true }).getAttribute('aria-current'), 'true');
-    assert.match(await page.title(), /^Checklist .* MAGI$/);
+    assert.match(await page.title(), /^MAGI · Checklist /);
     await views.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
-    await page.waitForFunction(() => document.title.startsWith('Chi phí tháng |'));
+    await page.waitForFunction(() => document.title.startsWith('MAGI · Chi phí tháng'));
     assert.equal(writes, 0);
   } finally { await page.close(); }
 });

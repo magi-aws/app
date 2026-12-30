@@ -110,7 +110,7 @@ function AssistantWorkspace() {
   useEffect(() => { if (destination.panel) setMobilePanel(destination.panel); }, [destination.panel]);
   useEffect(() => {
     const section = `${t(destination.output === 'terraform' && destination.codeHistory ? 'Version history' : outputViews.find((item) => item.id === destination.output)?.label ?? 'Assistant')} | ${t(entry ? 'Conversation' : 'New conversation')}`;
-    document.title = `${section} | MAGI`;
+    document.title = `MAGI · ${section}`;
   }, [destination.output, destination.codeHistory, entry?.id, t]);
   useEffect(() => {
     try { localStorage.setItem('magi.sidebar.collapsed', String(sidebarCollapsed)); } catch { /* Navigation still works. */ }

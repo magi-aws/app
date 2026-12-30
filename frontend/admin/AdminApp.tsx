@@ -17,7 +17,7 @@ export function AdminApp() {
   const connection = useBackendConnection();
   const [view, setView] = useAdminView();
   const title = t(adminViews.find((item) => item.id === view)!.label);
-  useEffect(() => { document.title = `${title} | ${t('MAGI Admin')}`; }, [title, t]);
+  useEffect(() => { document.title = `${t('MAGI Admin')} · ${title}`; }, [title, t]);
   const member = connection.role === 'user';
 
   return <div className="admin" data-connection={connection.phase}>
