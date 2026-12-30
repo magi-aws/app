@@ -98,6 +98,26 @@ class ConversationTests(unittest.TestCase):
         self.assertTrue(next(f for f in fields if f['id']=='needs')['inferred'])
         self.assertIsNone(state['card'])
 
+    def test_grounds_need_a_checked_aws_page(self):
+        from types import SimpleNamespace
+        from iac_studio.contracts import RequestError
+        base = dict(needs=['accounts'], visitors='small', region=SG, code='source')
+        two = planning.options(dict(base, uptime='must'))[0]
+        one = planning.options(dict(base, uptime='ok'))[0]
+        asked = []
+
+        def page(key):
+            asked.append(key)
+            if key == 'load balancer':
+                raise RequestError(503, 'ENGINE_UNAVAILABLE', 'down')
+            return dict(title=key, url='https://docs.aws.amazon.com/' + key)
+        found = app_plan.grounds(SimpleNamespace(aws_page=page), two, True)
+        self.assertEqual(['two zones', 'rds standby'], [g['title'] for g in found])
+        self.assertEqual({'two zones', 'load balancer', 'rds standby'}, set(asked))
+        self.assertEqual(['rds'], [g['title'] for g in app_plan.grounds(SimpleNamespace(aws_page=page), one, False)])
+        self.assertEqual([], app_plan.grounds(SimpleNamespace(aws_page=lambda key: None), two, True))
+        self.assertEqual([], app_plan.grounds(SimpleNamespace(), two, True))
+
     def test_generation_and_reload(self):
         state = self.service.create(dict(text='An app to upload photos for 15 staff in Tokyo'))
         def answer(state, **values):

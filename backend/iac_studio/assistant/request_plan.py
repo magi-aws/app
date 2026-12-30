@@ -322,7 +322,7 @@ def respond(engine, plan, brief):
                         options=[dict(label=label, value=label, recommended=False, description=DESIGNS[c['design']][1+i])
                                  for label, c in zip(labels, plan['candidates'])])
         if plan['reason'] == 'unsure':
-            question['prompt'] = 'Dùng sẵn hay học thêm?' if vi else 'Ready or train further?'
+            question['prompt'] = 'Bạn dùng model có sẵn hay train thêm?' if vi else 'Use a ready model or train it further?'
             label = 'Chọn giúp mình' if vi else 'Choose for me'
             question['options'].append(dict(label=label, value=label, recommended=False, description=''))
         readiness.update(status='NEEDS_INPUT', question=question)

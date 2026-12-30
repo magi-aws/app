@@ -48,6 +48,7 @@ export interface Question {
   id: string;
   prompt: string;
   reason: string;
+  grounds?: { text: string; title: string; url: string }[];
   options: { label: string; value: string; description?: string; recommended?: boolean; fallback?: boolean }[];
 }
 

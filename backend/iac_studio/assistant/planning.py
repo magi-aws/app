@@ -45,7 +45,7 @@ def extract(message):
         facts['code'] = 'source'
     elif has('not written|no code|khong co code|chua viet|chua co code'):
         facts['code'] = 'none'
-    if has('peaks?|spikes?|sudden|dot bien|tram (?:nghin|ngan)|tens of thousands|millions?'):
+    if has('peaks?|spikes?|sudden|dot bien|(?:tram|chuc) (?:nghin|ngan)|tens of thousands|millions?'):
         facts['visitors'] = 'large'
     elif has('vai chuc|dozens?|duoi 100|under 100'):
         facts['visitors'] = 'small'

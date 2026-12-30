@@ -69,6 +69,9 @@ export function AppQuestions({ fields, send, storageKey }: {
     {pending.map(q => <fieldset key={q.id}>
       <legend><h2>{q.prompt}</h2></legend>
       <p>{q.reason}</p>
+      {!!q.grounds?.length && <ul className="grounds">{q.grounds.map(g => <li key={g.url}>
+        {g.text} <a href={g.url} target="_blank" rel="noreferrer">{g.title}</a>
+      </li>)}</ul>}
       {choices(q)}
       {open && <input type="text" aria-label={q.prompt} placeholder={vi ? 'Viết câu trả lời của bạn' : 'Write your answer'}
         value={idea} onChange={event => { setIdea(event.target.value); setValues({ kind: [] }); }} />}

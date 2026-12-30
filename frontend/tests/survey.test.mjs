@@ -91,7 +91,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     assert.ok(await page.getByRole('checkbox', { name: /Đăng nhập/ }).isChecked());
     await shot('dependent');
     await option('Nhật Bản').click();
-    await page.getByRole('radio', { name: /Chờ sửa được, tiết kiệm hơn/ }).check();
+    await page.getByRole('radio', { name: /Chờ sửa xong, rẻ hơn/ }).check();
     assert.ok(await page.locator('input[name=visitors]').nth(1).isChecked());
     await option('Chưa viết').click();
     await button('Đúng rồi, tiếp tục').click();

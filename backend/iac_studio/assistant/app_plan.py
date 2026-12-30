@@ -1,4 +1,5 @@
 """Conversation adapter for the application planner. Only confirmed choices reach generation."""
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 from . import design, kinds, request_plan
@@ -6,6 +7,7 @@ from .brief import NEW_SCOPE, capabilities
 from .choices import default_command
 from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
 from .text import answer_key, normal
+from ..contracts import RequestError
 
 QUESTIONS = {
     'kind': ('Mọi người sẽ làm gì khi vào đây?', 'What will people do when they visit?',
@@ -25,7 +27,7 @@ QUESTIONS = {
                  'Mình ước tính mức khởi đầu, sau này tăng được.', 'This is a starting estimate. You can scale up later.',
                  {'few': ('Dùng thử hoặc vài người', 'Trying it out or a few people'), 'small': ('Dưới khoảng 100', 'Under about 100'),
                   'medium': ('Vài trăm đến vài nghìn', 'Hundreds to a few thousand'), 'large': ('Nhiều hơn hoặc tăng đột biến', 'More or sudden peaks')}),
-    'uptime': ('Nếu phải chờ sửa vài tiếng thì sao?', 'What if the app stops for a while?',
+    'uptime': ('Khi server bị lỗi, bạn chọn cách nào?', 'If a server fails, which do you prefer?',
                'Chạy thêm một bản dự phòng sẽ tốn tiền cả ngày.', 'A second copy costs extra around the clock.',
                {'ok': ('Không sao, sửa sau được', 'Fine, fix it later'), 'must': ('Phải chạy liên tục vì khách đang chờ', 'Keep running, customers are waiting')}),
     'region': ('Người dùng chủ yếu ở đâu?', 'Where are most users?',
@@ -116,6 +118,36 @@ def describe(d):
         if k in c:
             names.append(label)
     return ' + '.join(names)
+
+
+# Why a design suits the person, each line backed by one AWS page. A line only shows once the page was read and still says so.
+GROUNDS = {
+    'two zones': ('Hai server nằm ở hai Availability Zone. Một nơi gặp sự cố thì nơi kia vẫn phục vụ khách.',
+                  'Your two servers sit in separate Availability Zones, so one keeps serving visitors if the other location fails.'),
+    'rds standby': ('Database chính hỏng thì Amazon RDS tự chuyển sang bản dự phòng, thường mất 1–2 phút.',
+                    'If the main database fails, Amazon RDS switches to the standby by itself, usually within 1–2 minutes.'),
+    'load balancer': ('Load balancer chỉ đưa khách tới server đang chạy tốt.', 'The load balancer sends visitors only to servers that are working.'),
+    'rds': ('Amazon RDS lo phần cài đặt và vận hành database cho bạn.', 'Amazon RDS handles database setup and operations for you.'),
+}
+
+
+def grounds(engine, d, vi):
+    look_up = getattr(engine, 'aws_page', None)
+    parts = d['components']
+    keys = ['two zones', 'load balancer'] if d['count'] > 1 else []
+    if 'database' in parts:
+        keys.append('rds standby' if 'database_multi_az' in parts else 'rds')
+    if look_up is None or not keys:
+        return []
+
+    def read(key):
+        try:
+            return look_up(key)
+        except RequestError:
+            return None  # An explanation must never hold up the design.
+    with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+        pages = list(pool.map(read, keys))
+    return [dict(text=GROUNDS[k][int(not vi)], title=page['title'], url=page['url']) for k, page in zip(keys, pages) if page]
 
 
 def supported(d):
@@ -223,7 +255,7 @@ def prepare(engine, text, form, draft, brief, messages, plan):
         needs = {'data'}
     f = {**defaults, **{k:v for k,v in facts.items() if v not in ('unknown',['unknown'])}}
     f['needs'] = tuple(k for k in QUESTIONS['needs'][4] if k in needs)
-    noun, action, pause = kinds.profile(original, keys, vi)
+    noun, action = kinds.profile(original, keys, vi)
     i = int(not vi)
     if not keys or edited or len(keys)>1 or needs != implied:
         labels = [QUESTIONS['needs'][4][k][i].lower() for k in f['needs']]
@@ -272,10 +304,9 @@ def prepare(engine, text, form, draft, brief, messages, plan):
         if key == 'code' and 'github' in t:
             q['options'][1]['label'] = 'Code trên GitHub' if vi else 'Source code on GitHub'
         if key == 'uptime':
-            q['prompt'] = pause
             q['reason'] = 'Giá tạm tính, chưa gồm dung lượng và traffic.' if vi else 'Estimates exclude storage and traffic.'
-            for item, labels in zip(q['options'], [('Chờ sửa được, tiết kiệm hơn', 'Wait for repairs and pay less'),
-                                                   ('Cần máy khác chạy tiếp', 'Keep serving people on a second server')]):
+            for item, labels in zip(q['options'], [('Chờ sửa xong, rẻ hơn', 'Wait for the fix and pay less'),
+                                                   ('Server khác chạy thay ngay', 'A second server takes over')]):
                 d = supported(options(dict(f, uptime=item['value']))[0])
                 item.update(label=labels[i], description=estimate(d,vi).split(',')[0])
         return q
@@ -323,7 +354,7 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             cards.append(dict(value=str(n), label=title, recommended=n==0,
                               description='\n'.join([trade, estimate(actual,vi), describe(actual)])))
         return ask([dict(id='plan', intro=intro if not draft else '', prompt='Chọn phương án' if vi else 'Choose a design',
-                         options=cards, reason=why + '\n' + warning)], 'plan')
+                         options=cards, reason=why + '\n' + warning, grounds=grounds(engine, plans[0], vi))], 'plan')
     d = plans[int(selected or 0)]
     parts = d['components']
     region = f['region']
