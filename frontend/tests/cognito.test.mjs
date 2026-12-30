@@ -49,7 +49,18 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
       loggedOut = true;
       return route.fulfill({ status: 302, headers: { Location: baseURL + '/' } });
     });
+    const calls = [];
+    page.on('request', request => { if (request.url().includes('/api/')) calls.push(new URL(request.url()).pathname); });
     await page.goto(baseURL);
+    for (const [name, services] of [['Company website', 'CloudFront'], ['Private file storage', 'S3'], ['Online shop', 'RDS']]) {
+      await page.getByRole('button', { name }).click();
+      const diagram = page.getByRole('img', { name: new RegExp('Architecture diagram.*' + services) });
+      await diagram.waitFor();
+      assert.ok(await diagram.evaluate(async image => { await image.decode(); return image.naturalWidth; }) > 0);
+    }
+    await page.getByRole('button', { name: 'Terraform code' }).click();
+    await page.getByText('resource "aws_db_instance" "database"').waitFor();
+    assert.deepEqual([...new Set(calls)], ['/api/v1/auth/config']);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
@@ -89,7 +100,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
     assert.equal(loggedOut, true);
     if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/signin.png' });
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'Create account' }).first().click();
     await page.waitForFunction(() => document.body.textContent === 'signup');
     assert.equal(redeemed, 1);
     await page.goto(baseURL + '/?code=untrusted&state=wrong');
