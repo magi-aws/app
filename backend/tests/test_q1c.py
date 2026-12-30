@@ -30,7 +30,8 @@ class CopyTests(unittest.TestCase):
         state = self.chat('Mình có tiệm bánh ở Đà Nẵng, khách xem menu rồi đặt bánh')
         self.assertEqual('app', state['messages'][-1]['question']['id'])
         self.assertEqual('ap-southeast-1', state['intake']['steps']['app']['region'])
-        self.assertEqual(['data'], state['intake']['steps']['app']['needs'])
+        self.assertEqual(['data'], state['intake']['steps']['app']['explicit']['needs'])
+        self.assertEqual(['accounts', 'data'], state['intake']['steps']['app']['needs'])
 
     def test_cancel(self):
         state = self.chat('tạo bucket S3 ở Singapore', 'thôi không cần nữa')
@@ -154,6 +155,18 @@ class CopyTests(unittest.TestCase):
         for text, expected in OPENINGS:
             with self.subTest(text=text):
                 state = self.chat(text)
+                if text in ('Online store in Japan', 'Company page in Europe', 'Lớp học ở Hà Nội'):
+                    app = state['intake']['steps']['app']
+                    region, needs = {
+                        'Online store in Japan': ('ap-northeast-1', ['accounts', 'data']),
+                        'Company page in Europe': ('eu-central-1', ['pages']),
+                        'Lớp học ở Hà Nội': ('ap-southeast-1', ['accounts', 'data', 'uploads']),
+                    }[text]
+                    self.assertEqual(region, app['region'])
+                    self.assertEqual(needs, app['needs'])
+                    self.assertEqual([] if needs == ['pages'] else ['uptime'], state['intake']['steps']['missing'])
+                    paths.add((text, region, tuple(needs)))
+                    continue
                 if expected == 'app':
                     self.assertEqual('app', state['messages'][-1]['question']['id'])
                     facts = state['intake']['steps']['app']

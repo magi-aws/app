@@ -335,7 +335,8 @@ class AssistantService:
                     brief.pop('intake', None)
                 replies = [self._reply(response)]
                 route.update(action='advise', topic=topic)
-            elif 'app' in draft:
+            elif app_plan.continues(draft, body['text'], form):
+                draft = draft.get('planner', draft)
                 brief['intake'] = previous
                 brief['language'] = previous_brief['language']
                 changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
@@ -422,7 +423,7 @@ class AssistantService:
                     network = design.prepare_network(self.tools.engine, body['text'], draft, brief, state['messages'])
                 if not (draft or run or attachments) and app_plan.starts(
                         body['text'], form, previous.get('readiness', {}).get('question'),
-                        first=not previous and not understanding and decision.diagnostic in (None, 'CONTEXT')):
+                        opening=not previous, first=not previous and not understanding and decision.diagnostic in (None, 'CONTEXT')):
                     changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
                     route.update(action='prepare')
                     summary = None

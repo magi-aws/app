@@ -1,42 +1,40 @@
 """Conversation adapter for the application planner. Only confirmed choices reach generation."""
 import re
 
-from . import design
+from . import design, kinds
 from .brief import NEW_SCOPE, capabilities
 from .choices import default_command
-from .planning import DOMAINS, DEFAULT, SG, US, extract, scores, options, estimate
+from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
 from .text import normal
 
 QUESTIONS = {
-    'priorities': ('Điều nào cần lưu ý thêm?', 'Anything else to consider?',
-                   'Không bắt buộc. Mình dùng để nhắc bạn việc cần làm sau khi tạo code.',
-                   'Optional. This helps prioritize follow-up steps after code generation.',
-                   {'personal': ('Dữ liệu cá nhân', 'Personal data'), 'keep': ('Không được mất dữ liệu', 'Cannot lose data'),
-                    'loose': ('Dữ liệu tạm', 'Throwaway data'), 'money': ('Ngân sách hạn chế', 'Tight budget'),
-                    'share': ('Chia sẻ tệp', 'Shared files'), 'secret': ('Tài liệu mật', 'Confidential files'),
-                    'domain': ('Đã có tên miền', 'Own a domain'), 'update': ('Tải bản cập nhật', 'Download updates'),
-                    'short': ('Dùng thử ngắn ngày', 'Short trial')}),
-
-    'needs': ('Ứng dụng cần làm gì?', 'What should the app do?',
-              'Chọn các việc cần làm để mình biết cần lưu gì và xử lý ở đâu.',
-              'Select all that apply so I can plan storage and processing.',
-              {'pages': ('Chỉ xem trang', 'Only show pages'), 'accounts': ('Đăng nhập và tài khoản', 'Sign-in and accounts'),
-               'data': ('Lưu đơn hàng, bài viết', 'Save orders or posts'), 'uploads': ('Tải ảnh hoặc tệp lên', 'Upload photos or files'),
-               'jobs': ('Chạy việc lâu như gửi email, xử lý video', 'Run background jobs like email or video')}),
+    'kind': ('Mọi người sẽ làm gì khi vào đây?', 'What will people do when they visit?',
+             'Kể mình nghe một câu hoặc chọn một ví dụ.', 'Tell me in a sentence or pick an example.',
+             {'shop': ('Bán hàng', 'Sell products'), 'booking': ('Đặt lịch', 'Book appointments'),
+              'page': ('Trang giới thiệu', 'Show my business'), 'staff': ('Công cụ nội bộ', 'Work with my team')}),
+    'login': ('Mọi người có cần đăng nhập không?', 'Will people need to sign in?',
+              'Để mình tính cả chỗ cho tài khoản.', 'This helps me plan for accounts.',
+              {'yes': ('Có, mỗi người có tài khoản riêng', 'Yes, each person signs in'),
+               'no': ('Không, vào là dùng được', 'No, anyone can use it right away')}),
+    'needs': ('Mọi người có thể làm gì?', 'What can people do?',
+              'Chọn những việc phù hợp.', 'Choose all that apply.',
+              {'pages': ('Chỉ xem trang', 'Only view pages'), 'accounts': ('Đăng nhập', 'Sign in'),
+               'data': ('Ghi lại thông tin', 'Save information'), 'uploads': ('Gửi ảnh hoặc tệp', 'Upload photos or files'),
+               'jobs': ('Gửi thư hoặc làm việc ngầm', 'Send mail or run jobs in the background')}),
     'visitors': ('Mỗi ngày có khoảng bao nhiêu người dùng?', 'How many people use it each day?',
                  'Mình ước tính mức khởi đầu, sau này tăng được.', 'This is a starting estimate. You can scale up later.',
                  {'few': ('Dùng thử hoặc vài người', 'Trying it out or a few people'), 'small': ('Dưới khoảng 100', 'Under about 100'),
                   'medium': ('Vài trăm đến vài nghìn', 'Hundreds to a few thousand'), 'large': ('Nhiều hơn hoặc tăng đột biến', 'More or sudden peaks')}),
-    'uptime': ('Nếu ứng dụng ngừng một lúc thì sao?', 'What if the app stops for a while?',
+    'uptime': ('Nếu phải chờ sửa vài tiếng thì sao?', 'What if the app stops for a while?',
                'Chạy thêm một bản dự phòng sẽ tốn tiền cả ngày.', 'A second copy costs extra around the clock.',
                {'ok': ('Không sao, sửa sau được', 'Fine, fix it later'), 'must': ('Phải chạy liên tục vì khách đang chờ', 'Keep running, customers are waiting')}),
     'region': ('Người dùng chủ yếu ở đâu?', 'Where are most users?',
                'Đặt gần người dùng để họ đỡ phải chờ.', 'Hosting nearby can reduce delays.',
                dict(zip(DOMAINS['region'], [('Việt Nam, Đông Nam Á','Vietnam or Southeast Asia'), ('Nhật Bản','Japan'),
                                             ('Châu Âu','Europe'), ('Mỹ','United States')]))),
-    'code': ('Bạn đã viết ứng dụng đến đâu?', 'Where is your code today?',
+    'code': ('Code hiện ở đâu?', 'Where is your code today?',
              'Mình sẽ chọn cách chạy phù hợp với những gì bạn có.', 'This helps me choose how to run what you have.',
-             {'none': ('Chưa viết', 'Not written yet'), 'source': ('Trên máy mình hoặc GitHub', 'On my computer or GitHub'),
+             {'none': ('Chưa viết', 'Not written yet'), 'source': ('Code trên máy của bạn', 'Source code on your computer'),
               'image': ('Đã đóng gói để chạy', 'Already packaged to run')}),
 }
 
@@ -54,27 +52,27 @@ def describes(text):
 def technical(text):
     """Technical requests and explicit capability gaps have their own handlers."""
     t = normal(text)
+    if 'staff' in kinds.matches(text):
+        t = re.sub(r'\bnoi bo\b', '', t)
     return bool(set(capabilities(text)) - {'HTTPS'} or '·' in t or re.search(
         r'\b(?:npm run|ec2|vpc|s3|postgresql|node\.js|private|staff.only|noi bo|chi (?:cho )?nhan vien|'
         r'luu tep|server|may chu|wordpress|cloudfront|terraform|t3\.|api gateway)\b', t))
 
 
-def starts(text, form, previous=None, first=False):
+def starts(text, form, previous=None, first=False, opening=True):
     if form:
         return (form.get('start', ([],))[0] == ['app'] or
                 bool(set(form.get('visitors', ([],))[0]) - {'read_only'}))
     t = normal(text)
-    if re.search(r'\b(?:booking service|online booking|dat lich hen|nhan don hang)\b', t) and '?' not in t and not technical(text):
-        return True
+    if re.search(r'\b(?:compare|so sanh|file storage|store (?:my )?files|kho file|opening hours only)\b', t):
+        return False
+    if re.match(r'(?:what|how much|explain|giai thich)\b', t) or re.search(r'\bla gi\b', t):
+        return False
     if t in ('app hoac cua hang online', 'an app or online store'):
-        return True
-    if re.search(r'\b(?:shop|web|website|site|trang|app|ung dung|cua hang|tiem)\b', t) and re.search(
-            r'\b(?:bam mua|tra tien|dat banh|dat lich|dat hang|checkout|bookings?|take orders|ngung la)\b', t) and not re.search(
-            r'\b(?:ec2|vpc|s3|terraform|lambda|rds|alb)\b', t):
         return True
     if technical(text):
         return False
-    if first and describes(text):
+    if (opening and kinds.matches(text)) or (first and describes(text)):
         return True
     known = extract(text)
     if 'visitors' in known and 'needs' in known:
@@ -89,11 +87,21 @@ def starts(text, form, previous=None, first=False):
                      and 'hoac cua hang' not in t and 'or online store' not in t))
 
 
-def field(key, values, vi, confirmed=False):
+def continues(draft, text, form):
+    """Let the regular conversation handle changes of scope and advice."""
+    if form:
+        return 'app' in draft or 'planner' in draft
+    return 'app' in draft and not re.search(
+        r'^(?:remove|drop|forget|bo|how much|how expensive|chi phi|gia bao nhieu)\b|\b(?:server|may chu)\b',
+        normal(text))
+
+
+def field(key, values, vi, confirmed=False, allow_unknown=True):
     i = int(not vi)
     row = QUESTIONS[key]
     items = [dict(value=v, label=pair[i]) for v,pair in row[4].items()]
-    items.append(dict(value='unknown', label='Chưa biết, chọn giúp mình' if vi else 'Not sure, choose for me'))
+    if allow_unknown:
+        items.append(dict(value='unknown', label='Chưa biết, chọn giúp mình' if vi else 'Not sure, choose for me'))
     return dict(id=key, prompt=row[i], reason=row[i+2], options=items, selected=values, confirmed=confirmed)
 
 
@@ -124,7 +132,15 @@ def prepare(engine, text, form, draft, brief, messages):
     record = intake['steps']
     record.update(ambiguous=[], blocked=[], missing=[], gap=None)
     record.pop('survey', None)
+    original = draft.get('text', text)
     facts = dict(draft.get('app', {}))
+    keys = draft.get('kinds', kinds.matches(original))
+    if form and 'kind' in form:
+        keys = form['kind'][0]
+    elif draft and not form and (kinds.matches(text) or draft.get('question', {}).get('id') == 'app'):
+        original += ' ' + text
+        keys = kinds.matches(original) or keys
+    login = draft.get('login')
     if not draft and len(messages) > 1 and not NEW_SCOPE.search(normal(text)):
         for message in messages[:-1]:
             if message['role'] == 'user':
@@ -141,7 +157,11 @@ def prepare(engine, text, form, draft, brief, messages):
             facts['region'] = form['region'][0][0]
     elif form:
         for key,(ids,_,_) in form.items():
-            if key=='priorities':
+            if key == 'kind':
+                continue
+            if key == 'login':
+                login = ids[0]
+            elif key=='priorities':
                 priorities = ids
             elif key=='plan':
                 selected = ids[0]
@@ -166,49 +186,113 @@ def prepare(engine, text, form, draft, brief, messages):
             for index, item in enumerate(draft['question']['fields'][0]['options']):
                 if normal(text).strip() in (normal(item['label']), str(index + 1), ('first', 'second')[index]):
                     selected = item['value']
-    defaults = {**DEFAULT, 'region': SG if vi else US}
-    f = {k:defaults[k] if v in ('unknown',['unknown']) else v for k,v in facts.items()}
-    if 'needs' in f:
-        f['needs'] = tuple(f['needs'])
-    partial = bool(f.get('needs') and f['needs']!=('pages',) and not form and not draft.get('complete')
-                   and normal(text).strip(' .!') not in ('yes','correct','dung roi','continue','tiep tuc','ok'))
-    state = tuple(f.get(k) if k!='needs' or not partial else None for k in DOMAINS)
-    impact = scores(state)
-    if not f.get('needs'):
-        # Until the application needs compute, the code and traffic questions may be irrelevant.
-        impact = {k:v for k,v in impact.items() if k in ('needs','region')}
-    keys = sorted(impact, key=impact.get, reverse=True)[:4]
-    record['app'] = dict(facts, priorities=priorities)
-    record['parts'] = {k:list(impact[k]) for k in keys}
+    t = normal(original)
+    if not form and 'visitors' not in draft.get('app', {}) and re.search(r'\b(?:peaks?|spikes?|sudden|dot bien)\b', t) and not re.search(
+            r'\d|\b(?:tram|nghin|ngan|hundreds?|thousands?|millions?)\b', t):
+        facts.pop('visitors', None)
+    defaults = {**DEFAULT, 'region': SG if vi else US, 'code': 'source'}
+    implied = {v for key in keys for v in kinds.KINDS[key].needs.split()}
+    explicit = set(facts.get('needs', []))
+    needs = implied | (explicit - {'unknown'})
+    edited = bool(draft.get('edited') or form and 'needs' in form)
+    if edited:
+        needs = explicit - {'unknown'}
+    elif 'pages' in explicit or re.search(r'\b(?:read.only|chi doc|chi xem|only read)\b', t):
+        needs = {'pages'}
+    else:
+        for need, pattern in [('accounts', 'login|log in|sign.in|accounts?|dang nhap|tai khoan'),
+                              ('uploads', 'uploads?|photos?|gui anh|tai anh|anh|tep'),
+                              ('data', 'save data|luu du lieu')]:
+            if re.search(r'\b(?:no|without|khong(?: can| co)?) (?:an? )?(?:' + pattern + r')\b', t):
+                needs.discard(need)
+                if need == 'accounts':
+                    login = 'no'
+    if login == 'yes' and not edited:
+        needs.add('accounts')
+    if len(needs)>1:
+        needs.discard('pages')
+    if not needs and (keys or draft.get('awaiting_kind') or draft.get('generic')):
+        needs = {'data'}
+    f = {**defaults, **{k:v for k,v in facts.items() if v not in ('unknown',['unknown'])}}
+    f['needs'] = tuple(k for k in QUESTIONS['needs'][4] if k in needs)
+    noun, action, pause = kinds.profile(original, keys, vi)
+    i = int(not vi)
+    if not keys or edited or len(keys)>1 or needs != implied:
+        labels = [QUESTIONS['needs'][4][k][i].lower() for k in f['needs']]
+        action = ('mọi người có thể ' if vi else 'people can ') + ', '.join(labels)
+    if keys == ['shop'] and needs == {'data'} and login == 'no':
+        action = 'khách chọn sản phẩm rồi đặt hàng mà không cần đăng nhập' if vi else 'customers place orders without signing in'
+    if needs == {'pages'} and implied != needs:
+        action = 'khách chỉ vào đọc' if vi else 'visitors only read the page'
+    if vi:
+        where = 'Với' if noun in ('tiệm nail', 'phòng khám', 'khách sạn', 'salon', 'shop', 'cửa hàng') else 'Trên'
+        intro = f'Mình đoán · {where} {noun}, {action}.'
+    else:
+        intro = f'My guess · For your {noun}, {action}.'
+    place = QUESTIONS['region'][4][f['region']][i]
+    if f['region'] == SG and ('viet nam' in t or 'vietnam' in t or 'region' not in facts):
+        place = 'Việt Nam' if vi else 'Vietnam'
+    size = QUESTIONS['visitors'][4][f['visitors']][i].lower()
+    if 'visitors' not in facts:
+        size = 'khoảng 100 người mỗi ngày' if vi else 'about 100 people a day'
+    elif count := re.search(r'\b\d[\d,.]*\s*(?:người|nhân viên|khách|users?|visitors?|staff|people)\b', original, re.I):
+        size = count.group()
+    intro += (f' Mình tạm tính {size}, chủ yếu ở {place}.' if vi else f' I’ll plan for {size}, mainly in {place}.')
+    record['app'] = dict(f, needs=list(f['needs']), kind='+'.join(keys) or ('generic' if needs else 'unknown'),
+                         priorities=priorities, explicit=facts)
+    record['parts'] = {}
+    planner = dict(app=facts, generic=bool(needs and not keys), kinds=keys, login=login, edited=edited, priorities=priorities, text=original, answers=[])
 
     def ask(fields, name):
-        q = dict(id=name, prompt='\n'.join(x['prompt'] for x in fields if not x.get('confirmed')),
-                 reason='', options=[], fields=fields)
-        record.update(missing=[x['id'] for x in fields if not x.get('confirmed')], gap=name)
+        pending = [x for x in fields if not x.get('confirmed')]
+        q = dict(id=name, prompt='\n'.join(x['prompt'] for x in pending), reason='', options=[], fields=fields)
+        record.update(missing=[x['id'] for x in pending], gap=name)
         intake['readiness'].update(status='NEEDS_INPUT', question=q, blocking_questions=[q['prompt']])
-        return dict(app=facts, priorities=priorities, complete=bool(f.get('needs')) and not partial, text=draft.get('text',text), answers=[], question=q), [
-            dict(role='assistant',kind='question',question=q)]
+        return dict(planner, question=q), [dict(role='assistant',kind='question',question=q)]
 
-    if keys:
-        fields = [field(k, facts.get(k,[]) if k=='needs' else [], vi) for k in keys]
-        fields.extend(field(k,v if k=='needs' else [v],vi,True) for k,v in facts.items() if k not in keys)
-        if 'needs' in keys and 'needs' not in facts and re.search(r'\b(shop|cua hang|online store)\b', normal(draft.get('text',text))):
-            next(q for q in fields if q['id']=='needs').update(selected=['data'], inferred=True)
-        if len(keys)<4 and 'priorities' not in draft and f.get('needs') != ('pages',):
-            fields.append(field('priorities',[],vi))
+    def choice(key, confirmed=False):
+        value = f.get(key)
+        values = list(value) if key=='needs' else [value] if confirmed else []
+        q = field(key, values, vi, confirmed, allow_unknown=False)
+        q['inferred'] = facts.get(key) in (None, 'unknown') or key=='needs' and needs!=explicit
+        if key == 'code' and 'github' in t:
+            q['options'][1]['label'] = 'Code trên GitHub' if vi else 'Source code on GitHub'
+        if key == 'uptime':
+            q['prompt'] = pause
+            q['reason'] = 'Giá tạm tính, chưa gồm dung lượng và lưu lượng.' if vi else 'Estimates exclude storage and traffic.'
+            for item, labels in zip(q['options'], [('Chờ sửa được, tiết kiệm hơn', 'Wait for repairs and pay less'),
+                                                   ('Cần máy khác chạy tiếp', 'Keep serving people on a second server')]):
+                d = supported(options(dict(f, uptime=item['value']))[0])
+                item.update(label=labels[i], description=estimate(d,vi).split(',')[0])
+        return q
+
+    if not needs:
+        planner['awaiting_kind'] = True
+        return ask([choice('kind')], 'app')
+    pending = []
+    if needs != {'pages'} and 'uptime' not in facts:
+        if 'visitors' not in facts and re.search(
+                r'\b(?:crowds?|busy|peaks?|spikes?|sudden|rat dong|dong khach|dot bien|cao diem|rat nhieu)\b', t):
+            pending.append('visitors')
+        if not login and not edited and 'accounts' not in needs and set(keys) <= {'api', 'video'}:
+            pending.append('login')
+        pending.append('uptime')
+    if 'visitors' in pending:
+        intro = intro.split('. ')[0] + '.'
+    if pending:
+        fields = [choice(k) for k in pending[:2]]
+        fields[0]['intro'] = intro
+        fields.extend(choice(k, True) for k in DOMAINS if k not in pending)
         return ask(fields,'app')
-    f = {**defaults, **f}
     plans = options(f)
     if not plans[0]['count']:
         why = 'Trang chỉ để xem nên không cần máy chạy cả ngày.' if vi else 'Read-only pages need no always-on server.'
     elif f['uptime'] == 'must':
-        why = 'Bạn cần ứng dụng chạy liên tục nên mình chọn hai máy ở hai nơi.' if vi else 'You need the app to stay online, so I suggest two servers in separate zones.'
+        why = 'Hai máy ở hai nơi giúp khách dùng tiếp khi một máy hỏng.' if vi else 'You need the app to stay online, so I suggest two servers in separate zones.'
     elif f['visitors'] == 'large':
         why = 'Hai máy chia tải khi khách tăng đột biến.' if vi else 'Two servers share traffic during peaks.'
     else:
         why = 'Bắt đầu với một máy để giảm chi phí.' if vi else 'Start with one server to keep costs down.'
-    if 'database' in plans[0]['components']:
-        why += ' RDS lưu tài khoản hoặc đơn hàng.' if vi else ' RDS stores accounts or orders.'
     warning = ('Bản này chưa có HTTPS, chỉ dùng để thử, đừng nhập dữ liệu thật.' if vi else
                'This design has no HTTPS yet. Use it for testing only and keep real data out.')
     record['parts'].update(components=plans[0]['components'], size=plans[0]['size'])
@@ -221,10 +305,10 @@ def prepare(engine, text, form, draft, brief, messages):
                 trade = 'Một máy hỏng thì máy kia vẫn phục vụ khách.' if vi else 'If one fails, the other keeps serving visitors.'
             else:
                 title = 'Một máy chủ, tiết kiệm nhất' if vi else 'One server, lowest cost'
-                trade = 'Máy hỏng thì phải chờ sửa.' if vi else 'If it fails, the app stops until it is repaired.'
+                trade = 'Máy hỏng thì phải chờ sửa.' if vi else 'If it fails, everyone waits for repairs.'
             cards.append(dict(value=str(n), label=title, recommended=n==0,
-                              description='\n'.join([describe(actual), trade, estimate(actual,vi)])))
-        return ask([dict(id='plan', prompt='Chọn phương án' if vi else 'Choose a design',
+                              description='\n'.join([trade, estimate(actual,vi), describe(actual)])))
+        return ask([dict(id='plan', intro=intro if not draft else '', prompt='Chọn phương án' if vi else 'Choose a design',
                          options=cards, reason=why + '\n' + warning)], 'plan')
     d = plans[int(selected or 0)]
     parts = d['components']
@@ -265,5 +349,20 @@ def prepare(engine, text, form, draft, brief, messages):
                 result['notice'] += ('\nChưa có Auto Scaling.' if vi else '\nAuto Scaling is not included.')
             result['spec']['resources'] = [describe(actual), 'HTTP']
         result['notice'] += ('\nMã hóa khi lưu, không mở SSH, kho và dữ liệu riêng tư.' if vi else '\nEncrypted storage, no SSH, private buckets and databases.')
+        if selected == '1':
+            f['uptime'] = record['app']['uptime'] = facts['uptime'] = 'must'
+        editor = [choice(k, True) for k in DOMAINS if d['count'] or k in ('needs','region')]
+        result.update(editor=editor, planner=planner)
+        summary = [intro]
+        for q in editor:
+            if q['id'] in ('visitors', 'region', 'needs'):
+                continue
+            label = ', '.join(o['label'] for o in q['options'] if o['value'] in q['selected'])
+            summary.append((('Mình đoán · ' if vi else 'My guess · ') if q['inferred'] else '') + label)
+        summary.append((f'MAGI dựng chỗ chạy, chưa có phần mềm cho {noun}. Bạn cần có code hoặc dùng phần mềm có sẵn.' if vi else
+                        f'MAGI sets up hosting for your {noun}. You’ll need your own code or existing software.'))
+        if 'school' in keys or 'members' in keys or re.search(r'clinic|phong kham|benh nhan|thanh toan|tra tien|payment|checkout', t):
+            summary.append('Chỉ cho người có quyền xem thông tin cá nhân.' if vi else 'Restrict access to personal details to authorized people.')
+        result['notice'] = '\n'.join(summary + [result['notice']])
         brief.update(mode='supported_generation',unsupported=[])
     return result, replies

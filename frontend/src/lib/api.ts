@@ -44,6 +44,7 @@ export interface Question {
   selected?: string[];
   confirmed?: boolean;
   inferred?: boolean;
+  intro?: string;
   id: string;
   prompt: string;
   reason: string;
@@ -141,7 +142,7 @@ export interface UserMemory {
 export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
   suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
-  card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string };
+  card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; editor?: Question[] };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;

@@ -20,14 +20,16 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     const form = page.locator('.app-questions');
     await form.waitFor();
     assert.equal(await form.locator('.default-badge').count(), 0);
-    assert.equal(await form.locator('fieldset').count(), 3);
+    assert.equal(await form.locator('fieldset:visible').count(), 1);
     assert.ok(await form.locator('input[name=needs]').nth(2).isChecked());
     await capture('questions');
     await form.locator('input[name=uptime]').first().check();
     await page.reload();
     await form.waitFor();
     assert.ok(await form.locator('input[name=uptime]').first().isChecked());
-    await form.locator('input[name=code]').nth(1).check();
+    await form.locator('summary').click();
+    assert.ok(await form.locator('input[name=code]').nth(1).isChecked());
+    await form.locator('summary').click();
     await form.locator('button').click();
     await page.locator('.plan-options').waitFor();
     assert.equal(await form.locator('.default-badge').count(), 1);
@@ -46,10 +48,15 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     await page.reload();
     await page.locator('.design-card').waitFor();
     assert.match(await page.locator('.design-card').innerText(), /RDS.*USD.*HTTPS/s);
-    const saved = await page.locator('.assistant-turn').first().innerText();
+    const saved = await page.locator('.chat-log').innerText();
     assert.doesNotMatch(saved, /lưu ý thêm|Anything else/);
-    for (const part of vi ? ['ngừng', 'làm gì', 'viết'] : ['stops', 'do', 'code']) assert.ok(saved.includes(part));
+    assert.equal(saved.split(vi ? 'Nếu khách không đặt hàng' : 'Could your shop').length, 2);
+    assert.match(saved, /Mình đoán|My guess/);
     await capture('summary');
+    await page.locator('.design-card .delegate').first().click();
+    await form.locator('input[name=needs][type=checkbox]').first().check();
+    await form.locator('button').click();
+    await page.getByRole('heading', { name: /Amazon CloudFront/ }).waitFor();
     await page.close();
   }
 });

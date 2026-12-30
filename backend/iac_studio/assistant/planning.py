@@ -8,7 +8,7 @@ from .text import normal
 SG, JP, DE, US = 'ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1'
 FEATURES = {
     'pages': r'only (?:read|show|display|view)|read.only|static (?:pages?|site|website)|chi (?:doc|xem|hien thi)|trang tinh',
-    'accounts': r'login|log in|sign[ -]?in|accounts?|dang nhap|tai khoan',
+    'accounts': r'login|log in|sign[ -]?(?:in|up)|accounts?|dang nhap|tai khoan|dang ky tai khoan',
     'data': r'save|stores? data|orders?|bookings?|posts?|database|luu|contact form|bieu mau lien he|loi nhan|don hang|bam mua|tra tien|dat banh|checkout|payments?|dat (?:hang|lich)|don (?:mot|moi)|bai viet',
     'uploads': r'uploads?|tai .*len|nhan anh|gui (?:anh|file)',
     'jobs': r'background|long jobs?|video processing|tac vu nen|chay nen|xu ly video|gui email|hang doi'}
@@ -35,15 +35,15 @@ def extract(message):
         if code in t or has(pattern) or code == US and re.search(r'\b(?:US|Mỹ|mỹ)\b', message):
             facts['region'] = code
             break
-    if has('never go down|must (?:stay up|keep running)|no downtime|24/7|cannot stop|always on|khong (?:duoc|the) (?:ngung|dung|gian doan)|ngung la|khach (?:dang )?(?:cho|doi)|phai chay'):
+    if has('never go down|cannot go down|can.t go down|must not go down|must (?:stay up|keep running)|no downtime|24/7|cannot stop|always on|khong (?:duoc|the) (?:ngung|dung|sap|gian doan)|ngung la|khach (?:dang )?(?:cho|doi)|phai chay'):
         facts['uptime'] = 'must'
-    elif has('fix (?:it )?later|downtime is (?:fine|ok)|khong sao|sua sau|ngung duoc'):
+    elif has('can wait|cho sua duoc|sap cung duoc|fix (?:it )?later|downtime is (?:fine|ok)|khong sao|sua sau|ngung duoc'):
         facts['uptime'] = 'ok'
-    if has('docker(?: image)?|container image|da dong goi'):
+    if has('docker(?: image)?|container image|co image|have an image|da dong goi'):
         facts['code'] = 'image'
     elif has('github|my computer|laptop|may tinh|source code|may minh'):
         facts['code'] = 'source'
-    elif has('not written|no code|chua viet|chua co code'):
+    elif has('not written|no code|khong co code|chua viet|chua co code'):
         facts['code'] = 'none'
     if has('peaks?|spikes?|sudden|dot bien|tram (?:nghin|ngan)|tens of thousands|millions?'):
         facts['visitors'] = 'large'

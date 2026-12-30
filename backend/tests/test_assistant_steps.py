@@ -208,7 +208,8 @@ class StepTests(unittest.TestCase):
     def test_activity_in_question_and_follow_up_server(self):
         state = self.service.create({'text': 'Can you build a booking system in Frankfurt?'})
         self.assertIsNone(state['run'])
-        self.assertIn('cannot generate', state['messages'][-1]['text'])
+        self.assertEqual(['uptime'], state['intake']['steps']['missing'])
+        self.assertEqual('eu-central-1', state['intake']['steps']['app']['region'])
         state = self.send(state, 'How expensive is that?')
         self.assertIn('API requests', state['messages'][-1]['text'])
         state = self.send(state, 'Just give me a server anyway')
