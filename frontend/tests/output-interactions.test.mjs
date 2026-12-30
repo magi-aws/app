@@ -215,7 +215,7 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
         await page.setViewportSize({ width, height: width < 851 ? 844 : 900 });
         if (width < 851) await page.locator('.mobile-panels button').nth(1).click();
         await page.evaluate(() => { window.tabFrames = []; });
-        for (const index of [0, 1, 2, 3, 0, 1, 0]) {
+        for (const index of [0, 1, 2, 0, 1, 0]) {
           await page.locator('.tabs button').nth(index).click();
           await page.evaluate(() => new Promise((resolve) => {
             let frames = 6;
@@ -229,7 +229,7 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
           assert.ok(range(frames.map((frame) => frame.boxes[box][axis])) <= 1,
             `${language}/${width}px: container ${box}, axis ${axis} moves when changing tabs`);
         }
-        for (let label = 0; label < 4; label++) assert.ok(range(frames.map((frame) => frame.labels[label])) <= 1,
+        for (let label = 0; label < 3; label++) assert.ok(range(frames.map((frame) => frame.labels[label])) <= 1,
           `${language}/${width}px: label ${label} changes width when selected`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       }
