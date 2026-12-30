@@ -172,5 +172,8 @@ def options(f):
     if base['count']==1:
         candidates.append(rules(**{**f,'uptime':'must'}))
     # Reject alternatives that drop requirements or reduce the estimated size.
-    return [d for d in candidates if d['size']==base['size'] and
-            set(base['components'])-{'single_server'} <= set(d['components'])]
+    plans = [d for d in candidates if d['size']==base['size'] and
+             set(base['components'])-{'single_server'} <= set(d['components'])]
+    if 'autoscaling' in base['components']:  # The same servers without growth: a fixed bill, slower in a rush.
+        plans.append({**base, 'components': sorted(set(base['components']) - {'autoscaling'})})
+    return plans

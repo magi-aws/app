@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
-import type { FormAnswer, Question } from '../../lib/api';
+import type { FormAnswer, Ground, Question } from '../../lib/api';
+
+export function Grounds({ rows }: { rows?: Ground[] }) {
+  return rows?.length ? <ul className="grounds">{rows.map(g => <li key={g.url}>
+    {g.text} <a href={g.url} target="_blank" rel="noreferrer">{g.title}</a>
+  </li>)}</ul> : null;
+}
 
 export function AppQuestions({ fields, send, storageKey }: {
   fields: Question[]; storageKey: string; send: (text: string, rows?: FormAnswer[]) => void;
@@ -69,9 +75,7 @@ export function AppQuestions({ fields, send, storageKey }: {
     {pending.map(q => <fieldset key={q.id}>
       <legend><h2>{q.prompt}</h2></legend>
       <p>{q.reason}</p>
-      {!!q.grounds?.length && <ul className="grounds">{q.grounds.map(g => <li key={g.url}>
-        {g.text} <a href={g.url} target="_blank" rel="noreferrer">{g.title}</a>
-      </li>)}</ul>}
+      <Grounds rows={q.grounds} />
       {choices(q)}
       {open && <input type="text" aria-label={q.prompt} placeholder={vi ? 'Viết câu trả lời của bạn' : 'Write your answer'}
         value={idea} onChange={event => { setIdea(event.target.value); setValues({ kind: [] }); }} />}

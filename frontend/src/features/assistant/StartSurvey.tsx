@@ -1,4 +1,4 @@
-import { AppQuestions } from './AppQuestions';
+import { AppQuestions, Grounds } from './AppQuestions';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { getUserMemory, type FormAnswer, type ChatMessage, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
@@ -301,6 +301,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
     {card.settings.some(item => /Public HTTP|HTTP công khai/.test(item)) && <p>{card.settings[1]}</p>}
     {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'Mình chọn sẵn Singapore.' : 'Singapore was chosen for you.'}</p>}
     {card.notice && <p>{card.notice}</p>}
+    <Grounds rows={card.grounds} />
     {card.editor && <button className="delegate" onClick={() => setEditing(true)}>{vi ? 'Sửa' : 'Edit'}</button>}
     {!card.llmops && <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>}
     <div className="survey-actions">

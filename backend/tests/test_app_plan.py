@@ -22,7 +22,7 @@ class PlanningTests(unittest.TestCase):
                 self.assertLessEqual(len(designs), 3)
                 for d in designs:
                     self.assertEqual(size, d['size'])
-                    self.assertLessEqual(expected, set(d['components']))
+                    self.assertLessEqual(expected - ({'autoscaling'} if d is not designs[0] else set()), set(d['components']))
                     self.assertTrue(d['encrypted'])
                     self.assertFalse(d['ssh_open'] or d['public_uploads'])
                     for vi in (True, False):
@@ -56,7 +56,8 @@ class PlanningTests(unittest.TestCase):
     def test_vietnamese_scaling_estimate(self):
         facts = planning.extract('Web bán hàng dùng Auto Scaling ở Singapore')
         self.assertEqual('large', facts['visitors'])
-        design, = planning.options(dict(needs=['data'], visitors='large', uptime='ok', region=SG, code='source'))
+        design, fixed = planning.options(dict(needs=['data'], visitors='large', uptime='ok', region=SG, code='source'))
+        self.assertNotIn('autoscaling', fixed['components'])
         actual = app_plan.supported(design)
         self.assertIn('autoscaling', actual['components'])
         self.assertIn('85 USD/tháng, 162 USD/tháng nếu chạy 6 server', planning.estimate(actual, True))
@@ -140,20 +141,23 @@ class ConversationTests(unittest.TestCase):
     def test_scaling_cards(self):
         for need, titles, low, high in [
             ('downtime is fine', ['One server, lowest cost', 'Two servers for fewer interruptions'], 1, 1),
-            ('must stay online', ['Two servers for fewer interruptions'], 2, 2),
-            ('auto scaling, downtime is fine', ['Adds servers when it gets busy'], 2, 6),
+            ('must stay online', [], 2, 2),
+            ('auto scaling, downtime is fine', ['Adds servers when it gets busy', 'Two fixed servers'], 2, 6),
         ]:
             with self.subTest(need=need):
                 state = self.service.create(dict(text='An online shop in the US, ' + need))
-                cards = state['intake']['readiness']['question']['fields'][0]['options']
-                self.assertEqual(titles, [card['label'] for card in cards])
-                self.assertTrue(cards[0]['recommended'])
+                if titles:
+                    cards = state['intake']['readiness']['question']['fields'][0]['options']
+                    self.assertEqual(titles, [card['label'] for card in cards])
+                    self.assertTrue(cards[0]['recommended'])
                 if high == 6:
                     self.assertIn('67 USD/month', cards[0]['description'])
                     self.assertIn('128 USD/month', cards[0]['description'])
-                state = self.service.message(state['conversation_id'], dict(text='Continue', context=[],
-                    expected_version=state['version'], answers=[dict(field='plan', ids=['0'], custom='', chosen_by_magi=False)]))
+                if titles:  # One sensible design is not a question.
+                    state = self.service.message(state['conversation_id'], dict(text='Continue', context=[],
+                        expected_version=state['version'], answers=[dict(field='plan', ids=['0'], custom='', chosen_by_magi=False)]))
                 self.assertEqual(1, state['card']['notice'].count('Keep files and data off the server'))
+                self.assertLessEqual(len(state['card']['notice'].splitlines()), 7)
                 run = self.settle(state)['run']
                 self.assertEqual('SUCCEEDED', run['status'])
                 server, = [r for r in run['requirements']['blueprint']['resources'] if r['type']=='ec2.instance']
@@ -170,11 +174,6 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(['uploads'], next(f for f in fields if f['id']=='needs')['selected'])
         self.assertEqual({'visitors','region','needs'}, {f['id'] for f in fields if f.get('confirmed') and not f['inferred']})
         state = answer(state, needs=['uploads','data','jobs'], uptime=['must'], code=['source'])
-        self.assertIsNone(state['card'])
-        plans = state['intake']['readiness']['question']['fields'][0]['options']
-        self.assertEqual(1, sum(o.get('recommended',False) for o in plans))
-        self.assertIn('Multi-AZ', plans[0]['description'])
-        state = answer(state, plan=['0'])
         self.assertIn('HTTPS', state['card']['notice'])
         state = self.settle(state)
         self.assertEqual('SUCCEEDED', state['run']['status'])
@@ -212,7 +211,7 @@ class ConversationTests(unittest.TestCase):
                     self.assertEqual(expected.split(), steps['app']['needs'])
                     if steps['app']['uptime'] == 'must' or 'sập' in phrase or 'ngưng' in phrase:
                         self.assertEqual('must', steps['app']['uptime'])
-                        self.assertEqual(['plan'], steps['missing'])
+                        self.assertTrue(state['card'])
                     for _ in range(2):
                         if state['card']:
                             break

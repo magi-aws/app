@@ -285,6 +285,8 @@ def prepare(engine, text, form, draft, brief, messages, plan):
     if f['region'] == SG and ('viet nam' in t or 'vietnam' in t or 'region' not in facts):
         place = 'Việt Nam' if vi else 'Vietnam'
     size = QUESTIONS['visitors'][4][f['visitors']][i].lower()
+    if f['visitors'] == 'large':
+        size = 'lượng khách tăng đột biến' if vi else 'sudden peaks'
     if 'visitors' not in facts:
         size = 'khoảng 100 người mỗi ngày' if vi else 'about 100 people a day'
     elif count := re.search(r'\b\d[\d,.]*\s*(?:người|nhân viên|khách|users?|visitors?|staff|people)\b', original, re.I):
@@ -351,7 +353,7 @@ def prepare(engine, text, form, draft, brief, messages, plan):
     warning = ('Bản này chưa có HTTPS, chỉ dùng để thử, đừng nhập dữ liệu thật.' if vi else
                'This design has no HTTPS yet. Use it for testing only and keep real data out.')
     record['parts'].update(components=plans[0]['components'], size=plans[0]['size'])
-    if plans[0]['count'] and selected is None:
+    if len(plans) > 1 and selected is None:
         cards = []
         for n,d in enumerate(plans):
             actual = supported(d)
@@ -359,6 +361,10 @@ def prepare(engine, text, form, draft, brief, messages, plan):
                 title = 'Tự thêm server khi đông khách' if vi else 'Adds servers when it gets busy'
                 trade = ('Bình thường 2 server, lúc đông tăng tới 6. Server mới cần vài phút để chạy.' if vi else
                          'Normally 2 servers, up to 6 when busy. New ones need a few minutes to start.')
+            elif n and f['visitors'] == 'large':
+                title = 'Hai server cố định' if vi else 'Two fixed servers'
+                trade = ('Chi phí không tăng, nhưng lúc quá đông web có thể chậm.' if vi else
+                         'The bill stays the same, but the site may slow down in a rush.')
             elif d['count'] == 2:
                 title = 'Hai server, ít bị ngưng hơn' if vi else 'Two servers for fewer interruptions'
                 trade = 'Một máy hỏng thì máy kia vẫn phục vụ khách.' if vi else 'If one fails, the other keeps serving visitors.'
@@ -407,13 +413,12 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             if 'container' in parts:
                 result['notice'] += ('\nBản này dùng EC2, chưa chạy container.' if vi else
                                      '\nThis version uses EC2 and does not run your container.')
-            result['notice'] += ('\nĐừng lưu tệp và dữ liệu trên server. Hãy lưu tệp ở S3 và dữ liệu ở RDS.' if vi else
-                                 '\nKeep files and data off the server. Use S3 for files and RDS for data.')
-            result['notice'] += ('\nCần cài app sẵn trong AMI hoặc user data để server mới chạy được ngay.' if vi else
-                                 '\nBake the app into the AMI or user data so new servers can run it.')
+            result['notice'] += ('\nCài app sẵn trong AMI hoặc user data để server mới chạy được ngay. Lưu tệp ở S3, dữ liệu ở RDS, đừng lưu trên server.' if vi else
+                                 '\nInstall the app through the AMI or user data so new servers can run it. Keep files and data off the server, in S3 and RDS.')
+            if len(plans) == 1:
+                result['grounds'] = grounds(engine, d, vi)
             result['spec']['resources'] = [describe(actual), 'HTTP']
-        result['notice'] += ('\nMã hóa khi lưu, không mở SSH, kho và dữ liệu riêng tư.' if vi else '\nEncrypted storage, no SSH, private buckets and databases.')
-        if selected == '1':
+        if selected == '1' and plans[0]['count'] == 1:
             f['uptime'] = record['app']['uptime'] = facts['uptime'] = 'must'
         editor = [choice(k, True) for k in DOMAINS if d['count'] or k in ('needs','region')]
         result.update(editor=editor, planner=planner)
@@ -422,11 +427,6 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             place = REGIONS.get(d['region'], d['region'])
             summary.append(f'AWS chưa có Region ở Việt Nam nên bản này đặt ở {place}. Hãy hỏi lại nơi yêu cầu giữ dữ liệu trong nước.' if vi else
                            f'AWS has no Region in Vietnam, so this design uses {place}. Check with whoever requires the data to stay there.')
-        for q in editor:
-            if q['id'] in ('visitors', 'region', 'needs'):
-                continue
-            label = ', '.join(o['label'] for o in q['options'] if o['value'] in q['selected'])
-            summary.append((('Mình đoán · ' if vi else 'My guess · ') if q['inferred'] else '') + label)
         summary.append((f'Thiết kế này lo chỗ chạy, chưa có phần mềm cho {noun}. Bạn cần có code hoặc dùng phần mềm có sẵn.' if vi else
                         f'This covers hosting for your {noun}. You’ll need your own code or existing software.'))
         if 'school' in keys or 'members' in keys or re.search(r'clinic|phong kham|benh nhan|thanh toan|tra tien|payment|checkout', t):

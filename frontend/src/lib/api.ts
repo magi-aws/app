@@ -48,7 +48,7 @@ export interface Question {
   id: string;
   prompt: string;
   reason: string;
-  grounds?: { text: string; title: string; url: string }[];
+  grounds?: Ground[];
   options: { label: string; value: string; description?: string; recommended?: boolean; fallback?: boolean }[];
 }
 
@@ -146,10 +146,11 @@ export interface UserMemory {
   preferences: { preferred_language?: 'en' | 'vi'; preferred_regions?: string[];
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
+export interface Ground { text: string; title: string; url: string }
 export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
   suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
-  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; editor?: Question[] };
+  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; grounds?: Ground[]; editor?: Question[] };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;
