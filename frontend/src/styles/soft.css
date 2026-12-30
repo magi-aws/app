@@ -2,10 +2,17 @@
    Shape and depth live here; layout stays in the files above. */
 
 /* Brand */
-/* One mark everywhere: a soft glow lifts the black cloud off dark surfaces. */
+/* One mark everywhere, with a soft glow around the black cloud. */
+.brand-symbol { overflow: visible; filter: drop-shadow(0 0 3px var(--logo-glow)); }
 .brand-cloud { fill: #0b0b0f; }
-[data-theme=dark] .brand-symbol { overflow: visible; }
-[data-theme=dark] .brand-cloud { filter: drop-shadow(0 0 3px #9db4ffb3); }
+.brand-spark { transform-origin: 38.5px 11.5px; }
+/* Only the standing marks move; avatars repeat down the chat and stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.brand, .welcome-mark, .auth-brand, .admin-brand) .brand-symbol { animation: logo-glow 4s ease-in-out infinite; }
+  :is(.brand, .welcome-mark, .auth-brand, .admin-brand) .brand-spark { animation: logo-spark 4s ease-in-out infinite; }
+}
+@keyframes logo-glow { 50% { filter: drop-shadow(0 0 6px var(--logo-glow)); } }
+@keyframes logo-spark { 50% { transform: scale(.72) rotate(18deg); opacity: .7; } }
 .brand .brand-mark, .chat-empty .welcome-mark { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
 .brand strong { font-size: var(--body); font-weight: 700; }
 

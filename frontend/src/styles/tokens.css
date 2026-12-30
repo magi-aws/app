@@ -1,6 +1,7 @@
 /* Neutral console surfaces keep diagrams, code and real status colors in focus. */
 :root, :root[data-theme='light'] {
   color-scheme: light;
+  --logo-glow: #6f7dffcc;
   --keyword: #6940b1;
   --literal: #126446;
   --primary: #0866ff;
@@ -38,6 +39,7 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --logo-glow: #9db4ffb3;
   --literal: #8edbbd;
   --keyword: #c6abff;
   --primary: #6ea4ff;

@@ -7,8 +7,7 @@
 .admin { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: 100%; background: var(--page); }
 .admin-sidebar { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 14px; overflow-y: auto; background: var(--console); color: var(--console-ink); }
 .admin-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 8px; }
-.admin-brand .brand-symbol { overflow: visible; }
-.admin-brand .brand-cloud { filter: drop-shadow(0 0 3px #9db4ffb3); }
+.admin-brand { --logo-glow: #9db4ffb3; }
 .admin-brand strong { display: block; font-size: 1.0625rem; line-height: 1.2; }
 .admin-sidebar nav { display: grid; gap: 20px; }
 .admin-sidebar h2 { margin-bottom: 6px; padding-inline: 12px; color: var(--console-muted); font-size: var(--caption); font-weight: 600; }

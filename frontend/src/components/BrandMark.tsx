@@ -18,6 +18,6 @@ export function BrandMark({ size = 24 }: { size?: number }) {
       <path stroke={`url(#${id}b)`} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" d="M-7-5-12 0-7 5M7-5 12 0 7 5" />
       <path fill="#fff" transform="rotate(18) scale(.82)" d={WRENCH} />
     </g>
-    <path fill={`url(#${id}s)`} d="M38.5 3.9Q39.72 10.28 46.1 11.5Q39.72 12.72 38.5 19.1Q37.28 12.72 30.9 11.5Q37.28 10.28 38.5 3.9Z" />
+    <path className="brand-spark" fill={`url(#${id}s)`} d="M38.5 3.9Q39.72 10.28 46.1 11.5Q39.72 12.72 38.5 19.1Q37.28 12.72 30.9 11.5Q37.28 10.28 38.5 3.9Z" />
   </svg>;
 }
