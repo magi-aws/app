@@ -17,6 +17,7 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class VersionStore(Protocol):
+    name: str
     def lock(self, identifier: str): ...
     def has_commit(self, identifier: str, commit: str) -> bool: ...
     def delete(self, identifier: str) -> None: ...
@@ -29,6 +30,8 @@ class VersionStore(Protocol):
 
 
 class LocalGitVersionStore:
+    name = "local-git"
+
     def __init__(self, directory: Path):
         self.directory = directory
         self.locks = defaultdict(threading.RLock)

@@ -69,7 +69,7 @@ class CodeVersions:
         self.check_history(identifier)
         return {
             "branch": "main",
-            "storage": "local-git",
+            "storage": self.store.name,
             "versions": self.store.history(identifier),
         }
 

@@ -19,7 +19,7 @@ from .llm.configuration import configured_providers
 from .resources import add_resource_route
 from .integrations.routes import add_integration_routes
 from .operations import OperationsService, add_operations_routes, add_readiness_route
-from .versions import CodeVersions, LocalGitVersionStore, add_version_routes
+from .versions import CodeVersions, add_version_routes, version_store
 from .tracing import client as trace_client, flush as flush_traces
 
 
@@ -134,7 +134,7 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
         memory=app.state.user_memory, understanding=RequestUnderstanding(model))
     add_assistant_routes(app, app.state.assistant)
     app.state.code_versions = CodeVersions(app.state.assistant, engine,
-        LocalGitVersionStore(Path(os.getenv('IAC_VERSION_DIRECTORY', str(database.parent / 'code-versions')))))
+        version_store(Path(os.getenv('IAC_VERSION_DIRECTORY', str(database.parent / 'code-versions')))))
     app.state.assistant.on_completed = app.state.code_versions.capture_ready
     add_version_routes(app, app.state.code_versions)
     operations = OperationsService(app.state.assistant.repository, engine, model)
