@@ -99,10 +99,10 @@ def prepare(engine, draft, brief, messages, topic=None):
     if result['spec'].get('default_page'):
         reason = ('Khách chỉ xem nên không cần máy chủ chạy suốt ngày.' if vi else
                   'A read-only site needs no always-on server.')
-        warning = ('Mẫu này chỉ có Terraform. Chưa hỗ trợ CloudFormation.' if vi else
+        warning = ('Mẫu này mới có bản Terraform, chưa có CloudFormation.' if vi else
                    'Terraform only. CloudFormation is unavailable for this template.')
     if 'delivery' in result['spec']:
-        warning += (' Cần đo tải thực tế để chọn cỡ máy.' if vi else ' Test actual traffic before relying on this size.')
+        warning += (' Cỡ máy này là mức khởi đầu, chạy thật rồi mới biết có đủ không.' if vi else ' Test actual traffic before relying on this size.')
     return dict(text=draft['text'], answers=result['design']['answers'], reason=reason, notice=warning, **result), []
 
 

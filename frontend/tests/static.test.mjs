@@ -29,6 +29,7 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await page.getByText('Chọn thành phần').first().click();
   assert.equal(await page.getByText('visitor · visitor').count(), 0);
   await page.getByText('Amazon CloudFront · app').last().click();
+  await page.getByText('Thêm chi tiết').click();
   await page.getByText('Nén file cho nhẹ').waitFor();
   await shot('inspect');
   for (const name of ['Trang đang bật', 'Tự chuyển khách sang HTTPS', 'Nén file cho nhẹ']) {

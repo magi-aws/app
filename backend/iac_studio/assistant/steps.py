@@ -127,6 +127,11 @@ def decide(state, brief):
     if prev.get('survey', {}).get('next') and re.search(r'\b(?:bucket|s3|cho cat file)\b', clean) and not asking:
         site = False
         prev = {**prev, 'need': {}}
+    if (run.get('status') == 'SUCCEEDED' and not asking and re.search(r'\b(?:tao|create|make|build)\b.*\bbucket\b', clean)
+            and not re.search(SITE, clean)):
+        # A named bucket is a new storage request, not a setting of the finished website.
+        site = False
+        prev = {**prev, 'need': {}}
     old = prev.get('need', {}).get('id', 'unknown')
     updates = []
     regions = regions_in(text)
@@ -144,6 +149,9 @@ def decide(state, brief):
             feature = prev.get('topic')
         if feature == 'version' and not re.search(r'\b(don.t|khong|do not)\b', clean) and re.search(r'\b(enable|disable|bat|tat|on|off)\b', clean):
             edit = 'disable versioning' if re.search(r'\b(disable|tat|off)\b', clean) else 'enable versioning'
+        elif re.match(r'(?:please |hay |giup minh )?(?:doi|chuyen|tang|nang|change|switch|set|increase|upgrade)\b', clean) and re.search(
+                r'\bt3\.\w+|\d+\s*gib\b|\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b', clean) and not re.search(r'\b(?:tao|create|vpc|subnet)\b', clean):
+            edit = text
     model_turn = analysis.get('turn', {})
     if model_turn.get('reference') in [f['id'] for f in prev.get('facts', [])] + [prev.get('offered')]:
         target = target or model_turn.get('reference')
@@ -314,27 +322,27 @@ def answer(record, run, vi):
         choice, name = 'private_s3', 'S3'
     if topic == 'version' and spec.get('s3') and versioning is not None:
         if versioning:
-            return ('S3 versioning đang bật trong thiết kế. Có thể khôi phục phiên bản cũ khi xóa nhầm.' if vi else
+            return ('S3 versioning đang bật, nên lỡ xoá nhầm bạn vẫn lấy lại được bản cũ.' if vi else
                     'S3 versioning is on in this design. Earlier versions allow recovery after accidental deletion.')
-        return ('S3 versioning đang tắt trong thiết kế. Xóa nhầm có thể mất tệp. Bạn muốn bật không?' if vi else
+        return ('S3 versioning đang tắt, nên lỡ xoá nhầm là mất file luôn. Bạn có muốn bật lên không?' if vi else
                 'S3 versioning is off in this design. Accidental deletion may lose the file. Enable it?')
     if topic == 'region' and region:
         return ('Thiết kế dùng ' if vi else 'The design uses ') + REGIONS.get(region, region) + f' ({region}).'
     if topic == 'size':
         if size:
-            return ('Cỡ máy EC2 trong thiết kế là ' if vi else 'The EC2 instance type in this design is ') + size + '.'
+            return ('Máy EC2 của bạn đang dùng cỡ ' if vi else 'The EC2 instance type in this design is ') + size + '.'
         if choice == 'private_s3':
-            return ('S3 không đặt trước dung lượng. Chưa có số liệu sử dụng.' if vi else
+            return ('S3 không cần chọn trước dung lượng, bạn lưu bao nhiêu thì tính bấy nhiêu.' if vi else
                     'S3 has no preallocated size. Usage is unknown.')
-        return 'Chưa có cỡ máy được xác nhận.' if vi else 'No instance size is confirmed yet.'
+        return 'Bạn chưa chọn cỡ máy.' if vi else 'No instance size is confirmed yet.'
     if topic in ('access', 'public') and done and choice == 'private_s3' and not observed.get('s3.private'):
-        return ('Chưa xác minh được quyền truy cập bucket từ các kiểm tra.' if vi else
+        return ('Mình chưa kiểm tra được ai có quyền mở bucket này, nên chưa dám nói chắc.' if vi else
                 'The checks do not verify access to this bucket.')
     if topic == 'public' and choice == 'private_s3':
         if done:
-            return ('Bucket S3 trong thiết kế chặn truy cập công khai.' if vi else
+            return ('Không ai lạ vào được đâu. Bucket S3 này đã khoá với bên ngoài.' if vi else
                     'The S3 bucket in this design blocks public access.')
-        return ('Mẫu S3 chặn quyền truy cập công khai vào bucket.' if vi else
+        return ('Mẫu S3 này khoá sẵn với người lạ.' if vi else
                 'The private S3 template blocks public bucket access.')
     if topic == 'public':
         topic = 'access'
@@ -345,18 +353,18 @@ def answer(record, run, vi):
         return f'{name} phù hợp vì {fit}.' if vi else f'{name} fits because it {fit}.'
     if topic == 'cheap':
         if choice == 'isolated_ec2':
-            return ('So sánh cỡ máy EC2 và giờ chạy dự kiến.' if vi else
+            return ('Bạn so cỡ máy EC2 và số giờ máy chạy mỗi tháng, hai thứ đó quyết định phần lớn tiền.' if vi else
                     'Compare EC2 sizes and expected running hours.')
         if choice == 'restricted':
-            return ('Cần tính cả chi phí xác thực nhân viên và lưu lượng.' if vi else
+            return ('Bạn nhớ tính thêm phần đăng nhập cho nhân viên và lượng truy cập nữa.' if vi else
                     'Include staff authentication and traffic in the cost comparison.')
         if choice == 'private_s3':
-            return ('Với S3, hãy so dung lượng, số lần đọc và phí lấy tệp theo từng lớp lưu trữ.' if vi else
+            return ('Với S3, bạn so ba thứ: lưu bao nhiêu, đọc bao nhiêu lần và phí lấy file của từng loại lưu trữ.' if vi else
                     'For S3, compare storage classes using file size, read frequency and retrieval charges.')
         if choice == 'dynamic':
-            return ('Cần API để xử lý dữ liệu. Hãy so chi phí theo lượt gọi với EC2 chạy liên tục dựa trên lưu lượng.' if vi else
+            return ('Bạn sẽ cần một API để xử lý dữ liệu. Ít khách thì trả theo lượt gọi thường rẻ hơn, đông khách thì nên so với EC2 chạy liên tục.' if vi else
                     'You need an API. Compare per-request costs with always-on EC2 using expected traffic.')
-        return ('Nếu khách chỉ xem, S3 + CloudFront có thể rẻ hơn EC2 chạy liên tục. Còn tùy lưu lượng và dung lượng.' if vi else
+        return ('Nếu khách chỉ xem thì S3 + CloudFront thường rẻ hơn nuôi một máy EC2 suốt ngày. Con số cụ thể còn tuỳ lượng truy cập và dung lượng.' if vi else
                 'For reading only, S3 + CloudFront can cost less than always-on EC2. It depends on traffic and storage.')
     if topic == 'price' and choice == 'static':
         return ('Trang chỉ để xem nên dùng Amazon S3 và CloudFront, không phải nuôi máy chủ chạy suốt ngày. Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Chưa có báo giá chính xác.' if vi else
@@ -368,35 +376,35 @@ def answer(record, run, vi):
             'restricted': ('xác thực nhân viên, lưu trữ và lưu lượng', 'staff authentication, storage and traffic'),
             'dynamic': ('lượt gọi API, database và lưu lượng', 'API requests, database usage and traffic'),
         }.get(choice, ('dung lượng, lượt đọc và lưu lượng', 'storage, requests and traffic'))
-        return (f'{name} — chi phí mỗi tháng phụ thuộc vào {drivers[0]}. Chưa có báo giá xác thực.' if vi else
+        return (f'Tiền mỗi tháng của {name} tuỳ vào {drivers[0]}. Mình chưa có con số chính xác để báo bạn.' if vi else
                 f'{name} — monthly cost depends on {drivers[1]}. No verified estimate yet.')
     if topic == 'access':
         if choice == 'private_s3':
             private = observed.get('s3.private')
-            prefix = ('Thiết kế chặn truy cập công khai. ' if vi else 'This design blocks public access. ') if private else ''
+            prefix = ('Người lạ không vào được. ' if vi else 'This design blocks public access. ') if private else ''
             return prefix + ('Chỉ tài khoản AWS bạn cấp quyền mới mở được file.' if vi else
                              'With private S3, only authorized accounts can read files.')
         if choice == 'restricted':
-            return ('Chỉ nhân viên được cấp quyền sau khi đăng nhập mới nên xem được trang.' if vi else
+            return ('Chỉ nhân viên đã đăng nhập và được cấp quyền mới nên xem được trang.' if vi else
                     'Only authorized staff should be able to view the site after signing in.')
         if choice == 'isolated_ec2':
-            return 'EC2 cô lập không có đường vào từ Internet.' if vi else 'Isolated EC2 has no Internet ingress.'
+            return 'Không ai vào được từ Internet, máy EC2 này nằm tách riêng.' if vi else 'Isolated EC2 has no Internet ingress.'
         if choice == 'static':
             return ('Ai cũng có thể xem trang qua Amazon CloudFront. Khách không mở trực tiếp được kho file.' if vi else
                     'Anyone can view the site through Amazon CloudFront. Visitors cannot open the bucket directly.')
         if choice == 'web_server':
-            return 'Mẫu EC2 cho phép truy cập HTTP công khai.' if vi else 'The EC2 template allows public HTTP access.'
-        return ('Cần xác định nhóm được phép và kiểm tra quyền khi đăng nhập.' if vi else
+            return 'Ai có địa chỉ cũng mở được trang, vì mẫu EC2 này cho truy cập HTTP công khai.' if vi else 'The EC2 template allows public HTTP access.'
+        return ('Mình cần biết những ai được vào, rồi mới đặt quyền khi đăng nhập được.' if vi else
                 'Define authorized groups and check permissions at sign-in.')
     if topic == 'capability':
-        return (f'Mình có thể giải thích thiết kế {name}, kiểm tra Terraform và hướng dẫn sửa đổi. Không triển khai lên AWS.' if vi else
+        return (f'Mình giải thích được thiết kế {name}, kiểm tra Terraform và chỉ bạn cách sửa. Riêng việc chạy lên AWS thì bạn tự làm nhé.' if vi else
                 f'I can explain the {name} design, check Terraform and guide edits. I cannot deploy to AWS.')
     if topic == 'possible':
         if choice and not CATALOG[choice][0]:
-            return (f'{name} khả thi. MAGI có thể tư vấn nhưng chưa hỗ trợ tạo mẫu này.' if vi else
+            return (f'{name} làm được. Mình tư vấn được cho bạn, còn viết code cho mẫu này thì MAGI chưa hỗ trợ.' if vi else
                     f'{name} is possible. MAGI can advise but cannot generate this template yet.')
         supported = name if choice else 'S3, VPC, EC2'
-        return (f'Mình có thể thiết kế, tạo và kiểm tra Terraform cho {supported}. Không triển khai lên AWS.' if vi else
+        return (f'Mình thiết kế, viết và kiểm tra Terraform được cho {supported}. Riêng việc chạy lên AWS thì bạn tự làm nhé.' if vi else
                 f'I can design, generate and check Terraform for {supported}. I cannot deploy to AWS.')
     if topic == 'safe':
         checks = run.get('checks') or []
@@ -408,38 +416,38 @@ def answer(record, run, vi):
         if choice == 'static':
             return ('Người xem chỉ vào được trang, không vào được kho chứa file gốc. Kết nối được mã hoá (HTTPS).' if vi else
                     'Visitors can view the site but cannot open the bucket directly. HTTPS encrypts the connection.')
-        return name + ' — ' + prefix + ('Chưa thể đảm bảo an toàn. Cần kiểm tra quyền truy cập tối thiểu, mã hóa và sao lưu.' if vi else
+        return name + ' — ' + prefix + ('Mình chưa dám nói là an toàn. Bạn nên xem lại ba thứ: ai có quyền vào, dữ liệu đã mã hoá chưa và có bản sao lưu không.' if vi else
                          'Safety is not guaranteed. Verify least privilege, encryption and backups.')
     if topic == 'next':
         if done:
-            return 'Xem các kiểm tra rồi tải mã Terraform.' if vi else 'Review the checks, then download Terraform.'
+            return 'Bạn xem qua phần Kiểm tra, ổn rồi thì tải code Terraform về.' if vi else 'Review the checks, then download Terraform.'
         if choice == 'static':
-            return ('Chọn Tạo code để xem sơ đồ và các kiểm tra. Chưa tạo gì trên AWS.' if vi else
+            return ('Bạn bấm Tạo code để xem sơ đồ và kết quả kiểm tra. Yên tâm, chưa có gì được tạo trên AWS.' if vi else
                     'Choose Create the code to review the diagram and checks. Nothing has been created on AWS.')
         if choice and CATALOG[choice][0]:
-            return (f'Hoàn tất cấu hình {name} để kiểm tra Terraform.' if vi else
+            return (f'Bạn chọn nốt cấu hình {name}, rồi mình kiểm tra Terraform cho.' if vi else
                     f'Complete the {name} settings to check Terraform.')
         if not choice:
-            return 'Mô tả việc khách cần làm.' if vi else 'Describe what visitors need to do.'
-        return (f'Với {name}, xác định nhóm người dùng và quyền truy cập trước.' if vi else
+            return 'Bạn kể mình nghe khách vào trang để làm gì nhé.' if vi else 'Describe what visitors need to do.'
+        return (f'Với {name}, việc đầu tiên là chốt ai được dùng và được làm gì.' if vi else
                 f'For {name}, identify user groups and access permissions first.')
     if topic == 'region':
-        return ('Region là nơi đặt tài nguyên AWS. Chọn nơi gần người dùng và phù hợp yêu cầu lưu trữ dữ liệu.' if vi else
+        return ('Region là nơi AWS đặt máy của bạn. Cứ chọn chỗ gần khách nhất, trừ khi luật yêu cầu giữ dữ liệu ở một nước nhất định.' if vi else
                 'An AWS Region is where resources are hosted. Choose one near your users that meets data residency rules.')
     if topic == 'cdn':
-        return ('CloudFront lưu bản sao tệp gần người xem để trang tải nhanh hơn.' if vi else
+        return ('CloudFront giữ bản sao của trang ở gần người xem, nhờ vậy trang mở nhanh hơn.' if vi else
                 'CloudFront caches files near visitors to reduce loading time.')
     if topic == 'version':
         if done and not spec.get('s3'):
-            return ('Thiết kế này không có bucket S3 để bật versioning.' if vi else
+            return ('Thiết kế này không có bucket S3 nên không bật versioning được.' if vi else
                     'This design has no S3 bucket for versioning.')
-        return ('S3 versioning giữ các phiên bản cũ để khôi phục tệp bị ghi đè hoặc xóa.' if vi else
+        return ('S3 versioning giữ lại các bản cũ, lỡ xoá hay ghi đè nhầm thì bạn vẫn lấy lại được.' if vi else
                 'S3 versioning keeps older copies so you can recover overwritten or deleted files.')
     if topic == 'server':
-        return ('EC2 là máy chủ để chạy mã ứng dụng. Nếu khách chỉ xem thì không cần EC2.' if vi else
+        return ('EC2 là máy chủ để chạy phần mềm của bạn. Nếu khách chỉ vào xem thì bạn không cần tới nó.' if vi else
                 'EC2 is a server for running application code. Read-only pages do not require EC2.')
     if topic == 'storage':
-        return ('Amazon S3 lưu trữ tệp và cho phép giới hạn quyền đọc.' if vi else
+        return ('Amazon S3 là chỗ cất file, và bạn quyết định ai được đọc.' if vi else
                 'Amazon S3 stores objects such as files and lets you restrict read access.')
 
 
@@ -467,7 +475,7 @@ def respond(state):
             or re.search(r'\b(resource|module|terraform|provider)\s+["{]', clean)):
         return
     if record['blocked'] or record['outside']:
-        return reply('Mình chỉ hỗ trợ thiết kế AWS và Terraform, không chạy lệnh.' if vi else
+        return reply('Mình chỉ giúp thiết kế AWS và viết Terraform thôi, không chạy lệnh được bạn nhé.' if vi else
                      'I can help with AWS and Terraform design. I cannot execute commands.')
     data = record.get('survey')
     if data and kind not in ('asks_question', 'confirms', 'small_talk'):
@@ -479,8 +487,8 @@ def respond(state):
             region = REGIONS.get(data.get('region'), '')
             if region:
                 region = f'Mình đề xuất đặt ở {region}.' if vi else f'I suggest {region}.'
-            detail = (f"MAGI chưa có mẫu viết code cho việc {record['need']['label']}. "
-                      "Hãy xác định dữ liệu cần lưu trước." if vi else
+            detail = (f"Phần {record['need']['label']} thì MAGI chưa viết code được. "
+                      "Mình giúp bạn lên kế hoạch trước nhé: bạn cần lưu những dữ liệu gì?" if vi else
                       f"MAGI has no template for {record['need']['label']} yet. Start by listing the data you need to save.")
             return reply(' '.join(filter(None, [region, detail, survey.notice(data, vi)])), 'DESIGN_ONLY')
     if kind == 'rejects':
@@ -491,7 +499,7 @@ def respond(state):
         labels = [o['label'] for o in (pending or {}).get('options', [])] or [o['label'] for o in record['options']]
         return reply(('Bạn muốn chọn ' if vi else 'Do you mean ') + ', '.join(labels[:5]) + '?')
     if kind == 'small_talk' and not analysis:
-        return reply('Mình sẵn sàng hỗ trợ bạn về AWS.' if vi else 'I can help with your AWS design.')
+        return reply('Chào bạn! Bạn muốn dựng gì trên AWS, cứ kể mình nghe.' if vi else 'I can help with your AWS design.')
     if kind == 'asks_question':
         if ('ec2' in clean and 'ecs' in clean) or ('t3.micro' in clean and 't3.small' in clean):
             return
@@ -511,26 +519,26 @@ def respond(state):
     if record['turn']['reference'] and record['turn']['reference'] != 'static':
         fact = next((f for f in record['facts'] if f['id'] == record['turn']['reference']), None)
         if fact:
-            return reply(('Mình vẫn giữ yêu cầu ' if vi else 'I kept your request ') + fact['quote'][:130])
+            return reply(('Mình vẫn nhớ yêu cầu của bạn: ' if vi else 'I kept your request ') + fact['quote'][:130])
     if run.get('status') == 'SUCCEEDED' and kind == 'changes_choice' and regions_in(clean):
         return reply('Xem trước thay đổi.' if vi else 'Preview the change.', 'REVIEW_EDIT')
     if choice == 'restricted':
-        return reply('Trang nội bộ cần đăng nhập và giới hạn nhóm truy cập. MAGI chưa hỗ trợ tạo website riêng tư.' if vi else
+        return reply('Trang nội bộ thì cần có đăng nhập để chặn người ngoài. Phần này MAGI chưa viết code được.' if vi else
                      'A staff-only site needs sign-in and group access controls. MAGI cannot generate private websites yet.', 'DESIGN_ONLY')
     if not analysis and pending and re.search(r'\b(noi bo|internal only|staff only)\b', clean):
-        return reply('Mình giữ quyền truy cập nội bộ.' if vi else 'I kept access internal.')
+        return reply('Ok, mình vẫn để chỉ người nội bộ vào được.' if vi else 'I kept access internal.')
     if brief.get('unsupported') and set(brief['unsupported']) != {'Static website hosting'}:
         return
     if record['site'] and choice is None:
         if pending and pending.get('id') == 'website_need':
-            return reply('Bạn có thể mô tả một việc khách cần làm không?' if vi else
+            return reply('Bạn kể mình nghe một việc khách sẽ làm trên trang được không?' if vi else
                          'Can you describe one thing a visitor needs to do?', 'VISITOR_NEED')
         if not prior and not analysis and re.search(r'node\.js app|\bapi\b', clean):
             return
         return reply(visitor_question(vi)['prompt'], 'VISITOR_NEED')
     if choice == 'dynamic' and kind == 'adds_detail' and regions_in(clean):
         location = REGIONS[regions_in(clean)[0]]
-        return reply((f'Đã ghi nhận {location} cho thiết kế ' if vi else f'I recorded {location} for ') +
+        return reply((f'Ok, mình đặt ở {location} cho thiết kế ' if vi else f'I recorded {location} for ') +
                      record['choice']['label'] + '.', 'DESIGN_ONLY')
     if choice == 'static' and not run and (not pending or pending.get('id') == 'website_need' or kind == 'changes_choice'):
         known = {f['name']: f['quote'] for f in record['facts'] if 'replaced_by' not in f}
@@ -543,14 +551,14 @@ def respond(state):
         return Decision('generate', task_request='Create a static website. ' + request, diagnostic='DIRECT_SERVICE')
     if choice == 'dynamic' and record['site'] and not CATALOG[choice][0]:
         if kind == 'confirms':
-            return reply('Thiết kế đề xuất gồm đăng nhập, API kiểm tra quyền và database riêng. MAGI chưa thể tạo trọn bộ.' if vi else
+            return reply('Theo mình, bạn cần ba phần: đăng nhập, một API kiểm tra quyền và một database riêng. MAGI chưa viết code trọn bộ này được.' if vi else
                          'Plan sign-in, an API that checks permissions and a private database. MAGI cannot generate the full design yet.')
         admin = (' và trang quản trị' if vi else ' and admin page') if re.search('quan tri|admin', clean) else ''
         label = ('WordPress + ' if 'wordpress' in clean else '') + record['need']['label'] + admin
         if 'traffic' in record['need']['constraints'] and re.search(r'\d+', clean):
-            return reply('Mình đã ghi nhận quy mô. Cần đo số người dùng đồng thời để tính tải cho API.' if vi else
+            return reply('Mình ghi lại rồi. Để tính API chịu nổi không, mình cần biết lúc đông nhất có bao nhiêu người dùng cùng lúc.' if vi else
                          'I recorded the audience size. Measure concurrent usage to size the API.')
-        return reply((f'Phần {label} cần một database để lưu dữ liệu khách và một chương trình xử lý (API). MAGI chưa viết được code cho phần này, nhưng có thể giúp bạn lên kế hoạch.' if vi else
+        return reply((f'Để làm {label}, bạn cần một database lưu dữ liệu khách và một chương trình xử lý (API). MAGI chưa viết được code cho phần này, nhưng mình giúp bạn lên kế hoạch được.' if vi else
                       f'For {label}, plan an API, authorization and database. MAGI can help design these but cannot generate them together yet.'), 'DESIGN_ONLY')
     if choice == 'static' and CATALOG[choice][0] and state['spec']['generation_requested']:
         return Decision('generate', task_request=state['spec']['request'])
@@ -581,13 +589,13 @@ def engine_reply(record, reply, messages, vi):
             advice = ('Nếu chỉ xem, S3 + CloudFront ít phải bảo trì hơn. ' if vi else
                       'For read-only pages, S3 + CloudFront needs less maintenance. ')
             if set(record['need']['ids']) & DYNAMIC:
-                advice = ('Bạn vẫn cần tự cài ứng dụng và phần xử lý dữ liệu. ' if vi else
+                advice = ('Phần cài ứng dụng và xử lý dữ liệu thì bạn vẫn phải tự làm. ' if vi else
                           'You still need to install the application and data layer. ')
             prompt = ('Mình sẽ dùng EC2 theo yêu cầu. ' if vi else 'I’ll use EC2 as requested. ') + advice + prompt
         if prompt == previous_reply(messages):
             latest = messages[-1].get('text', '')
             if default_command(latest):
-                prompt = ('Mục này không có giá trị mặc định. ' if vi else 'This field has no default. ') + prompt
+                prompt = ('Câu này mình không chọn thay bạn được. ' if vi else 'This field has no default. ') + prompt
             else:
                 prompt = clarify(latest, vi) + ' ' + prompt
         reply = {**reply, 'question': {**card, 'prompt': prompt}}

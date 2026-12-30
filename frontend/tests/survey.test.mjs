@@ -75,7 +75,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await shot('dependent');
     await option('Nhật Bản').click();
     await button('Gửi câu trả lời').click();
-    await page.getByText(/chưa có mẫu/).first().waitFor();
+    await page.getByText(/chưa viết code được/).first().waitFor();
     await shot('unsupported');
     await page.close();
 

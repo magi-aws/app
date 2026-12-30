@@ -31,7 +31,7 @@ test('keyboard edits preview before changing the conversation and code history',
     await dialog.locator('pre').waitFor();
     assert.match(await dialog.innerText(), /aws_s3_bucket_versioning/);
     await dialog.locator('.primary').press('Enter');
-    await page.getByText('Applied — Keep earlier copies (versioning): on.').waitFor();
+    await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
     await page.getByLabel('Code version', { exact: true }).locator('option').nth(1).waitFor({state: 'attached'});

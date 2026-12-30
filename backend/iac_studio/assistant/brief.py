@@ -225,16 +225,16 @@ def planning_reply(brief, text):
     if extra and static_hosting(text):
         return (
             f'MAGI viết được code cho trang chỉ để xem, dùng Amazon S3 và CloudFront, nhưng chưa thêm được: {extra}. '
-            'Hãy nhắn lại yêu cầu không có phần đó để tạo trang trước, rồi tự gắn thêm sau.'
+            'Bạn nhắn lại yêu cầu bỏ phần đó ra, mình tạo trang trước, rồi gắn thêm sau nhé.'
             if vi else
             f'MAGI can generate a read-only site with Amazon S3 and CloudFront, but cannot add: {extra}. '
             'Send the request again without that part to create the site first, then add it yourself.'
         )
     if 'CloudFormation output' in brief.get('unsupported', []):
         return (
-            'Mình đã giữ yêu cầu CloudFormation. Bộ sinh hiện chỉ xuất Terraform cho các mẫu được hỗ trợ, '
-            'chưa hỗ trợ sinh CloudFormation. Mình có thể tư vấn thiết kế; đổi định dạng không tự làm '
-            'cho kiến trúc chưa hỗ trợ trở thành khả năng đã có.'
+            'Mình nhớ là bạn muốn CloudFormation. Với thiết kế này, MAGI mới viết được Terraform, '
+            'chưa có bản CloudFormation. Mình vẫn tư vấn thiết kế cho bạn được, '
+            'chỉ là đổi định dạng thì chưa giúp có code ngay.'
             if vi else
             'Your CloudFormation requirement is retained. This generator only exports Terraform for '
             'supported templates; CloudFormation generation is not supported. I can help with the design. '
@@ -259,7 +259,7 @@ def planning_reply(brief, text):
     audience = brief.get("decisions", {}).get("audience", {}).get("value")
     if feedback(text):
         return (
-            "Mình ghi nhận các sửa đổi vào brief của hội thoại. "
+            "Mình đã ghi lại những chỗ bạn muốn sửa. "
             if vi
             else "I have kept these corrections in the conversation brief. "
         ) + (
@@ -309,9 +309,9 @@ def planning_reply(brief, text):
         brief["questions_asked"] = [*brief.get("questions_asked", []), question]
     if vi:
         return (
-            f"MAGI chưa tạo được đầy đủ yêu cầu này, vì còn thiếu: {excluded}. Mình chưa viết mã, để bạn không nhận một bản thiếu phần.{identity}\n\n"
-            f"Mình vẫn giữ mục tiêu của bạn tại {locations or 'các khu vực đã nêu'} và có thể giúp lên thiết kế trước: mạng, máy chủ, cơ sở dữ liệu, bảo mật, theo dõi và dự phòng. "
-            f"Nếu muốn có mã ngay, bạn hãy yêu cầu riêng phần được hỗ trợ, như Amazon S3, VPC hoặc máy chủ web.\n\n{next_step}"
+            f"Yêu cầu này MAGI chưa làm trọn được, vì còn thiếu: {excluded}. Mình chưa viết code vội, để bạn khỏi nhận một bản thiếu.{identity}\n\n"
+            f"Mình vẫn nhớ bạn muốn làm ở {locations or 'các khu vực đã nêu'} và có thể giúp lên thiết kế trước: mạng, máy chủ, cơ sở dữ liệu, bảo mật, theo dõi và dự phòng. "
+            f"Nếu cần code ngay, bạn cứ nhắn riêng phần MAGI làm được, như Amazon S3, VPC hoặc máy chủ web.\n\n{next_step}"
         )
     return (
         f"I am keeping the original goal in {locations or 'the specified regions'}; a single EC2/S3 template is not a substitute.{identity}\n\n"

@@ -127,7 +127,7 @@ class StepTests(unittest.TestCase):
         for text, expected in [
             ('moi thang ton bao nhieu vay', 'Chưa có báo giá'),
             ('How secure is that?', 'HTTPS encrypts'), ('Who can see this?', 'Anyone'),
-            ('Có làm được không?', 'Mình có thể thiết kế'), ('what next?', 'download the code'),
+            ('Có làm được không?', 'Mình thiết kế'), ('what next?', 'download the code'),
             ('Bạn làm được gì?', 'Terraform'),
         ]:
             state = self.say(state, text)
@@ -221,11 +221,11 @@ class StepTests(unittest.TestCase):
         state = self.service.create({'text': 'lam web tinh'})
         self.assertSite(state)
         state = self.say(state, 'co lam dc ko')
-        self.assertIn('Mình có thể thiết kế', state['messages'][-1]['text'])
+        self.assertIn('Mình thiết kế', state['messages'][-1]['text'])
         state = self.say(state, 'cho nhân viên thôi nha')
         self.assertIsNone(state['card'])
         self.assertEqual('restricted', state['intake']['steps']['choice']['id'])
-        self.assertIn('chưa hỗ trợ', state['messages'][-1]['text'])
+        self.assertIn('chưa viết code được', state['messages'][-1]['text'])
         state = self.say(state, 'Who can view this?')
         self.assertIn('authorized staff', state['messages'][-1]['text'])
         self.assertNotIn('public', state['messages'][-1]['text'])

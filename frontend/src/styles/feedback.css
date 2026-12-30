@@ -14,7 +14,7 @@
 .guide-content > footer { display: flex; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; font-size: var(--caption); color: var(--muted); }
 .guide-content kbd { display: inline-block; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-muted); font-size: var(--caption); }
 @media (min-width: 1051px) {
-  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.new-run, .sidebar-search, .sidebar-collapse) { justify-content: center; padding-inline: 0; }
+  .layout[data-sidebar-collapsed='true'] .sidebar:not(.is-peeking) :is(.new-run, .sidebar-search) { justify-content: center; padding-inline: 0; }
 }
 .quick-search { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; margin: min(12vh, 100px) auto 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--corner); background: var(--surface); color: var(--ink); }
 .quick-search::backdrop { background: var(--backdrop); }

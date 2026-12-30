@@ -137,6 +137,9 @@ def add_engine_routes(app: FastAPI, engine: Engine):
             if (state["active_run_id"] != run_id or state.get("pending")
                     or body.get("action") == "apply" and state["version"] != expected):
                 raise RequestError(409, "STALE_CONVERSATION", "Reload the conversation.")
+            # The saved summary follows the language of the conversation, not of the screen.
+            if body.get("action") == "apply" and state.get("brief", {}).get("language") in ("vi", "en"):
+                body["language"] = state["brief"]["language"]
             # Use actual user turns, never the model-generated handoff as a quote.
             body["evidence"] = "\n".join(turn["text"] for turn in state["messages"]
                                          if turn["role"] == "user" and "text" in turn)

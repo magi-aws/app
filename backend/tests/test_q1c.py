@@ -13,7 +13,7 @@ class CopyTests(unittest.TestCase):
 
     def test_open(self):
         state = self.chat('Chỗ cất file')
-        for text, expected in [('S3 là gì?', 'Kho lưu file'), ('có tốn tiền không?', 'dung lượng')]:
+        for text, expected in [('S3 là gì?', 'chỗ cất file'), ('có tốn tiền không?', 'dung lượng')]:
             new = self.message(state, text)
             self.assertIn(expected, new['messages'][-1]['text'])
             self.assertEqual(state['intake']['steps']['survey'], new['intake']['steps']['survey'])
@@ -36,7 +36,7 @@ class CopyTests(unittest.TestCase):
     def test_cancel(self):
         state = self.chat('tạo bucket S3 ở Singapore', 'thôi không cần nữa')
         self.assertIsNone(state['card'])
-        self.assertIn('bắt đầu lại', state['messages'][-1]['text'])
+        self.assertIn('đoạn chat mới', state['messages'][-1]['text'])
 
     def test_wire(self):
         def row(field, value):
@@ -46,6 +46,13 @@ class CopyTests(unittest.TestCase):
         state = self.service.create(dict(text='Kho lưu file · bất kỳ · chữ', answers=[
             row('start', 'files'), row('access', 'private'), row('region', 'us-east-1'), row('recovery', 'prefer')]))
         self.assertIn('us-east-1', state['card']['region'])
+        # The question stays with its answer in storage.
+        saved = self.service.repository.get(state['conversation_id'])['messages'][0]['answers']
+        self.assertEqual(['start', 'access', 'region', 'recovery'], [row['field'] for row in saved])
+        self.assertEqual({'answers': [{'field': 'size', 'question': 'Bạn muốn máy mạnh cỡ nào?', 'ids': ['small'],
+                                       'labels': ['Nhỏ'], 'custom': ''}]},
+                         forms.answered([row('size', 'small')], {'question': {'fields': [
+                             {'id': 'size', 'prompt': 'Bạn muốn máy mạnh cỡ nào?', 'options': [{'value': 'small', 'label': 'Nhỏ'}]}]}}))
 
     def test_pages(self):
         repo = self.service.repository
@@ -56,6 +63,11 @@ class CopyTests(unittest.TestCase):
         self.assertEqual(ids[3::-1], [r['id'] for r in repo.history_page(first['cursor'])['conversations']])
         self.message(self.service.get(ids[0]), 'S3 là gì?')
         self.assertEqual(ids[0], repo.list_owned()[0]['id'])
+        repo.rename(ids[1], 'Trang quán cà phê')
+        rows = {row['id']: row for row in repo.list_owned() + repo.history_page(first['cursor'])['conversations']}
+        self.assertEqual('Trang quán cà phê', rows[ids[1]]['title'])
+        self.assertEqual(ids[0], repo.list_owned()[0]['id'])
+        self.assertTrue(rows[ids[1]]['updated_at'])
 
     def test_chips(self):
         from iac_studio.assistant import topics

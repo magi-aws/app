@@ -37,11 +37,8 @@
 .brand, .topbar { border-bottom: 0; background: transparent; }
 .brand-mark, .welcome-mark, .assistant-avatar { border: 0; border-radius: var(--corner); box-shadow: var(--panel-shadow); }
 .assistant-avatar { border-radius: var(--pill); }
-.sidebar-search { border-color: transparent; border-radius: var(--pill); padding-inline: var(--lg); box-shadow: var(--panel-shadow); }
-.new-run { justify-content: center; border-color: transparent; background: var(--accent-soft); color: var(--primary-hover); font-weight: 600; }
-.new-chat-shortcut { display: none; }
-:is(.recent-run, .sidebar-collapse) { border-radius: var(--corner); }
-.sidebar-collapse { border-color: transparent; }
+.sidebar-search { border-color: transparent; background: transparent; padding-inline: var(--sm); }
+.new-run { padding-inline: var(--sm); border-color: transparent; background: var(--accent-soft); color: var(--primary-hover); font-weight: 600; }
 
 /* Assistant */
 .workspace-panels, .assistant, .composer { background: transparent; }
@@ -97,7 +94,7 @@
 .resource-inspector { border-left-color: var(--light-line); }
 .resource-inspector-head h3 { color: var(--ink); font-size: var(--heading); }
 .resource-fields > div { border-bottom-color: var(--light-line); }
-.rule-list, .code, .code-diff, .message-code { border-radius: var(--corner); }
+.code, .code-diff, .message-code { border-radius: var(--corner); }
 .card h3 { color: var(--ink); font-size: var(--heading); }
 
 .check-list { display: grid; gap: var(--sm); padding-bottom: var(--lg); }
@@ -170,7 +167,7 @@
   .edit-fields label, .memory-toggle, .auth-show { display: flex; align-items: center; min-height: var(--button); }
   .picker-menu [role=option] + [role=option] { margin-top: var(--xs); }
   .recent { margin-top: var(--lg); }
-  .recent-copy > span, .starter-prompt, .resource-inspector-head .button, .resource-questions > button, .resource-block .button { font-size: var(--control); }
+  .starter-prompt, .resource-inspector-head .button, .resource-questions > button, .resource-block .button { font-size: var(--control); }
   .starter-prompt, .question-options .button, .recent-run { border-radius: var(--radius); }
   .question-options .button { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: var(--sm); }
   .starter-icon { width: auto; height: auto; border-radius: var(--radius); }

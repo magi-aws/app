@@ -21,7 +21,7 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     await page.locator('.edit-bar .primary').click();
     await page.locator('.edit-dialog pre').waitFor();
     await page.locator('.edit-dialog .primary').click();
-    await page.getByText('Applied — Keep earlier copies (versioning): on.').waitFor();
+    await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
     await button('Monthly cost').click();
     await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     await page.getByLabel('Average S3 Standard storage GiB per bucket').fill('500');

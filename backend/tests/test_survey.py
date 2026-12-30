@@ -65,7 +65,7 @@ class SurveyTests(unittest.TestCase):
             with self.subTest(need=need):
                 state = self.chat('App hoặc cửa hàng online', 'Xem thông tin rồi đi · ' + need, 'Hơi phiền', 'Nhật Bản')
                 self.assertNotIn('read_only', state['intake']['steps']['need']['ids'])
-                self.assertIn('chưa có mẫu', state['messages'][-1]['text'])
+                self.assertIn('chưa viết code được', state['messages'][-1]['text'])
                 self.assertIsNone(state['card'])
         state = self.chat('Trang giới thiệu (quán, công ty, cá nhân)', 'Xem thông tin rồi đi', 'Việt Nam, Đông Nam Á')
         self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])

@@ -85,7 +85,7 @@ test('larger chat type is readable, and the admin app lists the activity without
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
+    await page.getByText('ECS lo việc chạy container', { exact: false }).waitFor();
     await composer.fill('My unfinished message');
     assert.equal(await composer.evaluate(element => getComputedStyle(element).fontSize), '14px');
     assert.equal(await page.locator('.assistant-turn .message-body').evaluate(element => getComputedStyle(element).fontSize), '14px');
@@ -317,7 +317,7 @@ test('desktop density leaves room for the diagram and inspector', async t => {
   assert.equal(await style('.new-run', 'fontSize'), '13px');
   assert.equal(await style('.sidebar-label', 'fontSize'), '12px');
   assert.equal(await style('.new-run', 'borderRadius'), '8px');
-  assert.equal((await box('.sidebar')).width, 208);
+  assert.equal((await box('.sidebar')).width, 224);
   assert.equal((await box('.topbar')).height, 44);
   for (const selector of ['.new-run', '.sidebar-search', '.starter-prompt', '.prompt-form textarea', '.send-button']) {
     assert.equal((await box(selector)).height, 32, selector);
@@ -334,13 +334,14 @@ test('desktop density leaves room for the diagram and inspector', async t => {
   await bucket.waitFor();
   await page.locator('.assistant-turn .message-body').first().waitFor();
   assert.equal(await style('.assistant-turn .message-body', 'lineHeight'), '21px');
-  assert.ok((await box('.drawio-frame')).width >= 860);
+  assert.ok((await box('.drawio-frame')).width >= 840);
   assert.equal(await style('.result', 'borderRadius'), '12px');
   await bucket.click();
+  await page.getByText('More settings').click();
   await page.locator('.edit-fields .picker').first().waitFor();
   assert.equal(await style('.resource-inspector', 'padding'), '12px');
   assert.equal(await style('.edit-fields', 'gap'), '8px');
-  assert.equal(await style('.edit-fields > div', 'gap'), '4px');
+  assert.equal(await style('.edit-fields > div', 'gap'), '4px 8px');
   for (const selector of ['.result > .tabs button', '.canvas-tools .picker', '.edit-fields .picker', '.edit-fields input:not([type=checkbox])']) {
     assert.equal((await box(selector)).height, 32, selector);
   }

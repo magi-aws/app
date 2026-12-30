@@ -133,16 +133,17 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     }
     await frame.getByText(example.expected.click_label, { exact: true }).nth(example.expected.click_index || 0).click();
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
-    await inspector.locator('header code').getByText(example.expected.selected, { exact: true }).waitFor();
+    await inspector.locator(`header h3[title="${example.expected.selected}"]`).waitFor();
     await inspector.getByText('Loading resource details…', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
     if (example.id === 'private-ec2-s3') {
       await page.getByRole('button', { name: 'IaC', exact: true }).click();
       await page.locator('.declaration[aria-label="aws_security_group.app"]').click();
-      await inspector.locator('header code').getByText('aws_security_group.app', { exact: true }).waitFor();
+      await inspector.locator('header h3[title="aws_security_group.app"]').waitFor();
       await frame.getByText('Security group', { exact: true }).waitFor();
-      await inspector.getByRole('button', { name: 'aws_instance.app', exact: true }).click();
+      await inspector.getByText('More settings').click();
+      await inspector.getByRole('button', { name: 'Amazon EC2', exact: true }).click();
     }
     if (example.id === 'isolated-two-subnets') {
       let release;
@@ -177,14 +178,14 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       assert.equal(await declaration.getAttribute('aria-label'), block.address);
       await declaration.press('Enter');
       await inspector.waitFor();
-      assert.equal(await inspector.locator('header code').innerText(), block.node);
+      assert.equal(await inspector.locator('header h3').getAttribute('title'), block.node);
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     }
     assert.equal(await inspector.getByRole('button', { name: 'Security settings' }).count(), 0);
     assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
-    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
-    assert.ok((await composer.inputValue()).includes(example.expected.selected));
+    await composer.fill('What is this for?');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     await page.screenshot({ path: join(output, file('ask.png')) });
 
@@ -193,7 +194,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     const body = (await submitted).postDataJSON();
     assert.equal(body.run_id, run.run_id);
     assert.deepEqual(body.context, [{ kind: 'resource', id: example.expected.selected }]);
-    await page.locator('.assistant-turn .message-body').filter({ hasText: example.expected.selected }).waitFor();
+    await page.locator('.assistant-turn .message-body').filter({ hasText: /Amazon|Security group|Subnet/ }).waitFor();
     await page.screenshot({ path: join(output, file('answer.png')) });
 
     // Mobile selection switches back to chat and preserves the exact resource context.
@@ -201,9 +202,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).click();
     await pick(page.getByLabel('Select resource'), example.expected.selected);
-    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
-    assert.ok((await composer.inputValue()).includes(example.expected.selected));
+    assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.screenshot({ path: join(output, file('mobile.png')) });
     assert.deepEqual(errors, []);

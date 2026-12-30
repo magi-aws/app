@@ -143,12 +143,12 @@ class AssistantTests(unittest.TestCase):
         state = self.settle(self.service.create({'text': 'Tao S3 rieng tu'}, ui_language='en'))
         self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is S3?')
-        self.assertIn('stores objects', state['messages'][-1]['text'])
+        self.assertIn('keep files', state['messages'][-1]['text'])
         state = self.send(state, 'Tokyo')
         self.assertEqual(['vi', 'en', 'en'], [m['language'] for m in state['messages'] if m['role'] == 'assistant'])
         self.assertEqual('ap-northeast-1', state['messages'][-1]['region'])
         state = self.send(state, 'Chi phi bao nhieu?')
-        self.assertIn('Chưa có', state['messages'][-1]['text'])
+        self.assertIn('chưa lấy được giá', state['messages'][-1]['text'])
         state = self.send(state, 'What is the monthly cost?')
         self.assertIn('No AWS estimate', state['messages'][-1]['text'])
 
@@ -168,7 +168,7 @@ class AssistantTests(unittest.TestCase):
         state = self.send(state, 'Tokyo')
         self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 't3.small')
-        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
+        self.assertIn('Website của bạn', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is the difference?')
         state = self.send(state, 'Chuẩn bị server trước / prepare server')
         reply = state['messages'][-1]['text']
@@ -176,7 +176,7 @@ class AssistantTests(unittest.TestCase):
         self.assertIn('t3.small', reply)
         self.assertNotIn('HTTP', reply)
         for text, expected in [('Who can access it?', 'Anyone'), ('Ai vào được?', 'Ai cũng'),
-                               ('Có HTTPS chưa?', 'chưa cấu hình'), ('Is HTTPS configured?', 'neither HTTPS'),
+                               ('Có HTTPS chưa?', 'Chưa có HTTPS'), ('Is HTTPS configured?', 'neither HTTPS'),
                                ('Which ports are open?', '80'), ('Cổng nào đang mở?', '80'),
                                ('Bước tiếp theo là gì?', 'tên miền'), ('What is the next step?', 'domain')]:
             state = self.send(state, text)
@@ -199,7 +199,7 @@ class AssistantTests(unittest.TestCase):
         state = self.send(state, 'Trả lời bằng tiếng Anh. S3 là gì?')
         self.assertIn('stores objects', state['messages'][-1]['text'])
         state = self.send(state, 'Giai thich S3')
-        self.assertIn('lưu trữ', state['messages'][-1]['text'])
+        self.assertIn('chỗ cất file', state['messages'][-1]['text'])
         state = self.send(state, 'registry.example.com/build/run:1')
         self.assertEqual('vi', state['brief']['language'])
 
@@ -214,7 +214,7 @@ class AssistantTests(unittest.TestCase):
                 self.assertIn(fragment, reply['error']['message'])
         self.tools.delegate = Mock(side_effect=RequestError(503, 'ENGINE_UNAVAILABLE', 'upstream'))
         state = self.settle(self.service.create({'text': 'Tao S3 private o Tokyo'}))
-        self.assertIn('chưa khả dụng', state['messages'][-1]['error']['message'])
+        self.assertIn('đang tạm nghỉ', state['messages'][-1]['error']['message'])
 
     def test_advice_never_calls_the_terraform_subsystem(self):
         self.runs.create = Mock(side_effect=AssertionError('No generation for a knowledge question'))
@@ -342,7 +342,7 @@ class AssistantTests(unittest.TestCase):
         model = Mock()
         model.generate.side_effect = AgentError('MODEL_UNAVAILABLE', 'Model unavailable', retryable=False)
         self.service.router = IntentRouter(model)
-        state = self.service.create({'text': 'Explain EC2'})
+        state = self.service.create({'text': 'Explain event sourcing'})
         self.assertIsNone(state['run'])
         self.assertFalse(state['busy'])
         self.assertEqual('MODEL_UNAVAILABLE', state['messages'][-1]['error']['code'])
@@ -455,7 +455,40 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual([run['run_id']], state['run_ids'])
         self.assertEqual('cost', state['routes'][-1]['action'])
         self.assertEqual('Tạo S3 private ở Singapore.', state['messages'][0]['text'])
-        self.assertIn('Chưa có số tiền', state['messages'][-1]['text'])
+        self.assertIn('chưa lấy được giá', state['messages'][-1]['text'])
+
+
+class ExplanationSourceTests(unittest.TestCase):
+    def test_short_service_questions_are_recognised(self):
+        from iac_studio.assistant import topics
+        for text, expected in [('S3 là gì?', 's3'), ('cái S3 để làm gì', 's3'), ('AWS Lambda là gì vậy', 'lambda'),
+                               ('giải thích ELB', 'load balancer'), ('What is a security group?', 'security group'),
+                               ('S3 versioning là gì', 'versioning'), ('what is the cost of RDS?', None),
+                               ('Tạo S3 bucket', None), ('Trang web của mình là gì?', None)]:
+            self.assertEqual(expected, topics.identify(text), text)
+
+    def test_a_source_is_named_only_after_the_page_was_checked(self):
+        from types import SimpleNamespace
+        from iac_studio.assistant.service import AssistantService
+        from iac_studio.contracts import RequestError
+        page = {'title': 'Amazon S3', 'url': 'https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html'}
+
+        def cite(look_up, text='Chỗ cất file.', topic='s3', attachments=(), run=None):
+            service = SimpleNamespace(tools=SimpleNamespace(engine=SimpleNamespace(aws_page=look_up)))
+            replies = [{'text': text}]
+            route = {'action': 'advise', **({'topic': topic} if topic else {})}
+            AssistantService._cite(service, replies, route, list(attachments), run, True)
+            return replies[0]['text']
+
+        def broken(_key):
+            raise RequestError(503, 'ENGINE_UNAVAILABLE', 'down')
+        self.assertIn('Theo tài liệu AWS: [Amazon S3](https://docs.aws.amazon.com/', cite(lambda key: page))
+        self.assertEqual('Chỗ cất file.', cite(lambda key: None))
+        self.assertEqual('Chỗ cất file.', cite(broken))
+        self.assertEqual('Chỗ cất file.', cite(lambda key: page, topic='cost'))
+        run = {'architecture': {'nodes': [{'id': 'aws_s3_bucket.app', 'type': 's3'}]}}
+        attached = [{'kind': 'resource', 'id': 'aws_s3_bucket.app'}]
+        self.assertIn('[Amazon S3]', cite(lambda key: page if key == 's3' else None, '**Amazon S3**: chỗ cất file.', None, attached, run))
 
 
 if __name__ == '__main__':

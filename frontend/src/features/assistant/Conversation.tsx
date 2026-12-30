@@ -88,7 +88,7 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
   );
 }
 
-export function Turn({ message, onReply, pending = false }: { message: ChatMessage; onReply?: (text: string) => void; pending?: boolean }) {
+export function Turn({ message, onReply, answers, pending = false }: { message: ChatMessage; answers?: { question: string; answer: string }[]; onReply?: (text: string) => void; pending?: boolean }) {
   const { t, language } = useI18n();
   const assistant = message.role === 'assistant';
   const replyLanguage = assistant ? message.language ?? language : language;
@@ -101,7 +101,9 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
-        <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />
+        {answers ? <dl className="message-body answered">{answers.map((row, index) => <div key={index}>
+          {row.question && <dt>{row.question}</dt>}<dd>{row.answer}</dd></div>)}</dl>
+        : <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />}
         {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
           <div className={`actions question-options${message.question.options.some(option => option.description) ? ' has-details' : ''}`} aria-label={t("Suggested answers")}>

@@ -198,8 +198,8 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual('advise', state['routes'][-1]['action'])
         self.assertNotEqual('fallback', state['routes'][-1]['source'])
         self.assertEqual('CAPABILITY_GAP', state['intake']['readiness']['status'])
-        self.assertIn('chưa thể cài mã nguồn', state['messages'][-1]['text'])
-        self.assertIn('chưa được hỗ trợ', state['messages'][-1]['text'])
+        self.assertIn('chưa cài mã nguồn', state['messages'][-1]['text'])
+        self.assertIn('chưa làm được', state['messages'][-1]['text'])
         self.assertIsNone(state['run'])
         self.assertEqual(0, model.generate.call_count)
 

@@ -1,5 +1,5 @@
 import { Suggestions } from '../assistant/Suggestions';
-import { Controls, EditBar, type Editor } from './Configuration';
+import { Controls, hasMainFields, EditBar, type Editor } from './Configuration';
 import { Source } from './Source';
 import { navigateViewKeys } from '../../app/navigation';
 import { useI18n } from '../../lib/i18n';
@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getResource, type ContextRef, type GraphNode, type IndexedSource, type SourceBlock, type ResourceDetails } from '../../lib/api';
 import { Icon } from '../../components/Icon';
 import { resourceName, templateBlocks, type TemplateBlock } from '../../lib/cloudformation';
-import { placeName, resourceLabels } from '../../lib/words';
+import { friendlyName, placeName } from '../../lib/words';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
 const hints: Record<string, string> = {
@@ -31,6 +31,7 @@ function first(value: unknown) {
 }
 
 function format(value: unknown): string {
+  if (typeof value === 'string' && value.includes('aws_ssm_parameter.al2023')) return 'Amazon Linux 2023';
   if (typeof value === 'string') return value.replace(/^\$\{(.*)\}$/, '$1');
   if (typeof value === 'boolean') return value ? 'Enabled' : 'Disabled';
   if (typeof value === 'number') return String(value);
@@ -46,9 +47,9 @@ function properties(detail: ResourceDetails): [string, unknown][] {
     case 'ec2': return [
       ...(detail.blueprint && config.count !== undefined ? [['Instance count', config.count] as [string, unknown]] : []),
       ['Server size (instance type)', config.instance_type], ['Starting image (AMI)', config.ami], ['Public address (IPv4)', config.associate_public_ip_address],
-      ['Encrypt the system disk (root volume)', object(config.root_block_device).encrypted], ['Access tokens for server information (IMDS)', object(config.metadata_options).http_tokens],
+      ['Encrypt the system disk (root volume)', object(config.root_block_device).encrypted], ['Access tokens for server information (IMDS)', object(config.metadata_options).http_tokens === 'required'],
     ];
-    case 'security_group': return [['Description', config.description]];
+    case 'security_group': return [];
     case 'route_table': return detail.blueprint ? [['Connected network (VPC)', config.vpc_id]] : [['Added network paths (routes)', Array.isArray(config.route) ? config.route.length : 'None declared']];
     case 'internet_gateway': return [['Connected network (VPC)', config.vpc_id]];
     case 'cloudfront': return [['Default page', config.default_root_object], ['Site is on', config.enabled],
@@ -63,25 +64,16 @@ function properties(detail: ResourceDetails): [string, unknown][] {
   }
 }
 
-function RuleList({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rules: unknown }) {
+function Rules({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rules: unknown }) {
   const { t } = useI18n();
   const entries = Array.isArray(rules) ? rules.map(object) : [];
-  const source = direction === 'Inbound' ? t("Source") : t("Destination");
-  return (
-    <section className="rule-list" aria-label={t(`${direction} rules`)}>
-      <h4>{t(`${direction} rules`)}</h4>
-      {entries.length ? <div className="rule-table"><table><thead><tr><th>{t("Protocol")}</th><th>{t("Ports")}</th><th>{t(source)}</th></tr></thead>
-        <tbody>{entries.map((rule, index) => {
-          const ports = rule.from_port === rule.to_port ? format(rule.from_port) : `${format(rule.from_port)}–${format(rule.to_port)}`;
-          const peers = [rule.cidr_blocks, rule.ipv6_cidr_blocks, rule.security_groups, rule.prefix_list_ids]
-            .flatMap((value) => Array.isArray(value) ? value : []);
-          if (rule.self === true) peers.push('This security group');
-          return <tr key={index}><td>{rule.protocol === '-1' ? t("All") : format(rule.protocol)}</td>
-            <td>{rule.protocol === '-1' ? t("All") : ports}</td><td>{peers.length ? format(peers) : t("Not declared")}</td></tr>;
-        })}</tbody></table></div> : <p className="muted">{Array.isArray(rules)
-        ? t(`No ${direction.toLowerCase()} rules configured.`) : t(`No inline ${direction.toLowerCase()} rules declared.`)}</p>}
-    </section>
-  );
+  return <div><dt>{t(direction)}</dt><dd>{entries.length ? entries.map((rule, index) => {
+    const ports = rule.from_port === rule.to_port ? format(rule.from_port) : `${format(rule.from_port)}–${format(rule.to_port)}`;
+    const peers = [rule.cidr_blocks, rule.ipv6_cidr_blocks, rule.security_groups, rule.prefix_list_ids]
+      .flatMap(value => Array.isArray(value) ? value : []).map(peer => peer === '0.0.0.0/0' ? t('Everyone') : format(peer));
+    if (rule.self === true) peers.push(t('This security group'));
+    return <div key={index}>{rule.protocol === '-1' ? t('All') : `${format(rule.protocol).toUpperCase()} ${ports}`} · {peers.join(', ') || t('Not declared')}</div>;
+  }) : t(`No ${direction.toLowerCase()} rules configured.`)}</dd></div>;
 }
 
 export type SourceProps = {
@@ -180,13 +172,11 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
   return (
     <aside ref={panel} tabIndex={-1} className="resource-inspector" aria-label={t("Resource details")}>
       <header className="resource-inspector-head">
-        <div><h3>{t(resourceLabels[node.type] ?? node.type)}</h3><code>{nameOf(node.id)}</code></div>
-        <div className="actions">
-          <button type="button" className="button primary" onClick={() => ask(`Explain what ${node.id} does in this architecture and how it relates to the other resources.`)}><Icon name="chat" size={14} />{t("Ask MAGI")}</button>
-          <button type="button" className="button secondary" onClick={() => onAttach({ kind: 'resource', id: node.id })}>{t("Add to chat")}</button>
-          <button type="button" className="button secondary" aria-label={t("Close resource details")} onClick={onClose}><Icon name="close" size={18} /></button>
-        </div>
+        <h3 title={nameOf(node.id)}>{friendlyName(node.id)}</h3>
+        <button type="button" className="button secondary" aria-label={t('Add to chat')} title={t('Add to chat')} onClick={() => onAttach({ kind: 'resource', id: node.id })}><Icon name="chat" size={14} />{t('Ask')}</button>
+        <button type="button" className="icon-button" aria-label={t("Close resource details")} onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
+      {hints[node.type] && <p className="muted small resource-hint">{t(hints[node.type])}</p>}
       <nav className="tabs" aria-label={t("Resource details")} onKeyDown={navigateViewKeys}>
         {['Configuration', 'Code'].map(label => <button type="button" key={label}
           tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
@@ -201,22 +191,22 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
       </> : <>
         {node.blueprint && <p className="muted small">{t('Blueprint components cannot be edited yet.')}</p>}
         {!node.blueprint && <Controls editor={editor} node={node.id} />}
-        {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
-        <dl className="resource-fields">
-          <div><dt>{t(['region', 'cloud'].includes(detail.parent) ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'cloud' ? t('Worldwide, not in one Region') : detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{nameOf(detail.parent)}</button>}</dd></div>
-          {!!object(detail.configuration.tags).Name && <div><dt>{t("Name tag")}</dt><dd>{String(object(detail.configuration.tags).Name)}</dd></div>}
-          {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
-            field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
-            {hints[label] && <dd className="muted small">{t(hints[label])}</dd>}</div>)}
-        </dl>
-        {detail.type === 'security_group' && <div className="security-rules">
-          <RuleList direction="Inbound" rules={detail.configuration.ingress} />
-          <RuleList direction="Outbound" rules={detail.configuration.egress} />
-        </div>}
-        {detail.related.map(({ label, addresses }) => <section className="resource-links" key={label}>
-          <h4>{t(label)}</h4>
-          <ul>{addresses.map((address) => <li key={address}><button className="resource-link" type="button" onClick={() => onSelect(address)}>{nameOf(address)}</button></li>)}</ul>
-        </section>)}
+        {detail.type === 'security_group' && <dl className="resource-fields">
+          <Rules direction="Inbound" rules={detail.configuration.ingress} />
+          <Rules direction="Outbound" rules={detail.configuration.egress} />
+        </dl>}
+        <details className="resource-more" open={!hasMainFields(editor, node.id) && detail.type !== 'security_group' || undefined}>
+          <summary>{t('More settings')}</summary>
+          {!node.blueprint && <Controls editor={editor} node={node.id} more />}
+          <dl className="resource-fields">
+            {detail.parent !== 'region' && <div><dt>{t(detail.parent === 'cloud' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'cloud' ? t('Worldwide, not in one Region') : <button type="button" className="resource-link" title={nameOf(detail.parent)} onClick={() => onSelect(detail.parent)}>{friendlyName(detail.parent)}</button>}</dd></div>}
+            {detail.parent === 'region' && !editor.schema?.fields.region && <div><dt>{t('Location (AWS Region)')}</dt><dd>{placeName(detail.region, language)}</dd></div>}
+            {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
+              field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt title={hints[label] && t(hints[label])}>{t(label)}</dt><dd>{t(format(value))}</dd></div>)}
+            {detail.related.map(({ label, addresses }) => <div key={label}><dt>{t(label)}</dt>
+              <dd>{addresses.map(address => <button className="resource-link" type="button" key={address} title={nameOf(address)} onClick={() => onSelect(address)}>{friendlyName(address)}</button>)}</dd></div>)}
+          </dl>
+        </details>
         <Suggestions group={detail.type} send={ask} />
       </>}
       <EditBar editor={editor} />

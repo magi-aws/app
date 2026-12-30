@@ -2,10 +2,14 @@ import { Fragment } from 'react';
 import { placeName } from '../lib/words';
 
 function inline(text: string) {
-  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) =>
-    part.startsWith('**') && part.endsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong>
+  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https:\/\/docs\.aws\.amazon\.com\/[^)\s]+\))/g).map((part, index) => {
+    // Only AWS documentation becomes a link; any other address stays plain text.
+    const link = /^\[([^\]]+)\]\((https:\/\/docs\.aws\.amazon\.com\/[^)\s]+)\)$/.exec(part);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
+    return part.startsWith('**') && part.endsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong>
       : part.startsWith('`') && part.endsWith('`') ? <code key={index}>{part.slice(1, -1)}</code>
-        : <Fragment key={index}>{part}</Fragment>);
+        : <Fragment key={index}>{part}</Fragment>;
+  });
 }
 
 function parseChoices(paragraph: string) {

@@ -64,6 +64,10 @@ class EmbeddedEngine:
         from iac_agent.knowledge import configured_knowledge
         return (getattr(self.runs.workflow, 'knowledge', None) or configured_knowledge()).status()
 
+    def aws_page(self, key):
+        from iac_agent.knowledge import configured_knowledge
+        return (getattr(self.runs.workflow, 'knowledge', None) or configured_knowledge()).source(key)
+
     def aws_identity(self):
         from iac_agent.knowledge import configured_knowledge
         from iac_agent.knowledge.client import KnowledgeError

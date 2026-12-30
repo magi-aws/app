@@ -9,6 +9,8 @@ export interface RunEntry {
   prompt: string;
   status: Status;
   kind?: 'run' | 'conversation';
+  title?: string;
+  updated_at?: string;
 }
 
 export function useConversation(id: string | null) {

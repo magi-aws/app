@@ -1,6 +1,6 @@
 import type { ChatMessage, ContextRef, RunError } from './api';
 import type { Translate } from './i18n';
-import { placeName, resourceLabels } from './words';
+import { placeName, resourceLabels, friendlyName } from './words';
 
 const questions: Record<string, [string, string]> = {
   workload: ['What would you like to build or run on AWS?', 'For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.'],
@@ -117,5 +117,5 @@ export const checklistLabels: Record<string, string> = {
 };
 
 export function attachmentLabel(reference: ContextRef) {
-  return reference.kind === 'check' ? checklistLabels[reference.id] ?? reference.id : reference.id;
+  return reference.kind === 'check' ? checklistLabels[reference.id] ?? reference.id : friendlyName(reference.id);
 }

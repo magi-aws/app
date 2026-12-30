@@ -31,6 +31,17 @@ export const resourceLabels: Record<string, string> = {
   route_table: 'Route table', security_group: 'Security group', internet_gateway: 'Internet gateway',
 };
 
+const awsTypes: Record<string, string> = { instance: 'ec2', s3_bucket: 's3', cloudfront_distribution: 'cloudfront' };
+
+/** Service name of a resource. The Terraform name is shown only when it separates two similar parts. */
+export function friendlyName(address: string) {
+  const match = /^aws_(\w+)\.(.+)$/.exec(address);
+  if (!match) return address;
+  const type = awsTypes[match[1]] ?? match[1];
+  const label = resourceLabels[type] ?? type;
+  return match[2] === 'app' || type === 'route_table' || type === 'iam_role' ? label : `${label} · ${match[2]}`;
+}
+
 export function diagramWords(xml: string, language: Language) {
   return language === 'vi' ? xml.replaceAll('value="chosen by AWS"', 'value="AWS tự chọn"') : xml;
 }

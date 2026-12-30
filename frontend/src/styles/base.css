@@ -60,14 +60,14 @@ a { color: var(--primary); }
 .empty-caption strong { font-size: var(--body); font-weight: 600; color: var(--muted); }
 .empty-caption p { font-size: var(--body); color: var(--muted); max-width: 240px; margin-top: 4px; line-height: 1.8; }
 .zoom-controls { display: flex; gap: 4px; }
-.security-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
-.rule-list { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--corner); background: var(--surface); }
-.rule-list h4 { margin-bottom: 8px; font-size: var(--body); font-weight: 650; }
-.rule-list p { font-size: var(--body); }
-.rule-table { overflow: auto; }
-.rule-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--caption); }
-.rule-table th, .rule-table td { padding: 4px 8px 4px 0; vertical-align: top; }
-.rule-table th { color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+
+
+
+
+
+
+
+
 .observed-time { flex-shrink: 0; color: var(--muted); font-size: var(--caption); }
 .service-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .service-status { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; border-radius: var(--corner); background: var(--surface-muted); color: var(--muted); padding: 4px 8px; font-size: var(--caption); font-weight: 600; white-space: nowrap; }

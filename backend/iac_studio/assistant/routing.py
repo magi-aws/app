@@ -155,7 +155,7 @@ class IntentRouter:
         if understanding and understanding["scope"] != "in_scope":
             if understanding["scope"] == "out_of_scope":
                 return Decision("advise", (
-                    "Mình hỗ trợ AWS, Terraform và thiết kế/vận hành hạ tầng cloud. Yêu cầu này nằm ngoài phạm vi của workspace."
+                    "Cái này ngoài khả năng của mình rồi. Mình chuyên giúp dựng hạ tầng trên AWS và viết Terraform thôi."
                     if vi else
                     "I can help with AWS, Terraform and cloud infrastructure design and operations. This request is outside this workspace's scope."
                 ), source="policy", diagnostic="OUT_OF_SCOPE")
@@ -168,7 +168,7 @@ class IntentRouter:
         if CONTINUE.search(clean) and not brief.get("objective"):
             return Decision(
                 "advise",
-                "Chưa có ngữ cảnh dự án đã lưu để tiếp tục. Bạn có thể mở Ngữ cảnh → Đã lưu cho bạn để xem hoặc lưu mục tiêu; mình không tự đoán lại dự án."
+                "Mình chưa thấy dự án nào đã lưu để làm tiếp. Bạn kể lại giúp mình đang làm gì nhé."
                 if vi
                 else "No saved project context is available to resume. Open Context → Saved for you to inspect or save a goal; I will not invent the missing project.",
             )
@@ -187,7 +187,7 @@ class IntentRouter:
         if re.search(r"\b(run|execute|chay)\s+terraform\s+(apply|destroy)\b", clean):
             return Decision(
                 "advise",
-                "Mình có thể chuẩn bị và kiểm tra Terraform; hệ thống hiện không chạy apply/destroy trong tài khoản AWS của bạn."
+                "Mình viết và kiểm tra Terraform được, còn chạy apply hay destroy trên tài khoản AWS thì bạn tự làm nhé."
                 if vi else "I can prepare and check Terraform. This workspace cannot run apply or destroy in your AWS account.",
             )
         if understanding:
@@ -215,7 +215,7 @@ class IntentRouter:
         ):
             return Decision(
                 "advise",
-                "Bạn muốn tạo một bộ Terraform mới riêng hay thêm vào bộ hiện tại? Mình giữ nguyên bộ code đã có trong lúc chờ bạn chọn."
+                "Bạn muốn làm một bộ mới riêng hay thêm vào bộ đang có? Trong lúc bạn chọn, code cũ vẫn giữ nguyên."
                 if vi else "Would you like a separate Terraform package or an addition to the current one? The existing code will stay unchanged until you choose.",
             )
         if self.model:
@@ -261,7 +261,7 @@ class IntentRouter:
                     if attempt and error.code == "MODEL_OUTPUT_INVALID":
                         return Decision(
                             "advise",
-                            "Mình chưa xác định chắc yêu cầu. Bạn muốn giải thích lựa chọn AWS, tạo một bộ Terraform mới hay xem cấu hình hiện có?"
+                            "Mình chưa chắc hiểu đúng ý bạn. Bạn muốn mình giải thích, tạo code mới hay xem lại cấu hình đang có?"
                             if vi else "Would you like me to explain an AWS option, create a new Terraform package or review an existing configuration?",
                             source="fallback",
                             diagnostic=error.code,
@@ -322,19 +322,19 @@ class IntentRouter:
             if "ec2" in clean and "ecs" in clean:
                 return Decision(
                     "advise",
-                    "EC2 là máy ảo bạn quản lý; ECS điều phối ứng dụng container. Bạn muốn kiểm soát máy chủ hay tập trung vận hành container?"
+                    "EC2 là máy ảo bạn tự lo từ đầu tới cuối. ECS lo việc chạy container giúp bạn. Bạn muốn tự quản máy, hay chỉ cần chạy container?"
                     if vi else "EC2 provides virtual machines you manage. ECS orchestrates containers. Would you prefer to manage servers or focus on running containers?",
                 )
             if "t3.micro" in clean and "t3.small" in clean:
                 return Decision(
                     "advise",
-                    "t3.small có nhiều bộ nhớ hơn t3.micro. Bạn cứ cân nhắc chi phí, mình giữ nguyên câu hỏi cấu hình cho tới khi bạn chọn."
+                    "t3.small có nhiều bộ nhớ hơn t3.micro và cũng đắt hơn. Bạn cứ cân nhắc, chọn xong báo mình."
                     if vi else "t3.small has more memory than t3.micro. Choose based on workload and budget. The size question will stay open until you choose.",
                 )
             if "s3" in clean:
                 return Decision(
                     "advise",
-                    "Amazon S3 lưu trữ object như file và bản sao lưu. Bucket private phù hợp khi bạn muốn kiểm soát quyền đọc dữ liệu."
+                    "Amazon S3 là chỗ cất file và bản sao lưu. Để bucket riêng tư thì chỉ người bạn cho phép mới đọc được."
                     if vi else "Amazon S3 stores objects such as files and backups. A private bucket lets you control who can read them.",
                 )
             return Decision(
@@ -349,7 +349,7 @@ class IntentRouter:
         if re.search(r"\b(?:ecs|rds|alb|ssh|2 ec2|dynamodb)\b", clean):
             return Decision(
                 "advise",
-                "Mình có thể cùng bạn thiết kế nhu cầu này. Các máy/dịch vụ dùng để làm gì và ai cần truy cập? Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó."
+                "Mình thiết kế phần này cùng bạn được, dù MAGI chưa viết trọn code. Bạn cho mình biết các máy dùng để làm gì và ai cần vào nhé."
                 if vi else "I can help design this infrastructure. What will the services do, and who needs access? The generator cannot build the complete design yet.",
             )
         if not re.search(r'\b(?:database|dont|don.t|do not|khong|public|cong khai|vpc|ssm|no|without)\b', clean):
@@ -386,13 +386,13 @@ class IntentRouter:
             return Decision("generate", task_request=task)
         if context.get("brief", {}).get("objective"):
             return Decision("advise", (
-                "Mình chưa hiểu ý bạn. Bạn muốn thay đổi phần nào của thiết kế?"
+                "Mình chưa hiểu ý bạn lắm. Bạn muốn đổi phần nào của thiết kế?"
                 if vi else
                 "I did not understand. Which part of the design should change?"
             ))
         return Decision(
             "advise",
-            "Bạn muốn xây dựng hoặc thay đổi điều gì trên AWS? Có thể mô tả ứng dụng và người dùng của nó, mình sẽ hỏi thêm khi cần."
+            "Bạn muốn xây dựng hoặc đổi gì trên AWS? Cứ kể về ứng dụng và người dùng của bạn, thiếu gì mình hỏi thêm."
             if vi
             else "What would you like to build or change on AWS? Describe the application and its users; I can ask for more details as needed.",
         )
@@ -469,14 +469,14 @@ def network_answer(clean, access, vi):
     if re.search(r"\b(ai (?:vao|truy cap|mo)|who (?:can|has)|cong nao|(?:which|what) ports?|open ports)\b", clean):
         paths = ", ".join(access["paths"])
         if not paths:
-            return "Không thấy đường vào từ Internet trong Terraform." if vi else "Terraform shows no verified inbound Internet path."
+            return "Từ Internet không ai vào được, vì code Terraform không mở lối nào." if vi else "Terraform shows no verified inbound Internet path."
         if "0.0.0.0/0" in access["sources"]:
             return ("Ai cũng có thể truy cập qua " if vi else "Anyone can connect over ") + paths + "."
         return ("Nguồn được phép" if vi else "Allowed sources") + " — " + ", ".join(access["sources"]) + " (" + paths + ")."
     if re.search(r"\b(https|ten mien|domain)\b", clean) and re.search(r"\?|chua|\b(is|does|do|has|have)\b", clean):
-        return ("Gói này chưa cấu hình HTTPS hay tên miền." if vi else "This package configures neither HTTPS nor a domain.")
+        return ("Bản này chưa có HTTPS hay tên miền riêng." if vi else "This package configures neither HTTPS nor a domain.")
     if re.search(r"buoc tiep theo|lam gi tiep|next steps?|what.*next", clean):
         if access["paths"]:
-            return ("Kiểm tra nguồn truy cập, cấu hình HTTPS và tên miền trước khi dùng." if vi else
+            return ("Trước khi dùng thật, bạn xem lại ai được vào, rồi thêm HTTPS và tên miền nhé." if vi else
                     "Review allowed sources and configure HTTPS and a domain before use.")
-        return "Kiểm tra cấu hình và chạy terraform plan." if vi else "Review the configuration and run terraform plan."
+        return "Bạn xem lại cấu hình rồi chạy terraform plan nhé." if vi else "Review the configuration and run terraform plan."

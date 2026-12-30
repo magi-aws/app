@@ -198,13 +198,13 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
                 self.assertEqual(200, status)
                 self.assertEqual('Enabled', detail['bucket_settings']['versioning'])
                 value = self.message(base, value, 'Explain this resource', [{'kind': 'resource', 'id': 'aws_s3_bucket.app'}])
-                self.assertIn('aws_s3_bucket.app', value['messages'][-1]['text'])
+                self.assertIn('**Amazon S3**: a place on AWS', value['messages'][-1]['text'])
                 status, payload = call(base, value['run']['artifacts']['terraform.zip'], raw=True)
                 self.assertEqual(200, status)
                 with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                     self.assertIn(b'aws_s3_bucket_versioning', archive.read('main.tf'))
                 value = self.message(base, value, 'Chi phí tháng bao nhiêu?')
-                self.assertIn('Chưa có số tiền', value['messages'][-1]['text'])
+                self.assertIn('chưa lấy được giá', value['messages'][-1]['text'])
                 self.assertNotIn('engine-test-token', json.dumps(value))
         with sqlite3.connect(self.root / 'app.sqlite') as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}

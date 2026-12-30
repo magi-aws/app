@@ -96,7 +96,7 @@ html, body { color: var(--ink); background: var(--page); }
   --pill: 24px;
   --touch: var(--button);
   --bar: 52px;
-  --sidebar-width: 236px;
+  --sidebar-width: 256px;
   --menu: 280px;
   --dock: 304px;
   --chat-min: 280px;
@@ -121,7 +121,7 @@ html, body { color: var(--ink); background: var(--page); }
     --pill: var(--radius);
     --button: var(--compact);
     --bar: 44px;
-    --sidebar-width: 208px;
+    --sidebar-width: 224px;
     --welcome: 640px;
     --measure: 60ch;
   }

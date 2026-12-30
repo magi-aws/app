@@ -1,6 +1,6 @@
 import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
 import type { FormAnswer } from '../lib/api';
-import { DesignCard, StartSurvey, surveySummary } from '../features/assistant/StartSurvey';
+import { DesignCard, StartSurvey, answeredQuestions } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
@@ -10,13 +10,14 @@ import { LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountControl } from '../features/auth/AccountControl';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, listConversations, deleteConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
+import { ApiError, listConversations, deleteConversation, renameConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
 import { availableViews, Results } from '../features/outputs/Results';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
 import { BrandMark } from '../components/BrandMark';
 import { QuickGuide } from '../components/QuickGuide';
 import { Sidebar, statusLabel, Welcome } from '../components/WorkspaceChrome';
+import { chatTitle } from '../lib/chat-list';
 import { QuickSearch } from '../components/QuickSearch';
 import { navigateViewKeys, outputViews, useNavigation } from './navigation';
 import { useBackendConnection } from './connection';
@@ -73,6 +74,8 @@ function AssistantWorkspace() {
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
   const deletion = useRef<HTMLDialogElement>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deletingEntry = history.runs.find(run => run.id === deleting);
   const guide = useRef<HTMLDialogElement>(null);
   const activeMutation = useRef(false);
   const pending = useRef<{ signature: string; key: string } | null>(null);
@@ -192,13 +195,31 @@ function AssistantWorkspace() {
     if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
   }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
 
-  async function removeConversation() {
-    if (!conversation) return;
+  function askToDelete(id: string) {
+    setDeleting(id);
+    deletion.current?.showModal();
+  }
+
+  async function renameChat(id: string, title: string) {
+    const before = history.runs.find(run => run.id === id)?.title;
+    const apply = (value?: string) => setHistory(current => ({ ...current, runs: current.runs.map(run => run.id === id ? { ...run, title: value } : run) }));
+    apply(title);
     try {
-      await deleteConversation(conversation.conversation_id);
-      try { localStorage.removeItem('magi.events.' + conversation.conversation_id); } catch { /* Optional. */ }
-      selectRun(null);
-      setHistory(current => ({ ...current, runs: current.runs.filter(item => item.id !== conversation.conversation_id) }));
+      await renameConversation(id, title);
+    } catch (problem) {
+      apply(before);
+      setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
+    }
+  }
+
+  async function removeConversation() {
+    if (!deleting) return;
+    try {
+      await deleteConversation(deleting);
+      try { localStorage.removeItem('magi.events.' + deleting); } catch { /* Optional. */ }
+      // Deleting another chat keeps the open one on screen.
+      if (deleting === history.active) selectRun(null);
+      setHistory(current => ({ ...current, runs: current.runs.filter(item => item.id !== deleting) }));
     } catch (problem) {
       setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
     }
@@ -293,7 +314,7 @@ function AssistantWorkspace() {
       window.history.replaceState(null, '', '/c/' + result.conversation_id);
       setHistory((current) => ({
         active: result.conversation_id,
-        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? surveySummary(text), status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
           ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)],
       }));
       assistant.accept(result); reviewProposal(result);
@@ -304,7 +325,7 @@ function AssistantWorkspace() {
   }
 
   function attach(reference: ContextRef) {
-    if (busy || !followUp) return;
+    if (!followUp) return;
     if (!attachments.some((item) => item.kind === reference.kind && item.id === reference.id)) {
       if (attachments.length === 3) {
         setMessage('Remove an attachment before adding another.');
@@ -338,14 +359,15 @@ function AssistantWorkspace() {
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
         account={user?.email}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
-        onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }} />
+        onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
+        onRename={renameChat} onDelete={askToDelete} />
 
       <div className="shell">
         <header className="topbar">
           <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label={t("Open navigation")}
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
             <div className="breadcrumb">
-              <h1 title={entry?.prompt}>{entry?.prompt || t("New chat")}</h1></div></div>
+              <h1 title={entry?.prompt}>{entry?.prompt ? chatTitle(entry) : t("New chat")}</h1></div></div>
           <div className="topbar-actions">
             {(!connection.available || error || loadingConversation || running || status === 'FAILED' || conversation?.engine_error) && <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
               {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error || conversation?.engine_error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>}
@@ -354,7 +376,7 @@ function AssistantWorkspace() {
               <LanguagePicker inline /><ThemePicker inline />
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
               <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
-              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); deletion.current?.showModal(); }}>{t("Delete conversation")}</button>}
+              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); askToDelete(conversation.conversation_id); }}>{t("Delete conversation")}</button>}
               <AccountControl onMemory={() => openMemory('account')} />
             </div>
           </div>
@@ -400,7 +422,7 @@ function AssistantWorkspace() {
                 setFocusVersion((version) => version + 1);
               }} />}
               {turns.map((turn, index) => form && index === activeQuestionIndex ? null : <Turn key={index}
-                message={turn.role === 'user' ? { ...turn, text: surveySummary(turn.text) } : turn}
+                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
@@ -409,7 +431,8 @@ function AssistantWorkspace() {
               {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
                 send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               <Suggestions group="chat" send={label => void send(label, undefined, [])} />
-              {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
+              {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }}
+                answers={answeredQuestions({ role: 'user', text: outgoing.draft.text }, turns, language === 'vi')} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
@@ -461,6 +484,7 @@ function AssistantWorkspace() {
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
       <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
+        {deletingEntry && <strong>{chatTitle(deletingEntry)}</strong>}
         <p>{t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.")}</p>
         <form method="dialog" className="actions">
           <button className="button secondary" autoFocus>{t("Cancel")}</button>

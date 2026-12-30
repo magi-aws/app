@@ -30,6 +30,9 @@
 .message-code code { overflow-wrap: normal; }
 .user-turn { justify-content: flex-end; padding-left: var(--xxl); }
 .user-turn .turn-content { max-width: 94%; padding: var(--sm) var(--md); border-radius: var(--radius); background: var(--surface-muted); }
+.answered { display: grid; gap: var(--sm); margin: 0; }
+.answered dt { color: var(--muted); font-size: var(--caption); line-height: 1.5; }
+.answered dd { margin: 0; font-weight: 500; }
 .user-turn .message-body { font-size: var(--body); line-height: 1.6; }
 .message-delivery { display: block; margin-top: var(--xs); text-align: right; color: var(--muted); font-size: var(--caption); line-height: 1.5; }
 .working { display: flex; align-items: center; gap: var(--sm); min-height: 24px; color: var(--muted); font-size: var(--control); }

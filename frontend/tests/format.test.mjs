@@ -45,7 +45,6 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await select.press('End');
     await select.press('Enter');
     const details = page.getByRole('complementary', { name: 'Resource details' });
-    await details.locator('header code').filter({ hasText: /^Bucket$/ }).waitFor();
     await details.getByRole('button', { name: 'Code', exact: true }).click();
     await details.locator('.source').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
     assert.doesNotMatch(await details.innerText(), /Terraform|aws_s3_bucket|main\.tf/);
@@ -67,7 +66,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await page.locator('.edit-bar .primary').click();
     await page.locator('.edit-dialog pre').filter({ hasText: 'VersioningConfiguration' }).waitFor();
     await page.locator('.edit-dialog .primary').click();
-    await page.getByText('Applied — Keep earlier copies (versioning): on.').waitFor();
+    await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
     await button('IaC').click();
     await page.locator('.source:visible').filter({ hasText: 'VersioningConfiguration' }).waitFor();
     await button('Version history').click();

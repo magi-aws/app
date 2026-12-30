@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 
+from . import forms
 from ..contracts import RequestError
 from ..identity import current_actor
 
@@ -57,9 +58,10 @@ class ConversationRepository:
             raise RequestError(404, 'CONVERSATION_NOT_FOUND', 'Conversation is unavailable.')
         return json.loads(row[0])
 
-    def _save(self, db, state):
+    def _save(self, db, state, *, touch=True):
         actor = current_actor.get()
-        state['updated_at'] = datetime.now(timezone.utc).isoformat()
+        if touch:
+            state['updated_at'] = datetime.now(timezone.utc).isoformat()
         query = 'UPDATE assistant_conversations SET version=?,payload=? WHERE id=?'
         args = [state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']]
         if actor.id:
@@ -78,6 +80,14 @@ class ConversationRepository:
             state = self._read(db, identifier)
             state['code_head'] = commit
             self._save(db, state)
+
+    def rename(self, identifier, title):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            state['title'] = title
+            # A new name is not new activity, so the chat keeps its place in the list.
+            self._save(db, state, touch=False)
 
     def active_candidates(self):
         with closing(self.connect()) as db:
@@ -122,7 +132,7 @@ class ConversationRepository:
         with closing(self.connect()) as db:
             rows = db.execute(f'SELECT id,payload,{self.activity} FROM assistant_conversations '
                               f'WHERE {where} ORDER BY 3 DESC, id DESC LIMIT 21', args).fetchall()
-        page = {'conversations': self._history_entries([row[:2] for row in rows[:20]])}
+        page = {'conversations': self._history_entries(rows[:20])}
         if len(rows) > 20:
             page['cursor'] = f'{rows[19][2]}|{rows[19][0]}'
         return page
@@ -130,11 +140,13 @@ class ConversationRepository:
     @staticmethod
     def _history_entries(rows):
         result = []
-        for identifier, payload in rows:
+        for identifier, payload, updated in rows:
             state = json.loads(payload)
             prompt = next((message['text'] for message in state['messages'] if message['role'] == 'user'), 'Conversation')
             status = (state.get('last_run') or {}).get('status', 'READY')
-            result.append({'id': identifier, 'prompt': prompt, 'status': status, 'kind': 'conversation'})
+            result.append({'id': identifier, 'prompt': prompt, 'status': status, 'kind': 'conversation',
+                           **({'updated_at': updated} if updated else {}),
+                           **({'title': state['title']} if state.get('title') else {})})
         return result
 
     def authorize_engine(self, kind, identifier):
@@ -243,7 +255,8 @@ class ConversationRepository:
                 raise RequestError(409, 'TURN_INTERRUPTED', 'The previous message was interrupted; start a new conversation.')
             token = uuid.uuid4().hex
             state['pending'] = {'token': token, 'key': key, 'expires_at': (datetime.now(timezone.utc) + timedelta(minutes=3)).isoformat()}
-            state['messages'].append({'role': 'user', 'text': body['text'], 'context': body.get('context', [])})
+            state['messages'].append({'role': 'user', 'text': body['text'], 'context': body.get('context', []),
+                                      **forms.answered(body.get('answers'), state.get('draft') or {})})
             state['version'] += 1
             self._save(db, state)
             db.execute('INSERT INTO assistant_commands VALUES(?,?,?,?,NULL)', (scope, key, request_hash, identifier))

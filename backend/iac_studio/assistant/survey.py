@@ -158,10 +158,10 @@ def collect(state, record, previous):
 
 def notice(data, vi):
     if data.get('access') == 'shared':
-        return ('MAGI chưa hỗ trợ chia sẻ hoặc mở công khai. Mình sẽ giữ file riêng tư.' if vi else
+        return ('MAGI chưa làm được phần chia sẻ công khai, nên mình cứ để file ở chế độ riêng tư nhé.' if vi else
                 'Sharing and public links aren’t supported yet. Your files will stay private.')
     if data.get('recovery') in ('prefer', 'required') and data['goal'] != 'files':
-        return ('Mình đã ghi nhận nhu cầu khôi phục. MAGI chưa tự sao lưu dữ liệu trên máy chủ.' if vi else
+        return ('Mình nhớ là bạn cần khôi phục được dữ liệu. MAGI chưa tự sao lưu máy chủ, nên phần này bạn cần làm thêm.' if vi else
                 'I’ve noted the need for recovery. MAGI doesn’t back up server data automatically.')
     return ''
 

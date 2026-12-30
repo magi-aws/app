@@ -1,9 +1,10 @@
 import { useI18n } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { Status } from '../lib/api';
-import type { History } from '../app/run-state';
+import type { History, RunEntry } from '../app/run-state';
 import { Icon, type IconName } from './Icon';
 import { BrandMark } from './BrandMark';
+import { chatTime, chatTitle, groupChats } from '../lib/chat-list';
 
 export function statusLabel(status?: Status) {
   if (!status || status === 'READY') return 'Ready';
@@ -13,13 +14,17 @@ export function statusLabel(status?: Status) {
   return 'In progress';
 }
 
-export function Sidebar({ history, busy, open, onClose, onSelect, account, collapsed, onCollapse, onSearch }: {
+export function Sidebar({ history, busy, open, onClose, onSelect, account, collapsed, onCollapse, onSearch, onRename, onDelete }: {
   history: History; busy: boolean; open: boolean; onClose: () => void;
   onSelect: (id: string | null) => void;
   account?: string;
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
+  onRename: (id: string, title: string) => Promise<void>; onDelete: (id: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<RunEntry | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLElement>(null);
   const [peeking, setPeeking] = useState(false);
   useEffect(() => { if (!collapsed) setPeeking(false); }, [collapsed]);
@@ -48,6 +53,21 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, colla
     };
   }, [open, onClose]);
 
+  function openMenu(run: RunEntry, button: HTMLButtonElement) {
+    const place = button.getBoundingClientRect();
+    setMenuFor(run);
+    if (!menu.current) return;
+    menu.current.showPopover();
+    menu.current.style.left = `${place.left}px`;
+    menu.current.style.top = `${Math.min(place.bottom + 4, innerHeight - menu.current.offsetHeight - 8)}px`;
+    menu.current.querySelector('button')?.focus();
+  }
+  function rename(run: RunEntry, value: string) {
+    setEditing(null);
+    const title = value.trim();
+    if (title && title !== chatTitle(run)) void onRename(run.id, title);
+  }
+
   return <>
     {open && <button type="button" tabIndex={-1} className="navigation-backdrop" aria-label={t("Dismiss navigation")} onClick={onClose} />}
     <aside ref={navigation} className={`sidebar ${open ? 'is-open' : ''} ${collapsed && peeking ? 'is-peeking' : ''}`} aria-label={t("Recent chats")}
@@ -58,28 +78,46 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, colla
       role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
       <div className="brand"><span className="brand-mark"><BrandMark size={34} /></span>
         <strong className="brand-copy">MAGI</strong>
+        <button type="button" className="icon-button sidebar-collapse" aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+          title={t("Toggle sidebar (t s)")} onClick={onCollapse}><Icon name="sidebar" size={18} /></button>
         <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={onClose}><Icon name="close" /></button>
       </div>
       <button className="button new-run" type="button" aria-label={t("New chat")} title={t("New chat")} onClick={() => onSelect(null)} disabled={busy}>
-        <Icon name="plus" size={18} /><span className="sidebar-nav-label">{t("New chat")}</span><span className="new-chat-shortcut" aria-hidden="true"><Icon name="chat" size={15} /></span>
+        <Icon name="plus" size={18} /><span className="sidebar-nav-label">{t("New chat")}</span>
       </button>
       <button type="button" className="sidebar-search" aria-label={t("Quick search")} onClick={onSearch} title={t("Quick search (/)")}>
         <Icon name="search" size={18} /><span>{t("Quick search")}</span><kbd>/</kbd>
       </button>
       <nav aria-label={t("Chat history")} className="recent">
-        <h2 className="sidebar-label">{t("Recent conversations ")}<span>{history.runs.length ? history.runs.length : ''}</span></h2>
-        {history.runs.length === 0 && <div className="history-empty"><Icon name="chat" size={18} />
-          <p>{t("No conversations yet")}</p><small>{t("Your saved requests will appear here.")}</small></div>}
-        {history.runs.map((run) => <button key={run.id} type="button" className="recent-run"
-          aria-current={run.id === history.active ? 'page' : undefined} title={run.prompt}
-          onClick={() => onSelect(run.id)} disabled={busy}>
-          <Icon name="chat" size={16} /><span className="recent-copy"><span>{run.prompt}</span>{(run.status === 'FAILED' || run.status === 'WAITING_FOR_INPUT') && <small>{t(statusLabel(run.status))}</small>}</span>
-        </button>)}
+        {history.runs.length === 0 && <><h2 className="sidebar-label">{t("Recent conversations ")}</h2><div className="history-empty">
+          <p>{t("No conversations yet")}</p><small>{t("Your saved requests will appear here.")}</small></div></>}
+        {groupChats(history.runs).map(group => <section key={group.label} aria-label={t(group.label)}>
+          <h2 className="sidebar-label">{t(group.label)}</h2>
+          {group.runs.map(run => editing === run.id
+            ? <input key={run.id} className="recent-rename" aria-label={t("Chat name")} defaultValue={chatTitle(run)} maxLength={80} autoFocus
+              onFocus={event => event.target.select()} onBlur={event => rename(run, event.target.value)}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Enter') { event.preventDefault(); rename(run, event.currentTarget.value); }
+                if (event.key === 'Escape') { event.stopPropagation(); setEditing(null); }
+              }} />
+            : <div key={run.id} className="recent-row">
+              <button type="button" className="recent-run" aria-current={run.id === history.active ? 'page' : undefined} title={run.prompt}
+                onClick={() => onSelect(run.id)} disabled={busy}>
+                <span className="recent-copy">{chatTitle(run)}</span>
+                {run.status === 'FAILED' || run.status === 'WAITING_FOR_INPUT'
+                  ? <small className={`recent-state ${run.status === 'FAILED' ? 'failed' : ''}`} title={t(statusLabel(run.status))}><span className="visually-hidden">{t(statusLabel(run.status))}</span></small>
+                  : <small className="recent-time">{chatTime(run, language)}</small>}
+              </button>
+              {run.kind === 'conversation' && <button type="button" className="recent-more" disabled={busy}
+                aria-label={t("Options for {{name}}", { name: chatTitle(run) })} onClick={event => openMenu(run, event.currentTarget)}><Icon name="more" size={16} /></button>}
+            </div>)}
+        </section>)}
       </nav>
-      <div className="sidebar-bottom">
-        <button type="button" className="sidebar-collapse" aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} title={t("Toggle sidebar (t s)")} onClick={onCollapse}>
-          <Icon name="sidebar" size={18} /><span className="sidebar-nav-label">{collapsed ? t("Expand sidebar") : t("Collapse sidebar")}</span></button>
-        {account && <div className="sidebar-account sidebar-nav-label" title={account}>{account}</div>}
+      {account && <div className="sidebar-bottom"><div className="sidebar-account sidebar-nav-label" title={account}>{account}</div></div>}
+      <div ref={menu} popover="auto" className="chat-menu" role="group" aria-label={t("Chat options")}>
+        <button type="button" onClick={() => { menu.current?.hidePopover(); setEditing(menuFor?.id ?? null); }}><Icon name="pencil" size={16} />{t("Rename")}</button>
+        <button type="button" className="danger" onClick={() => { menu.current?.hidePopover(); if (menuFor) onDelete(menuFor.id); }}><Icon name="trash" size={16} />{t("Delete")}</button>
       </div>
     </aside>
   </>;

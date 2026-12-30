@@ -60,7 +60,7 @@ class AssistantTools:
         if not run or run['status'] != 'SUCCEEDED':
             if not vi:
                 return 'I need a completed Terraform package to estimate its cost. What infrastructure would you like to create?', None
-            return 'Cần có Terraform hoàn thành trước để tính chi phí từ đúng tài nguyên. Bạn muốn tạo hạ tầng nào?', None
+            return 'Mình cần tạo code xong mới tính tiền cho đúng được. Bạn muốn dựng gì trước?', None
         value = self.engine.get_cost(run['run_id'])
         if re.search(r'\b(estimate|calculate|recalculate|tính|tinh)\b', text, re.IGNORECASE):
             value = self.engine.calculate_cost(run['run_id'], {'usage': value['usage']}, key)
@@ -71,9 +71,9 @@ class AssistantTools:
             return (f'The saved scenario has an estimated partial subtotal of USD {amount}/month at On-Demand rates. '
                     'See Monthly cost for usage, calculation time and exclusions.'), value
         if amount is None:
-            reply = 'Chưa có số tiền ước tính từ AWS. Mở Monthly cost để xem kịch bản sử dụng và cấu hình kết nối AWS Pricing Calculator; mình chưa có giá để kết luận.'
+            reply = 'Mình chưa lấy được giá từ AWS nên chưa dám báo số. Bạn mở tab Chi phí tháng để xem và chỉnh mức sử dụng nhé.'
         else:
-            reply = f"Subtotal ước tính là USD {amount}/tháng cho kịch bản đã lưu. Đây là chi phí một phần theo giá On-Demand; xem Monthly cost để biết mức sử dụng, thời điểm tính và các khoản chưa bao gồm."
+            reply = f"Khoảng USD {amount} mỗi tháng với mức sử dụng đang đặt. Đây mới là một phần chi phí theo giá On-Demand, các khoản chưa tính nằm trong tab Chi phí tháng."
         return reply, value
 
     @observe('tool.engine.inspect', 'tool')
@@ -94,10 +94,10 @@ class AssistantTools:
                 addresses = [node['id'] for node in graph['nodes']]
                 if not vi:
                     return ('The current topology contains ' + ', '.join(addresses) + '. Terraform does not prove connectivity or deployment on AWS.'), None
-                return ('Topology hiện tại có: ' + ', '.join(addresses) + '. Đây là cấu hình Terraform, chưa chứng minh kết nối hoặc tài nguyên đang chạy trên AWS.'), None
+                return ('Sơ đồ đang có: ' + ', '.join(addresses) + '. Đây là theo code Terraform, chưa phải những gì đang chạy thật trên AWS.'), None
             if not vi:
                 return 'Send Terraform in a code block or select a run with source code so I can inspect the topology.', None
-            return 'Bạn gửi Terraform trong một code block, hoặc chọn một run đã có source, mình sẽ đọc cấu trúc và topology.', None
+            return 'Bạn dán code Terraform vào đây, mình sẽ đọc và giải thích cho.', None
         revision = project['revision']
         inspection = revision['inspection']
         nodes = [node['id'] for node in inspection['nodes']]

@@ -66,7 +66,8 @@ export interface ContextRef {
   id: string;
 }
 
-export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] } | (
+export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[];
+  answers?: { field: string; question: string; ids: string[]; labels?: string[]; custom: string }[] } | (
   { role: 'assistant'; language?: 'en' | 'vi';
     why?: { need: string; label: string; reason: string; rejected: string[] } } & (
     { kind: 'question'; question: Question }
@@ -152,6 +153,12 @@ export interface ConversationSnapshot {
   run_ids: string[];
   project: ProjectInspection | null;
   routes: { action: string; source: string; run_id?: string; error_code?: string; warning_code?: string; elapsed_ms: number }[];
+}
+
+export async function renameConversation(id: string, title: string) {
+  await request(`/api/v1/conversations/${id}/title`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
+  });
 }
 
 export async function deleteConversation(id: string) {

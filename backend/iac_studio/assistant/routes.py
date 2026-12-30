@@ -64,6 +64,16 @@ def add_assistant_routes(app: FastAPI, service):
     def get_conversation(conversation_id: RunID):
         return service.get(conversation_id)
 
+    @app.post('/api/v1/conversations/{conversation_id}/title', tags=['Assistant'])
+    async def rename_conversation(conversation_id: RunID, request: Request):
+        body, _key = await read_submission(request)
+        title = body.get('title')
+        title = ' '.join(title.split()) if isinstance(title, str) else ''
+        if set(body) != {'title'} or not 1 <= len(title) <= 80:
+            raise RequestError(400, 'INVALID_TITLE', 'Use a chat name from 1 to 80 characters.')
+        await run_in_threadpool(service.repository.rename, conversation_id, title)
+        return {'title': title}
+
     @app.post('/api/v1/conversations/{conversation_id}/messages', tags=['Assistant'], openapi_extra=_body_schema(True))
     async def send_message(conversation_id: RunID, request: Request):
         return await _submit(request, service.message, conversation_id)

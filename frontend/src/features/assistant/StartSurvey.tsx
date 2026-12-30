@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { getUserMemory, type FormAnswer, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
+import { getUserMemory, type FormAnswer, type ChatMessage, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../../lib/i18n';
 
@@ -41,12 +41,42 @@ const openings = [
   ['Mình muốn cất ảnh gia đình ở Mỹ', 'I want private storage for family photos in Japan'],
   ['Lớp học của mình cần trang xem lịch học', 'My class needs a page for lesson times'],
 ];
-export function surveySummary(text: string) {
-  const [goal, ...answers] = text.split(' · ');
-  if (answers.length && [...questions.start[2], ...questions.start[3]].some(label => label === goal)) {
-    return goal + ' · ' + answers[0].replace(/ \(MAGI (chọn|default)\)$/, '');
+/** Wording used by earlier versions, so saved chats still show what was asked. */
+const earlier: Record<string, string[]> = {
+  start: ['Trang giới thiệu (quán, công ty, cá nhân)', 'App hoặc cửa hàng online', 'Chỗ cất file', 'Máy chủ để tự cài phần mềm', 'Mới có ý tưởng thôi',
+    'An information site for a cafe, business or myself', 'An app or online store', 'A place to store files', 'A server for installing my own software', 'Just an idea so far'],
+  recovery: ['Không sao, làm lại được', 'Hơi phiền', 'Không được phép mất', 'No problem, I can recreate it', 'A bit inconvenient', 'I can’t lose it'],
+};
+const asked = (field: string, vi: boolean) => field === 'start' ? vi ? 'Bạn cần gì?' : 'What do you need?'
+  : questions[field as keyof typeof questions]?.[vi ? 0 : 1] ?? '';
+
+/** The questions behind a form reply. Without them a saved chat is a list of answers to nothing. */
+export function answeredQuestions(turn: ChatMessage, before: ChatMessage[], vi: boolean) {
+  if (turn.role !== 'user') return;
+  const rows: { question: string; answer: string }[] = [];
+  const add = (question: string, answer: string) => {
+    const last = rows[rows.length - 1];
+    if (last && question && last.question === question) last.answer += ', ' + answer;
+    else rows.push({ question, answer });
+  };
+  if (turn.answers?.length) {
+    for (const row of turn.answers) {
+      const options = questions[row.field as keyof typeof questions]?.[vi ? 2 : 3] as readonly string[] | undefined;
+      add(row.question || asked(row.field, vi), row.custom || row.ids.map((id, i) =>
+        options?.[ids[row.field]?.indexOf(id)] ?? row.labels?.[i] ?? id).join(', '));
+    }
+    return rows;
   }
-  return text;
+  // Older chats only kept the answer text, and only the opening questions were lost.
+  if (before.some(message => message.role === 'assistant')) return;
+  for (const part of turn.text.split(' · ')) {
+    const answer = part.replace(/ \(MAGI (chọn|default)\)$/, '');
+    const field = Object.entries(questions).find(([name, row]) =>
+      [...row[2], ...row[3], ...earlier[name] ?? []].some(label => label === answer))?.[0];
+    if (!field && !rows.length) return;
+    add(field ? asked(field, vi) : '', answer);
+  }
+  return rows;
 }
 
 const icons = ['monitor', 'layers', 'bucket', 'server', 'sparkles'] as const;

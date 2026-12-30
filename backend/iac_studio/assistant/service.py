@@ -29,20 +29,20 @@ def _error_message(error, language):
     # Upstream diagnostics can be in either language. Keep chat copy local.
     messages = {
         "ENGINE_NOT_CONFIGURED": ("Connect a generation engine to create or inspect Terraform.",
-                                  "Cần kết nối bộ sinh mã để tạo hoặc phân tích Terraform."),
+                                  "Phần viết code chưa được kết nối nên mình chưa tạo hay đọc Terraform được."),
         "ENGINE_UNAVAILABLE": ("The generation engine is unavailable. Your conversation is saved.",
-                               "Bộ sinh mã chưa khả dụng. Hội thoại đã được lưu."),
+                               "Phần viết code đang tạm nghỉ. Đoạn chat của bạn đã được lưu, lát nữa bạn thử lại nhé."),
         "ENGINE_RESPONSE_INVALID": ("The generation engine returned an incomplete response.",
-                                    "Bộ sinh mã trả về phản hồi chưa đầy đủ."),
+                                    "Phần viết code trả lời chưa trọn vẹn. Bạn thử lại giúp mình nhé."),
         "MODEL_UNAVAILABLE": ("The model provider is unavailable. Please try again.",
-                              "Nhà cung cấp mô hình chưa khả dụng. Vui lòng thử lại."),
-        "RUN_IN_PROGRESS": ("Wait for the current generation to finish.", "Hãy chờ lần tạo mã hiện tại hoàn tất."),
-        "NO_PENDING_QUESTION": ("There is no pending question.", "Không có câu hỏi nào đang chờ trả lời."),
-        "COST_UNAVAILABLE": ("Price lookup is temporarily unavailable.", "Tạm thời chưa tra được giá."),
+                              "Mô hình AI đang bận. Bạn thử lại sau ít phút nhé."),
+        "RUN_IN_PROGRESS": ("Wait for the current generation to finish.", "Mình đang viết code dở, bạn chờ xíu nhé."),
+        "NO_PENDING_QUESTION": ("There is no pending question.", "Hiện mình không hỏi gì cả, bạn cứ nhắn tiếp nhé."),
+        "COST_UNAVAILABLE": ("Price lookup is temporarily unavailable.", "Mình chưa tra được giá lúc này. Bạn thử lại sau nhé."),
         "ANSWER_LIMIT": ("Answer limit reached. Start a new chat with the full request.",
-                         "Đã đạt giới hạn trả lời. Hãy bắt đầu hội thoại mới với yêu cầu đầy đủ."),
+                         "Đoạn chat này đã dài quá mức cho phép. Bạn mở đoạn mới và ghi đủ yêu cầu giúp mình nhé."),
     }
-    en, vi = messages.get(error.code, ("I could not complete this request.", "Mình chưa thể hoàn tất yêu cầu này."))
+    en, vi = messages.get(error.code, ("I could not complete this request.", "Có trục trặc nên mình chưa làm xong được. Bạn thử lại giúp mình nhé."))
     return vi if language == "vi" else en
 
 
@@ -56,9 +56,12 @@ def _review_change(fields, text, vi):
         scope = fields['versioning']['node']
         proposal = component_proposal(None, text, {'attachments': [{'id': scope}]}, fields)
     else:
-        proposal = None
+        for scope in ('aws_instance.app', 'aws_security_group.app'):
+            proposal = component_proposal(None, text, {'attachments': [{'id': scope}]}, fields)
+            if proposal:
+                break
     if not proposal:
-        return None, None, ('Chưa thể đề xuất thay đổi này cho thành phần hiện tại.' if vi else
+        return None, None, ('Mình chưa đổi được chỗ này. Bạn thử sửa trực tiếp ở khung bên phải nhé.' if vi else
                             'This component cannot preview that change.')
 
     def display(value):
@@ -68,11 +71,13 @@ def _review_change(fields, text, vi):
 
     field, target = next(iter(proposal.items()))
     old = fields[field]['value']
-    label = 'versioning' if field == 'versioning' else ('Khu vực' if vi else 'Region')
+    label = {'versioning': ('versioning', 'versioning'), 'region': ('Khu vực', 'Region'),
+             'instance_type': ('Cỡ máy', 'Server size'), 'disk_size': ('Ổ đĩa (GiB)', 'Disk (GiB)'),
+             'http_source': ('Ai vào được web', 'Who can open the site')}[field][int(not vi)]
     if old == target:
-        return None, None, f'{label} — {display(old)}.' + (' Không có thay đổi.' if vi else ' No change.')
+        return None, None, f'{label} — {display(old)}.' + (' Đang đúng như vậy rồi, không cần đổi.' if vi else ' No change.')
     diff = f'{label} {display(old)} → {display(target)}.'
-    return scope, proposal, diff + (' Xem trước trên sơ đồ, chưa áp dụng.' if vi else
+    return scope, proposal, diff + (' Bạn xem lại trên sơ đồ rồi bấm Lưu nhé.' if vi else
                                    ' Review on the diagram before applying.')
 
 
@@ -303,7 +308,7 @@ class AssistantService:
             topic = topics.identify(body['text']) if not form else None
             previous = previous_brief.get('intake', {})
             response = None
-            if topic and (draft or run or previous.get('steps', {}).get('survey')):
+            if topic and (draft or run or topic in topics.GLOSSARY or previous.get('steps', {}).get('survey')):
                 response = topics.answers({**state, 'brief': previous_brief}, run, vi).get(topic)
             if response:
                 if previous:
@@ -370,7 +375,7 @@ class AssistantService:
                         reply = planning_reply(brief, body['text'])
                     elif understanding:
                         reply = (
-                            "Mình đã giữ yêu cầu trong ngữ cảnh. Phạm vi này chưa được hỗ trợ sinh Terraform; cần tiếp tục thiết kế và làm rõ thông tin còn thiếu."
+                            "Mình đã ghi lại yêu cầu của bạn. Phần này MAGI chưa viết Terraform được, mình với bạn bàn tiếp thiết kế trước nhé."
                             if brief.get("language") == "vi" else
                             "Your requirements are retained. This scope does not support Terraform generation yet; continue design planning and clarify the missing information."
                         )
@@ -404,7 +409,7 @@ class AssistantService:
                     changes['draft'] = draft or None
                     name = previous_brief.get('intake', {}).get('steps', {}).get('choice', {}).get('label')
                     name = name or record['choice']['label']
-                    replies = [self._reply(f'Mình hiểu bạn đang làm thiết kế {name}.' if vi else f'You’re working on a {name} design.')]
+                    replies = [self._reply(f'Mình đang cùng bạn làm thiết kế {name}. Bạn muốn hỏi hay đổi chỗ nào?' if vi else f'You’re working on a {name} design.')]
                     summary = None
                 elif draft.get('question') and design.confirms(body['text']):
                     changes['draft'] = draft
@@ -423,11 +428,11 @@ class AssistantService:
                     replies = [self._reply(reply)]
                 elif proposal:
                     route.update(action="advise")
-                    replies = [self._reply("Hãy xem trước thay đổi trên sơ đồ." if brief["language"] == "vi"
+                    replies = [self._reply("Mình đã chuẩn bị thay đổi. Bạn xem lại trên sơ đồ rồi bấm Lưu nhé." if brief["language"] == "vi"
                                            else "Review the proposed changes on the diagram.")]
                 elif attachments and decision.action == "generate" and attachments[0]["kind"] == "resource":
                     route.update(action="advise")
-                    replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
+                    replies = [self._reply("Bạn muốn đổi thành gì? Nhắn mình giá trị mới nhé." if brief["language"] == "vi"
                                            else "Please specify the new setting for this component.")]
                 elif (not attachments and not record['blocked'] and not brief.get('unsupported')
                       and (inputs := design.form_inputs(draft, body['text'], form))):
@@ -519,7 +524,7 @@ class AssistantService:
                 new = changes.get('draft') or {}
                 if not replies and draft.get('design') and new.get('spec') == draft.get('spec') and not form:
                     # The person must never be left without an answer.
-                    replies = [self._reply('Mình giữ nguyên thiết kế này. Muốn đổi gì thì bạn nói cụ thể, hoặc bấm Tạo code.'
+                    replies = [self._reply('Mình vẫn giữ nguyên thiết kế này nhé. Muốn đổi gì bạn cứ nói cụ thể, còn ưng rồi thì bấm Tạo code.'
                                            if brief['language'] == 'vi' else
                                            'I kept this design. Tell me what to change, or press Create the code.')]
         except (RequestError, AgentError) as error:
@@ -539,7 +544,7 @@ class AssistantService:
                     "kind": "error",
                     "error": {
                         "code": "ORCHESTRATION_ERROR",
-                        "message": ("Mình chưa thể hoàn tất thao tác này. Chưa xác nhận thành công."
+                        "message": ("Mình chưa chắc thao tác này đã xong. Bạn tải lại trang để kiểm tra nhé."
                                     if brief["language"] == "vi" else "Assistant could not complete this action. No success was assumed."),
                     },
                 }
@@ -552,11 +557,12 @@ class AssistantService:
                 if reply.get('text') and reply['text'] == previous_reply(state['messages']):
                     record.setdefault('repair', []).append('distinct_reply')
                     if proposal:
-                        reply['text'] = ('Đề xuất này vẫn đang chờ bạn duyệt.' if brief['language'] == 'vi'
+                        reply['text'] = ('Thay đổi này vẫn đang chờ bạn bấm Lưu.' if brief['language'] == 'vi'
                                          else 'This change is still waiting for your review.')
                     else:
-                        reply['text'] = (f'Với yêu cầu “{body["text"][:90]}”, mình chưa có thông tin mới.' if brief['language'] == 'vi'
+                        reply['text'] = (f'Về “{body["text"][:90]}”, mình chưa có gì mới hơn câu trả lời trước.' if brief['language'] == 'vi'
                                          else f'I have no new information about “{body["text"][:90]}”.')
+        self._cite(replies, route, attachments, run, vi)
         if brief.get('intake'):
             steps = brief['intake'].get('steps', {})
             scores = steps.get('survey', {}).get('scores', {})
@@ -622,6 +628,25 @@ class AssistantService:
                 else None
             ),
         }
+
+    def _cite(self, replies, route, attachments, run, vi):
+        """Name the AWS page behind an explanation, once it has been read and still supports it."""
+        if route.get('action') != 'advise' or len(replies) != 1 or not replies[0].get('text'):
+            return
+        topic = route.get('topic')
+        if not topic and not replies[0]['text'].startswith('**'):
+            return
+        page = topics.page_for(topic, attachments, run)
+        look_up = getattr(self.tools.engine, 'aws_page', None)
+        if not page or look_up is None:
+            return
+        try:
+            source = look_up(page)
+        except RequestError:
+            return
+        if source:
+            label = 'Theo tài liệu AWS' if vi else 'AWS documentation'
+            replies[0]['text'] += f"\n\n{label}: [{source['title']}]({source['url']})"
 
     @staticmethod
     def _reply(text):

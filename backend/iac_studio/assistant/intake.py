@@ -64,27 +64,27 @@ def plain_question(question, language, user_text=''):
         'server is prepared', 'chuan bi may chu', 'doi ky thuat cai', 'developer to install'))
     if (any(term in clean for term in QUESTION_TERMS['workload']) and has_interactive_features
             and wants_prepared_server):
-        return ('Đây là bản thử với ít người dùng, hay dự kiến sẽ có nhiều khách truy cập ngay từ đầu?'
+        return ('Bạn chạy thử với ít người trước, hay sẽ có đông khách ngay từ đầu?'
                 if language == 'vi' else
                 'Is this a small trial with a few users, or do you expect many visitors from the start?')
     if any(term in clean for term in QUESTION_TERMS['region']):
-        return ('Khách hàng của bạn chủ yếu ở quốc gia hoặc khu vực nào? Ví dụ Singapore, Nhật, châu Âu hoặc Mỹ.'
+        return ('Khách của bạn chủ yếu ở đâu? Ví dụ Singapore, Nhật, châu Âu hoặc Mỹ.'
                 if language == 'vi' else
                 'Where are most of your customers? You can answer with a country or area, such as Singapore, Japan, Europe or the US.')
     if any(term in clean for term in QUESTION_TERMS['size']):
-        return ('Đây là bản thử với ít người dùng, hay dự kiến sẽ có nhiều khách truy cập ngay từ đầu?'
+        return ('Bạn chạy thử với ít người trước, hay sẽ có đông khách ngay từ đầu?'
                 if language == 'vi' else
                 'Is this a small trial with a few users, or do you expect many visitors from the start?')
     if any(term in clean for term in ('serverless', 'backend', 'api', 'database', 'static', 'frontend',
                                        'runtime', 'workload', 'hosting profile', 'loai app')):
-        return ('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu, đặt hàng hoặc lưu dữ liệu?'
+        return ('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form, đặt hàng hoặc lưu dữ liệu?'
                 if language == 'vi' else
                 'What should visitors do in the app: only read information, or also sign in, submit a form, place an order or save data?')
     if any(term in clean for term in QUESTION_TERMS['delivery']):
-        return ('Bạn muốn chuẩn bị máy chủ để đội kỹ thuật cài ứng dụng sau, hay bạn đã có sẵn gói ứng dụng để cài?'
+        return ('Bạn muốn mình chuẩn bị máy chủ rồi cài ứng dụng sau, hay đã có sẵn gói ứng dụng để chạy luôn?'
                 if language == 'vi' else
                 'Should I prepare a server for your developer to install the app later, or do you already have a packaged app ready to install?')
-    return ('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu, đặt hàng hoặc lưu dữ liệu?'
+    return ('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form, đặt hàng hoặc lưu dữ liệu?'
             if language == 'vi' else
             'What should visitors do in the app: only read information, or also sign in, submit a form, place an order or save data?')
 
@@ -128,9 +128,9 @@ def _source_deployment_request(text):
 
 
 def _source_deployment_reply(language):
-    return ('Workspace hiện chỉ tạo Terraform cho hạ tầng; chưa thể cài mã nguồn hay đọc thư mục trên máy bạn. '
-            'Lệnh chạy local chỉ cho biết cách bạn thử ứng dụng. Mình có thể chuẩn bị máy chủ để đội kỹ thuật cài app sau; '
-            'tự build và deploy từ repository hiện chưa được hỗ trợ.'
+    return ('MAGI viết Terraform để dựng hạ tầng, chứ chưa cài mã nguồn hay đọc thư mục trên máy bạn được. '
+            'Mình có thể chuẩn bị sẵn máy chủ để bạn hoặc đội kỹ thuật cài app sau, '
+            'còn tự lấy code từ repository rồi chạy thì chưa làm được.'
             if language == 'vi' else
             'This workspace creates Terraform for infrastructure; it cannot install your source code or read a folder on your device. '
             'Your local run command only shows how you test the app. I can prepare a server for your developer to install it later; '
@@ -215,7 +215,7 @@ class IntakeGraph:
             language = state['brief'].get('language', 'en')
             previous_goal = state['previous_brief'].get('objective')
             user_turn = sum(message.get('role') == 'user' for message in state.get('messages', [])) or 1
-            gap = ('Deploy mã nguồn ứng dụng chưa được hỗ trợ.' if language == 'vi'
+            gap = ('MAGI chưa tự đưa mã nguồn của bạn lên máy chủ được.' if language == 'vi'
                    else 'Deploying application source code is not supported.')
             analysis = {'scope': 'in_scope', 'intent': 'advise',
                 'goal_change': 'none' if previous_goal else 'new',
@@ -334,7 +334,7 @@ class IntakeGraph:
             return {'readiness': deepcopy(state['previous_brief']['intake']['readiness']),
                     'path': [*state['path'], 'assess']}
         if source_gap:
-            message = ('Deploy từ mã nguồn ứng dụng chưa được hỗ trợ.' if state['brief'].get('language') == 'vi'
+            message = ('MAGI chưa tự đưa mã nguồn của bạn lên máy chủ được.' if state['brief'].get('language') == 'vi'
                        else 'Deploying application source code is not supported.')
             readiness.update(status='CAPABILITY_GAP', branch='design',
                              capability_gaps=list(dict.fromkeys([*gaps, message])))
@@ -345,7 +345,7 @@ class IntakeGraph:
         elif action == 'generate' and assessment is not None:
             profile = spec['profile']
             if profile not in PROFILES and not questions:
-                questions.append('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu hoặc lưu dữ liệu?'
+                questions.append('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form hoặc lưu dữ liệu?'
                                  if state['brief'].get('language') == 'vi' else
                                  'What should visitors do in the app: only read information, or also sign in, submit a form or save data?')
             facts = {fact['name']: fact['quote'] for fact in spec['facts']}
@@ -389,11 +389,11 @@ class IntakeGraph:
             readiness.update(status='ENGINE_INTAKE', branch='handoff')
         elif action == 'answer' and assessment is not None and not state['context'].get('pending_question'):
             questions.append('Which pending request are you answering?' if state['brief'].get('language') != 'vi'
-                             else 'Bạn đang bổ sung thông tin cho yêu cầu nào?')
+                             else 'Bạn đang nói thêm về phần nào vậy?')
             readiness.update(status='NEEDS_INPUT', branch='clarify')
         elif action == 'cost' and assessment is not None and (state['context'].get('run') or {}).get('status') != 'SUCCEEDED':
             questions.append('Do you want design cost guidance, or an estimate for existing Terraform?' if state['brief'].get('language') != 'vi'
-                             else 'Bạn cần tư vấn chi phí thiết kế hay ước tính từ Terraform đã có?')
+                             else 'Bạn muốn mình ước tính cho thiết kế đang bàn, hay cho file Terraform bạn đã có?')
             readiness.update(status='NEEDS_INPUT', branch='clarify')
         elif action == 'answer':
             readiness.update(status='ENGINE_INPUT', branch='handoff')
@@ -431,7 +431,7 @@ class IntakeGraph:
             reply = planning_reply(state['brief'], state['text'])
         else:
             gaps = '; '.join(state['readiness']['capability_gaps'])
-            reply = (f'Bộ sinh hiện chưa hỗ trợ đầy đủ: {gaps}. Mình giữ yêu cầu để tiếp tục thiết kế, không thay bằng một mẫu nhỏ hơn.'
+            reply = (f'MAGI chưa viết code được cho phần: {gaps}. Mình vẫn giữ nguyên yêu cầu của bạn để bàn tiếp thiết kế, không tự thay bằng bản nhỏ hơn.'
                      if state['brief'].get('language') == 'vi' else
                      f'The generator does not support the full requirement: {gaps}. Your requirement is retained for design guidance; no smaller template is substituted.')
         return {'decision': Decision('advise', reply, diagnostic='SCOPE_NOT_SUPPORTED'),

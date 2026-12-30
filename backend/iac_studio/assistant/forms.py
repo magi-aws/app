@@ -36,3 +36,17 @@ def validate(rows, draft):
             raise error
         result[key] = (ids, normalize_input(custom, MAX_REQUEST_LENGTH) if custom else '', default)
     return result
+
+
+def answered(rows, draft):
+    """Keep each form question beside its answer, so a saved chat reads on its own."""
+    if not isinstance(rows, list):
+        return {}
+    fields = {f['id']: f for f in (draft.get('question') or {}).get('fields', [])}
+    result = []
+    for row in rows:
+        field = fields.get(row['field'], {})
+        labels = {o['value']: o['label'] for o in field.get('options', [])}
+        result.append({'field': row['field'], 'question': field.get('prompt', ''), 'ids': row['ids'],
+                       'labels': [labels.get(i, i) for i in row['ids']], 'custom': row['custom']})
+    return {'answers': result}

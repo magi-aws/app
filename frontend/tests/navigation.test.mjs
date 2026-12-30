@@ -52,7 +52,7 @@ test('collapsed sidebar persists and peeks on hover or keyboard focus without mo
     const shellX = (await page.locator('.shell').boundingBox()).x;
     await sidebar.hover({ position: { x: 30, y: 95 } });
     await page.waitForFunction(() => document.querySelector('.sidebar').classList.contains('is-peeking'));
-    assert.equal((await sidebar.boundingBox()).width, 208);
+    assert.equal((await sidebar.boundingBox()).width, 224);
     assert.equal((await page.locator('.shell').boundingBox()).x, shellX);
     await page.mouse.move(1000, 100);
     await page.waitForFunction(() => !document.querySelector('.sidebar').classList.contains('is-peeking'));
@@ -262,5 +262,63 @@ test('chat divider remembers its size and collapsing preserves the draft', async
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#settings').isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  } finally { await page.close(); }
+});
+
+test('chats can be renamed and deleted from the list', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    for (const text of ['Create a private S3 bucket in Tokyo.', 'What is Amazon S3?']) {
+      const made = await page.request.post(fixture.baseURL + '/api/v1/conversations', {
+        data: { text, context: [] }, headers: { 'Idempotency-Key': crypto.randomUUID() } });
+      assert.ok(made.ok(), await made.text());
+    }
+    await page.goto(fixture.baseURL);
+    const chats = page.getByRole('navigation', { name: 'Chat history' });
+    await chats.getByRole('heading', { name: 'Today' }).waitFor();
+    const row = chats.locator('.recent-row').filter({ hasText: 'Private S3 bucket · Tokyo' }).first();
+    await row.hover();
+    await row.getByRole('button', { name: /^Options for/ }).click();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.getByRole('button', { name: 'Rename' }).click();
+    await chats.getByRole('textbox', { name: 'Chat name' }).fill('Team photos');
+    const saved = page.waitForResponse(response => response.url().endsWith('/title'));
+    await page.keyboard.press('Enter');
+    await chats.getByText('Team photos').waitFor();
+    assert.ok((await saved).ok());
+    await page.reload();
+    const renamed = chats.locator('.recent-row').filter({ hasText: 'Team photos' });
+    await renamed.click();
+    await page.getByRole('heading', { name: 'Team photos', level: 1 }).waitFor();
+
+    // Deleting another chat keeps the open one on screen.
+    const other = chats.locator('.recent-row').filter({ hasText: 'What is Amazon S3' }).first();
+    const before = await chats.locator('.recent-row').count();
+    await other.hover();
+    await other.getByRole('button', { name: /^Options for/ }).click();
+    await page.locator('.chat-menu').getByRole('button', { name: 'Delete' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete conversation' });
+    await dialog.getByText('What is Amazon S3').waitFor();
+    await dialog.getByRole('button', { name: 'Delete conversation' }).click();
+    await page.waitForFunction(count => document.querySelectorAll('.recent-row').length === count, before - 1);
+    await page.getByRole('heading', { name: 'Team photos', level: 1 }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('a saved chat shows each survey question with its answer', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8000);
+  try {
+    await page.goto(fixture.baseURL);
+    await page.getByRole('button', { name: /^File storage/ }).click();
+    for (const label of ['Just me', 'Yes, keep previous versions', 'Japan']) await page.locator('.survey-form label').filter({ hasText: label }).click();
+    await page.getByRole('button', { name: 'Submit answers' }).click();
+    const reply = page.locator('.user-turn .answered').first();
+    await page.locator('.user-turn[data-pending]').waitFor({ state: 'hidden' });
+    await page.reload();
+    await reply.waitFor();
+    assert.deepEqual(await reply.locator('dt').allInnerTexts(), ['What do you need?', 'Who needs to open these files?',
+      'Do you need to recover deleted or overwritten files?', 'Where are most of your users?']);
+    assert.deepEqual(await reply.locator('dd').allInnerTexts(), ['File storage', 'Just me', 'Yes, keep previous versions', 'Japan']);
   } finally { await page.close(); }
 });

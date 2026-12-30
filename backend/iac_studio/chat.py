@@ -80,11 +80,11 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
     if cost and re.search(r"\bcost\b|\bprice\b|chi ph[ií]|bao nhi[eê]u ti[eề]n", text, re.IGNORECASE):
         if cost.get("monthly_subtotal") is None:
             if vi:
-                return "Chưa có ước tính chi phí tháng. Mở Monthly cost để xem mức sử dụng và kết nối AWS Pricing Calculator."
+                return "Mình chưa có ước tính chi phí tháng. Bạn mở tab Chi phí tháng để xem mức sử dụng nhé."
             return "A monthly cost is not available yet. Open Monthly cost to review usage and connect AWS Pricing Calculator."
         if vi:
-            return (f"Chi phí ước tính một phần là USD {cost['monthly_subtotal']}/tháng theo mức sử dụng đã lưu và giá On-Demand. "
-                    "Xem Monthly cost để biết giả định, thời điểm tính và các khoản chưa gồm thuế.")
+            return (f"Khoảng USD {cost['monthly_subtotal']} mỗi tháng theo mức sử dụng đã lưu và giá On-Demand, chưa phải toàn bộ chi phí. "
+                    "Các khoản chưa tính và thuế có ghi trong tab Chi phí tháng.")
         return (f"The estimated partial monthly subtotal is USD {cost['monthly_subtotal']}. "
                 "This uses the saved usage scenario and public On-Demand rates, and excludes taxes and other listed costs. "
                 "See Monthly cost for the breakdown, assumptions and calculation time.")
@@ -101,24 +101,25 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
             return website
         if question:
             if vi:
-                return ("Khu vực AWS xác định nơi Terraform sẽ tạo tài nguyên của bạn." if question["id"] == "region"
-                        else "Mình cần thông tin này để kiểm tra yêu cầu của bạn.")
+                return ("Đây là nơi AWS đặt máy của bạn. Chọn gần khách thì trang mở nhanh hơn." if question["id"] == "region"
+                        else "Có thông tin này mình mới thiết kế đúng ý bạn được.")
             return CLARIFICATION_REASONS.get(question["id"], "The planner needs this detail to finish checking your requirements.")
         if run["status"] == "FAILED":
             if vi:
-                return "Chưa tạo được Terraform. Bạn có thể xem nguyên nhân ở tin nhắn phía trên."
+                return "Lần này mình chưa tạo được code. Lý do nằm ở tin nhắn ngay phía trên nhé."
             return "This request did not produce Terraform. See the message above for the reason."
     details = []
     for item in attachments:
         kind, identifier, data = item["kind"], item["id"], item["data"]
         if kind == "resource":
-            details.append(f"{identifier} là tài nguyên {data['type'].upper()} thuộc {data['parent']} trong sơ đồ."
-                           if vi else f"{identifier} is a {data['type'].upper()} resource inside {data['parent']} in the architecture.")
+            from .assistant.topics import explain_resource
+            details.append(explain_resource(data, (run.get("requirements") or {}).get("spec") or {}, vi))
         elif kind == "check":
             address = data.get("evidence", {}).get("terraform_address")
             if vi:
-                detail = f" Đã kiểm tra {address}." if address else ""
-                details.append(f"{identifier} có trạng thái {data['status']}.{detail}")
+                state = {"PASS": "Mục này ổn, đã đạt.", "FAIL": "Mục này chưa đạt, bạn nên sửa trước khi dùng.",
+                         "WARNING": "Mục này bạn nên xem lại."}.get(data["status"], "Mục này chưa được chạy.")
+                details.append(state + (f" Mình kiểm tra ở `{address}`." if address else ""))
                 continue
             detail = f" It checked {address}." if address else ""
             details.append(f"{identifier} is {data['status'].lower()}.{detail}")
@@ -129,7 +130,7 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
     if not details:
         checks = run.get("report", {}).get("checks", [])
         if vi:
-            return f"Lần chạy này ghi nhận {len(checks)} mục kiểm tra. Hãy đính kèm tài nguyên, tệp nguồn hoặc mục kiểm tra cần xem."
+            return f"Bản này có {len(checks)} mục kiểm tra. Bạn muốn hỏi mục nào thì bấm hỏi ở mục đó nhé."
         details.append(f"This run recorded {len(checks)} verification items. Attach a resource, source file, or checklist item to inspect it.")
     return "\n\n".join(details)
 

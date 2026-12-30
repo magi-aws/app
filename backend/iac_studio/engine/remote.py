@@ -111,6 +111,12 @@ class HttpEngine:
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid MCP status.')
         return value
 
+    def aws_page(self, key):
+        value = self._request('GET', '/api/v1/knowledge/pages/' + quote(key), timeout=max(self.timeout, 8), limit=4096)
+        row = value.get('source')
+        return row if isinstance(row, dict) and isinstance(row.get('title'), str) and str(
+            row.get('url', '')).startswith('https://docs.aws.amazon.com/') else None
+
     def aws_identity(self):
         return self._request('GET', '/api/v1/knowledge/aws-identity', timeout=max(self.timeout, 15), limit=65536)
 
