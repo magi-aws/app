@@ -208,9 +208,8 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
     assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
-    await page.getByRole('button', { name: 'Checklist', exact: true }).click();
-    await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
-    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 3);
+    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button').count(), 3, 'No checks tab when nothing is wrong');
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 2);
     await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).fill('What does this configuration verify?');
     const history = page.getByRole('navigation', { name: 'Chat history' });
     const chatTitle = await history.locator('button[aria-current="page"]').getAttribute('title');
@@ -218,7 +217,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     await history.locator('.recent-run').and(page.getByTitle(chatTitle, { exact: true })).first().click();
     assert.equal(await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).inputValue(), 'What does this configuration verify?');
-    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 3);
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 2);
     await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByText('Hiện tại: đang giữ bản cũ của file.', { exact: false }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).inputValue(), '');

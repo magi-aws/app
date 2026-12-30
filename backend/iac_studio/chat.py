@@ -131,7 +131,7 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
         checks = run.get("report", {}).get("checks", [])
         if vi:
             return f"Bản này có {len(checks)} mục kiểm tra. Bạn muốn hỏi mục nào thì bấm hỏi ở mục đó nhé."
-        details.append(f"This run recorded {len(checks)} verification items. Attach a resource, source file, or checklist item to inspect it.")
+        details.append(f"This run recorded {len(checks)} verification items. Attach a resource or the source file to inspect it.")
     return "\n\n".join(details)
 
 

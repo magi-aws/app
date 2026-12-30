@@ -3,7 +3,7 @@ import { Source } from "./Source";
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type Check, type ContextRef, type Snapshot } from '../../lib/api';
+import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type ContextRef, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
@@ -35,53 +35,32 @@ async function getValidation(path: string, signal: AbortSignal) {
   return JSON.parse(await getTerraform(path, signal)).status as string;
 }
 
-type CheckRow = Omit<Check, 'status'> & { status: Check['status'] | 'PENDING' };
-
-const statusLabels: Record<CheckRow['status'], string> = {
-  WARNING: 'Warning', PASS: 'Passed', FAIL: 'Failed', SKIPPED: 'Skipped', UNKNOWN: 'Unknown', PENDING: 'Pending',
-};
-const statusMarks: Record<CheckRow['status'], string> = {
-  WARNING: '!', PASS: '✓', FAIL: '×', SKIPPED: '–', UNKNOWN: '?', PENDING: '',
-};
-
-function Checklist({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void }) {
+/** Checks run on every design. They only show here when one of them stops it. */
+function Problems({ run, onAttach }: { run: Snapshot | null; onAttach: (ref: ContextRef) => void }) {
   const { t } = useI18n();
-  const rows: CheckRow[] = run?.report?.checks ?? (run?.requirements?.dod ?? []).map((rule) => ({ ...rule, status: 'PENDING' }));
-  const label = (row: CheckRow) => t(row.status === 'WARNING' ? 'Review public access' : checklistLabels[row.id] ?? row.id);
-  const mandatory = rows.filter((row) => row.required);
-  const passed = mandatory.filter((row) => row.status === 'PASS').length;
-  return (
-    <section className="card" aria-label={t("Checklist")}>
-      <header className="card-head"><h3>{t("Verification checklist")}</h3>{mandatory.length > 0 && (
-        <span className="muted small">{passed} / {mandatory.length}{t(" required checks passed")}</span>
-      )}</header>
-      {rows.length ? (
-        <ul className="check-list">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <span aria-hidden="true" className={`check-mark check-${row.status.toLowerCase()}`}>{statusMarks[row.status]}</span>
-              <div className="check-item">
-                <strong>{label(row)}</strong>
-                {row.status === 'WARNING' && row.evidence?.reason && <code>{t(row.evidence.reason)}</code>}
-                {row.evidence?.terraform_address && <code>{row.evidence.terraform_address}</code>}
-              </div>
-              <span className={`badge check-${row.status.toLowerCase()}`}>{t(statusLabels[row.status])}</span>
-              {run?.report && <button type="button" className="button secondary check-attach" aria-label={t('Add {{name}} to chat', { name: label(row) })}
-                onClick={() => onAttach({ kind: 'check', id: row.id })}>{t("Ask about this")}</button>}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="card-note muted">{t("Verification items will appear once the requirements are confirmed.")}</p>}
-    </section>
-  );
+  return <section className="card" aria-label={t('Problems')}>
+    <header className="card-head"><h3>{t('Problems')}</h3></header>
+    <ul className="check-list">{problems(run).map(row => {
+      const label = t(checklistLabels[row.id] ?? row.id);
+      return <li key={row.id}>
+        <span aria-hidden="true" className="check-mark check-fail">×</span>
+        <div className="check-item"><strong>{label}</strong>
+          {row.evidence?.terraform_address && <code>{row.evidence.terraform_address}</code>}</div>
+        <button type="button" className="button secondary check-attach" aria-label={t('Add {{name}} to chat', { name: label })}
+          onClick={() => onAttach({ kind: 'check', id: row.id })}>{t('Ask about this')}</button>
+      </li>;
+    })}</ul>
+  </section>;
 }
+
+const problems = (run: Snapshot | null) => run?.report?.checks.filter(check => check.status === 'FAIL') ?? [];
 
 export function availableViews(run: Snapshot | null) {
   const artifacts = run?.artifacts;
   return outputViews.filter(({ id }) => {
     if (id === 'architecture') return artifacts?.['architecture.drawio'];
     if (id === 'terraform') return artifacts?.['main.tf'] || artifacts?.['main.tf.json'] || artifacts?.['template.yaml'];
-    if (id === 'checklist') return run?.report?.checks.length;
+    if (id === 'checklist') return problems(run).length;
     return artifacts?.['monthly-cost.json'];
   });
 }
@@ -150,6 +129,11 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   }
 
   const access = graph && 'value' in graph ? graph.value.access : undefined;
+  const warned = (run?.report?.checks ?? []).filter(check => check.status === 'WARNING').map(check => check.evidence?.reason ?? '');
+  const warnings = [
+    ...warned.some(reason => reason.startsWith('Public RDS')) ? ['The database can be reached from the Internet.'] : [],
+    ...warned.some(reason => reason.endsWith('= false')) ? ['Strangers may be able to open the files in this storage.'] : [],
+  ];
   if (!view) return null;
   return (
     <>
@@ -165,6 +149,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
           aria-current={view === item.id} onClick={() => onView(item.id)}><Icon name={item.icon} size={16} />{t(item.label)}</button>)}
       </nav>
       {!!access?.danger.length && <strong className="notice" role="alert">{t("Sensitive ports open to everyone")} — {access.danger.join(', ')}</strong>}
+      {warnings.map(text => <p className="notice" role="alert" key={text}>{t(text)}</p>)}
       {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
         <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}
       <div className="workspace-view" hidden={!available.length}>
@@ -215,11 +200,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
         )}</>}
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>
-        {cloud && <p className="notice">CloudFormation · template.yaml · <Validation status={lint && 'value' in lint ? lint.value : undefined} /><br />
-          {t('Design checks cover the resources and access rules. Terraform validation and scans apply to the Terraform copy.')}</p>}
-        {access && <p className="notice">{access.paths.length
-        ? [access.paths.join(', '), access.sources.includes('0.0.0.0/0') ? t('Anyone on the Internet') : access.sources.join(', '), t('HTTPS and domain are not configured.')].join(' · ')
-        : t(run?.report?.checks.some(check => check.id === 'site.source_arn') ? 'Visitors open the site through Amazon CloudFront over HTTPS.' : 'No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
+        <Problems run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost nameOf={address => resourceName(address, cloud ? yaml : undefined, file?.blocks)} menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>

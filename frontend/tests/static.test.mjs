@@ -46,9 +46,6 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
     await page.getByLabel(name, { exact: true }).filter({ hasText: 'aws_cloudfront_origin_access_control' }).waitFor();
   }
   await shot('code');
-  await button('Kiểm tra').click();
-  await page.getByText('Chỉ CloudFront của bạn đọc được kho file').waitFor();
-  await shot('checks');
   await button('Chi phí tháng').click();
   await shot('cost');
 });
