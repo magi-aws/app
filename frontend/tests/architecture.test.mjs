@@ -327,6 +327,10 @@ test('diagram, cards, links, keyboard and the docked review share one selection 
     })), run.run_id);
     await page.goto(fixture.baseURL);
     const frame = page.frameLocator('.drawio-frame');
+    const gateway = frame.locator('[aria-label="Internet gateway"]');
+    await gateway.click({ force: true });
+    await page.locator('.resource-card[aria-current=true][data-resource="aws_internet_gateway.app"]').waitFor();
+    await page.keyboard.press('Escape');
     const server = frame.getByText('Amazon EC2', { exact: true });
     await server.dblclick();
     const panel = page.locator('.resource-inspector');
@@ -371,12 +375,24 @@ test('diagram, cards, links, keyboard and the docked review share one selection 
     const route = panel.locator('[data-resource="aws_route_table.public"]');
     await route.press('Enter');
     assert.equal(await page.getByLabel('Select resource').evaluate(el => el.value), 'aws_route_table.public');
+    assert.match(await active.textContent(), /Routes \(1\)/);
     assert.match(await active.textContent(), /0.0.0.0\/0 → Internet gateway/);
     await active.getByRole('button', { name: 'Internet gateway' }).click();
     assert.equal(await active.getAttribute('data-resource'), 'aws_internet_gateway.app');
     await page.keyboard.press('Escape');
     await frame.locator('.dimmed').first().waitFor({ state: 'detached' });
     assert.equal(await panel.count(), 0);
+    await page.getByRole('button', { name: 'IaC', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('CloudFormation');
+    await page.locator('.source:visible').filter({ hasText: 'AWS::EC2::RouteTable' }).waitFor();
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await pick(page.getByLabel('Select resource'), 'aws_route_table.public');
+    await route.getByText('Routes (1)').waitFor();
+    assert.match(await route.textContent(), /0.0.0.0\/0 → Internet gateway/);
+    await route.locator('.configure').click();
+    await panel.getByRole('button', { name: 'Code', exact: true }).click();
+    await panel.locator('.resource-block').filter({ hasText: 'GatewayId' }).waitFor();
+    assert.match(await panel.innerText(), /AWS::EC2::Route\b/);
   } finally { await page.close(); }
 });
 
@@ -408,8 +424,8 @@ test('configuration controls produce real changes in generated files, including 
       if (example.id === 'public-web-container') {
         await input('image').fill('nginx:alpine');
         await input('port').fill('8080');
-        await input('application').fill('Example');
-        await check(/nginx:alpine/, /80:8080/, /Example/);
+        assert.equal(await input('application').count(), 0);
+        await check(/nginx:alpine/, /80:8080/);
         await choose('delivery', 'prepare');
         await check(/install -y nginx/);
         await open('aws_security_group.app');

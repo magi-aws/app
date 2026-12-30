@@ -4,6 +4,7 @@ import re
 from . import packs
 from .workloads import static_hosting
 from .brief import regions_in
+from .planning import extract
 from .text import normal
 
 START = {
@@ -44,7 +45,7 @@ def details(text):
     clean = normal(text)
     data = {}
     place = clean if 'Mỹ' in text or clean == 'my' or ' o my' in clean else re.sub(r'\bmy\b', '', clean)
-    if region := find(REGIONS, place) or next(iter(regions_in(text)), None):
+    if region := extract(text).get('region') or find(REGIONS, place) or next(iter(regions_in(text)), None):
         data['region'] = region
     if clean in ('noi khac', 'somewhere else'):
         data['region'] = 'other'
@@ -180,6 +181,8 @@ def request(record):
     size = data.get('traffic', 'unknown')
     if size == 'unknown':
         size = 't3.micro'
+    if data.get('goal') == 'server' and data.get('reach') != 'public':
+        return f'Create a private VPC 10.42.0.0/16 with an isolated EC2 {size} in {region}'
     return f'Create a website server. Application: self-installed software. {region} {size}'
 
 

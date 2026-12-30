@@ -323,6 +323,8 @@ class AssistantService:
                 except (AgentError, RequestError) as error:
                     priced, route['price_error'] = None, error.code
                 response = priced or topics.answers({**state, 'brief': previous_brief}, run, vi).get('cost')
+            if not (form or attachments or self.understanding) and (outside := topics.outside(body['text'], vi)):
+                response, topic = outside, 'outside'
             if response:
                 if previous:
                     brief['intake'] = previous
@@ -517,7 +519,7 @@ class AssistantService:
                             inputs['answers'] = [dict(question_id='website_' + fact['name'], value=fact['quote'])
                                                  for fact in evaluated['spec']['facts']
                                                  if fact['name'] in ('application', 'region', 'size', 'delivery', 'image', 'port')]
-                        if decision.diagnostic == 'SURVEY_READY' and record['choice']['id'] == 'web_server':
+                        if decision.diagnostic == 'SURVEY_READY' and record['choice']['id'] == 'web_server' and record['survey'].get('reach') == 'public':
                             inputs['answers'] = [dict(question_id='website_delivery', value='Prepare server')]
                         changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'],
                                                                   state.get('default_topic'))

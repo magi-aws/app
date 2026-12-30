@@ -2,6 +2,7 @@
 
 import re
 from .text import normal, reply_language
+from .planning import extract
 from .workloads import static_hosting
 
 FEATURES = {
@@ -118,9 +119,12 @@ def capabilities(text):
 
 def regions_in(text):
     clean = normal(text)
-    return [
+    found = [
         code for code, name in REGIONS.items() if code in clean or normal(name) in clean
     ]
+    if not found and (country := extract(text).get('region')):
+        return [country]
+    return found
 
 
 def feedback(text):
@@ -240,7 +244,7 @@ def planning_reply(brief, text):
             'supported templates; CloudFormation generation is not supported. I can help with the design. '
             'Switching format alone does not make an unsupported architecture supported.'
         )
-    locations = ", ".join(brief.get("regions", []))
+    locations = ", ".join(REGIONS.get(code, code) for code in brief.get("regions", []))
     parts = list(brief.get("unsupported", []))
     # If a named service already blocks the handoff, include the website features
     # that would otherwise be listed by the engine's website scope question.
@@ -291,27 +295,19 @@ def planning_reply(brief, text):
             if vi
             else "Next: should DR be active-passive or active-active? The RTO/RPO values are targets to verify with failover drills."
         )
-    elif "network_ranges" not in decisions and "network_ranges" not in asked:
-        question = "network_ranges"
-        next_step = (
-            "Câu hỏi tiếp theo: bạn đã có dải địa chỉ mạng (CIDR) cho hệ thống chưa? Chưa có thì cứ trả lời “chưa”."
-            if vi
-            else "Do you have non-overlapping CIDRs for the VPCs? If not, address allocation remains a design decision; one sample VPC is not a replacement."
-        )
     else:
         question = None
         next_step = (
-            "Việc cần chốt tiếp: dải địa chỉ mạng (CIDR), cách dự phòng, cách chạy ứng dụng và tên miền."
-            if vi
-            else "Next decisions: CIDRs, DR mode, application runtime/images and domain; then specify module interfaces and a validation plan."
+            "Bạn muốn mình viết code riêng cho VPC hay kho Amazon S3 trước?"
+            if vi else "Would you like me to prepare a separate VPC or private Amazon S3 bucket first?"
         )
     if question:
         brief["questions_asked"] = [*brief.get("questions_asked", []), question]
     if vi:
         return (
-            f"Yêu cầu này MAGI chưa làm trọn được, vì còn thiếu: {excluded}. Mình chưa viết code vội, để bạn khỏi nhận một bản thiếu.{identity}\n\n"
-            f"Mình vẫn nhớ bạn muốn làm ở {locations or 'các khu vực đã nêu'} và có thể giúp lên thiết kế trước: mạng, máy chủ, cơ sở dữ liệu, bảo mật, theo dõi và dự phòng. "
-            f"Nếu cần code ngay, bạn cứ nhắn riêng phần MAGI làm được, như Amazon S3, VPC hoặc máy chủ web.\n\n{next_step}"
+            f"Mình chưa viết được code cho toàn bộ thiết kế này. Phần còn thiếu gồm {excluded}.{identity}\n\n"
+            + (f"Mình đã ghi nhận vị trí bạn chọn là {locations}. " if locations else "")
+            + next_step
         )
     return (
         f"I am keeping the original goal in {locations or 'the specified regions'}; a single EC2/S3 template is not a substitute.{identity}\n\n"

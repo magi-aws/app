@@ -25,6 +25,11 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await send('xuất CloudFormation');
     await page.locator('.source:visible').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
     assert.equal(await format.inputValue(), 'CloudFormation');
+    await button('Checklist').click();
+    const checks = page.locator('.output-panel:visible').filter({ hasText: 'Verification checklist' });
+    await checks.getByText(/cfn-lint/).waitFor();
+    assert.match(await checks.innerText(), /Terraform copy/);
+    await button('IaC').click();
     const template = await page.locator('.source:visible code').textContent();
     assert.ok(await page.locator('.source:visible .keyword').filter({ hasText: 'Resources' }).count());
     await button('Copy').click();
@@ -80,6 +85,9 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await terraform.waitFor();
     assert.match(await terraform.innerText(), /aws_s3_bucket_versioning/);
     assert.doesNotMatch(await terraform.innerText(), /template.yaml/);
+    await send('disable versioning');
+    await page.locator('.edit-bar:visible').waitFor();
+    assert.equal(await terraform.isVisible(), false);
   } finally { await fixture.close(); }
 });
 

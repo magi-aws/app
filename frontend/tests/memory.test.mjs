@@ -42,7 +42,10 @@ test('a full enterprise goal pasted into a pending answer is preserved, kept out
     await page.getByRole('textbox',{name:'Message MAGI'}).fill('Create a private S3 bucket.');
     await page.getByRole('button',{name:'Send',exact:true}).click();
     const input=page.getByRole('textbox',{name:'Your answer',exact:true});await input.waitFor();
-    assert.equal(await input.getAttribute('maxlength'),'8000');
+    assert.equal(await input.getAttribute('maxlength'),null);
+    await input.fill('a'.repeat(8001));
+    assert.equal((await input.inputValue()).length,8001);
+    assert.ok(await page.getByRole('button',{name:'Send',exact:true}).isDisabled());
     await input.fill(request);assert.equal(await input.inputValue(),request);
     const sent=page.waitForResponse(response=>response.url().includes('/messages')&&response.request().method()==='POST');
     await page.getByRole('button',{name:'Send',exact:true}).click();

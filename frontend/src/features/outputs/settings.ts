@@ -16,9 +16,6 @@ const copy: Record<string, [string, string]> = {
   restrict_public_buckets: ['Restrict public buckets', 'This limits access even when a bucket has a public policy.'],
   object_ownership: ['File ownership', 'This determines who owns uploaded files.'],
   key: ['File name', 'This is the path to the file inside S3.'],
-  content_type: ['File format', 'The browser uses this to display the file.'],
-  content: ['Initial content', 'This is the initial page uploaded to S3.'],
-  ignore_changes: ['Ignore changes to', 'Terraform leaves these later changes alone.'],
   name: ['Name', 'AWS uses this name to identify the resource.'],
   name_prefix: ['Name prefix', 'AWS adds a suffix to complete this name.'],
   description: ['Description', 'This records what the component or rule is for.'],
@@ -103,7 +100,6 @@ const copy: Record<string, [string, string]> = {
   tags: ['Name tag', 'Tags help identify and group resources.'],
   related: ['Linked resources', 'These resources reference this component in the design.'],
   http_source: ['Who can visit', '0.0.0.0/0 allows everyone.'],
-  application: ['Application label', 'Shown in the handoff files only.'],
   delivery: ['Installation', 'Prepare installs an Nginx test page.'],
   image: ['Public Docker image', 'Use a public image such as nginx:stable without credentials.'],
   port: ['HTTP port inside Docker', 'The server still listens on HTTP 80.'],
@@ -164,6 +160,7 @@ export function settings(detail: ResourceDetails, editor: Editor, t: Translate, 
     tags: 'tag_' + id,
   };
   function add(key: string, value: unknown, group = 'General', label?: string) {
+    if (['application', 'content', 'content_type', 'ignore_changes'].includes(key)) return;
     const name = aliases[key] ?? key;
     const schema = fields[name];
     const field = schema && !detail.blueprint && (schema.node === id || schema.node === '*' && !id.startsWith('aws_iam_') && type !== 'cloudfront')
@@ -194,14 +191,14 @@ export function settings(detail: ResourceDetails, editor: Editor, t: Translate, 
     if (!object(config.root_block_device).volume_size) add('volume_size', t('From the AMI'), 'Storage');
     add('internet', config.associate_public_ip_address ? t('Public IPv4') : t('Private'), 'Network');
     if (!owned('iam_role').length && (!full || !config.iam_instance_profile)) add('role', config.iam_instance_profile ?? t('No role'), 'Access');
-    for (const key of ['application', 'delivery', 'image', 'port']) {
+    for (const key of ['delivery', 'image', 'port']) {
       if (['image', 'port'].includes(key) && (editor.changes.delivery ?? fields.delivery?.value) !== 'container') continue;
       add(key, undefined);
     }
   }
   if (type === 'route_table') {
     const routes = [...list(config.route), ...owned('route')];
-    if (!full || !routes.length) add('route', routes.length ? routes.map(r => [r.destination_cidr_block ?? r.cidr_block, ' → ', r.gateway_id ?? r.nat_gateway_id]) : t('No additional routes'), 'Network');
+    if (!full || !routes.length) add('route', routes.length ? routes.map(r => [r.destination_cidr_block ?? r.cidr_block, ' → ', r.gateway_id ?? r.nat_gateway_id]) : t('No additional routes'), 'Network', t('Routes') + ' (' + routes.length + ')');
   }
   if (type === 'security_group') {
     add('http_source', undefined, 'Access');
@@ -252,7 +249,6 @@ export function settings(detail: ResourceDetails, editor: Editor, t: Translate, 
         } else if (key === 'description' || ['http_tokens', 'status', 'type', 'connectivity_type', 'billing_mode',
           'signing_behavior', 'object_ownership', 'viewer_protocol_policy', 'restriction_type'].includes(key)) value = t(values[raw] ?? raw);
       }
-      if (key === 'ignore_changes') value = t('Content');
       if (key === 'allowed_methods' || key === 'cached_methods') value = Array.isArray(raw) ? raw.join(', ') : raw;
       if (key === 'origin_access_control_id') value = 'CloudFront OAC';
       if (key === 'role' && type === 'ec2') {

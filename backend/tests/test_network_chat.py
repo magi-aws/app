@@ -87,3 +87,42 @@ class NetworkChatTests(unittest.TestCase):
         state = self.reply(state, 'VPC NAT 2 AZ in Tokyo, 2 EC2 with a bastion host')
         self.assertIsNone(state['card'])
         self.assertIn('bastion host', state['messages'][-1]['text'])
+
+    def test_unsupported_plan_does_not_request_a_cidr(self):
+        from iac_studio.assistant.brief import planning_reply
+        reply = planning_reply(dict(language='vi', regions=['ap-southeast-1'], unsupported=['EKS']), 'EKS')
+        self.assertIn('Singapore', reply)
+        self.assertIn('EKS', reply)
+        self.assertIn('VPC', reply)
+        self.assertNotIn('CIDR', reply)
+
+    def test_scope_and_region(self):
+        for text, words in [
+            ('How do I buy a domain?', ['cannot buy', 'HTTPS']),
+            ('How do I install my app?', ['infrastructure', 'AWS']),
+            ('thời tiết hôm nay', ['thời tiết', 'AWS']),
+            ('Mình muốn triển khai mã nguồn ứng dụng của mình lên AWS', ['tự cài', 'máy chủ']),
+            ('EC2 và ECS khác nhau thế nào?', ['docs.aws.amazon.com/AWSEC2/', 'docs.aws.amazon.com/AmazonECS/']),
+            ('Upload ảnh lên S3, tự chạy Lambda để thu nhỏ rồi lưu sang bucket khác, lỗi thì gửi vào SQS',
+             ['Lambda', 'S3 riêng tư', 'EC2 cùng hàng đợi SQS']),
+            ('API Gateway, Lambda, DynamoDB, đăng nhập bằng Cognito ở Singapore',
+             ['Lambda, Cognito, DynamoDB', 'Singapore', 'EC2']),
+        ]:
+            with self.subTest(text=text):
+                state = self.service.create(dict(text=text))
+                self.assertIsNone(state['card'])
+                for word in words:
+                    self.assertIn(word, state['messages'][-1]['text'])
+
+    def test_blueprint_followups(self):
+        state = self.service.create(dict(text='Public ALB with two private EC2 in 2 zones and RDS PostgreSQL in Singapore'))
+        self.assertNotIn('HTTP 80', str(state['card']['services']))
+        self.assertIn('HTTP 80', str(state['card']['settings']))
+        state = self.settle(state)
+        self.assertIn('Singapore', state['messages'][-1]['text'])
+        self.assertIn('EC2', state['messages'][-1]['text'])
+        self.assertIn('cost', [row['id'] for row in state['suggestions']])
+        for text, part in [('Where is the RDS password?', 'Secrets Manager'), ('What if RDS fails?', 'Single-AZ'),
+                           ('How can I reach this server?', 'Session Manager'), ('Does the site have HTTPS?', 'ACM')]:
+            state = self.reply(state, text)
+            self.assertIn(part, state['messages'][-1]['text'])

@@ -266,7 +266,7 @@ def decide(state, brief):
         kind = model_turn.get('kind', kind)
     choice = {'unknown': None, 'read_only': 'static', 'internal_files': 'private_s3',
               'custom_server': 'web_server' if site or 'wordpress' in clean else 'isolated_ec2'}.get(need, 'dynamic')
-    if private and site and choice != 'private_s3':
+    if private and site and choice != 'private_s3' and first != 'server':
         choice = 'restricted'
     if not site and not choice and re.search(r'\bvpc\b', clean):
         choice = 'isolated_network'

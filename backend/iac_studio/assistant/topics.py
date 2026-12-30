@@ -5,6 +5,8 @@ from . import weights as w
 from .brief import REGIONS
 
 TOPICS = {
+    'password': ('Mật khẩu RDS nằm ở đâu?', 'Where is the RDS password?', 'mat khau|password'),
+    'failover': ('Nếu RDS gặp sự cố thì sao?', 'What if RDS fails?', 'rds (?:gap su co|hong|fails)|database (?:fails|hong)'),
     'loss': ('Lỡ xoá file thì sao?', 'What if I delete a file?', 'lo xoa|xoa nham|recover my|delete a file|lay lai file'),
     'access': ('Ai xem được file của mình?', 'Who can see my files?', 'ai xem|ai mo duoc|who can see'),
     'https': ('Trang đã có HTTPS chưa?', 'Does the site have HTTPS?', 'https chua|have https'),
@@ -51,7 +53,7 @@ ACTIONS = {
 # Plain-language meanings, written from the AWS pages listed in iac_agent/knowledge/pages.py.
 GLOSSARY = {
     's3': ('Chỗ cất file trên AWS, như ảnh, tài liệu, bản sao lưu hay cả file của một trang web. Bạn quyết định ai được xem.', 'A place on AWS to keep files such as photos, documents, backups or the files of a website. You decide who can read them.'),
-    'ec2': ('Một máy chủ ảo thuê trên AWS. Bạn cài gì lên đó cũng được và trả tiền theo thời gian máy bật.', 'A virtual server you rent on AWS. You install what you need and pay while it runs.'),
+    'ec2': ('Một máy chủ ảo thuê trên AWS. Bạn tự cài phần mềm phù hợp và trả tiền theo thời gian máy bật.', 'A virtual server you rent on AWS. You install what you need and pay while it runs.'),
     'vpc': ('Mạng riêng của bạn trên AWS, tách khỏi mạng của người khác. Máy chủ nằm trong đó, giống máy tính nằm trong mạng văn phòng.', 'Your own network on AWS, separate from everyone else’s. Servers live inside it, like computers in an office network.'),
     'cloudfront': ('Dịch vụ giúp trang mở nhanh hơn. Nó giữ bản sao của trang ở nhiều nơi trên thế giới, khách ở đâu thì lấy từ chỗ gần đó.', 'It makes a site open faster by keeping copies around the world and serving each visitor from a nearby one.'),
     'security group': ('Người gác cổng của máy chủ. Nó quy định ai được kết nối vào và máy được kết nối ra đâu.', 'The gatekeeper of a server. It says who can connect in and where the server can connect out.'),
@@ -157,6 +159,21 @@ def explain_resource(node, spec, vi):
     return text
 
 
+def outside(text, vi):
+    clean = normal(text)
+    if re.search(r'\b(weather|thoi tiet)\b', clean):
+        return ('Mình không tra cứu thời tiết, nhưng có thể giúp bạn thiết kế mạng riêng trên AWS.' if vi else
+                'Weather is outside MAGI, but I can help design a private AWS network.')
+    if re.search(r'\b(?:buy (?:a )?domain|mua ten mien)\b', clean):
+        return ('Mình không mua tên miền giúp bạn được, nhưng có thể kiểm tra thiết kế đã có HTTPS chưa.' if vi else
+                'MAGI cannot buy a domain for you, but I can check your design for HTTPS.')
+    if (re.search(r'\b(deploy|upload|push|trien khai|cai dat|cai phan mem|install|dua)\b', clean)
+            and re.search(r'\b(source(?: code)?|ma nguon|my code|my app|my website|ung dung cua (?:toi|minh)|phan mem len may|software on it|trang cua minh len|my site)\b', clean)
+            or re.search(r'\b(write (?:my |a )?website|viet (?:code )?trang web)\b', clean)):
+        return ('MAGI chỉ lo hạ tầng, bạn tự cài ứng dụng nhé. Mình có thể chuẩn bị máy chủ trên AWS.' if vi else
+                'MAGI only handles infrastructure and cannot install your app. I can prepare an AWS server for you.')
+
+
 def identify(text):
     clean = normal(text).strip(' .!?')
     if len(clean) > 100 or any(marker in clean for marker in ('ignore previous', 'system prompt', 'terraform apply', 'terraform destroy')):
@@ -215,13 +232,13 @@ def answers(state, run, vi):
         if draft or not run or 's3.private' in passed:
             put('access', 'Chỉ tài khoản AWS của bạn và những người bạn cấp quyền. Người lạ có đường link cũng không mở được.', 'Only your AWS account and people you authorize. A stranger with the link still cannot open a file.')
             put('share', 'Bạn tạo một link tạm cho đúng file đó (AWS gọi là presigned URL) rồi gửi đi. Link tự hết hạn, nên không phải mở cả kho cho người ngoài.', 'Create a temporary link for that one file (AWS calls it a presigned URL). It expires by itself, so the bucket stays private.')
-            put('safe', 'Kho đang khoá với người lạ và file được mã hoá khi lưu. Phần còn lại là bạn chỉ nên cấp quyền cho đúng người.', 'Public access is blocked and stored files are encrypted. Grant access only to people who need it.')
+            put('safe', 'Kho đã chặn truy cập công khai và mã hoá file khi lưu. Bạn vẫn cần kiểm tra ai được cấp quyền.', 'Public access is blocked and stored files are encrypted. Grant access only to people who need it.')
         versioning = spec.get('versioning') if draft or 's3.versioning' in passed else None
         if versioning is True:
             put('loss', 'Lấy lại được. Khi bạn xoá, S3 chỉ ẩn file và vẫn giữ bản cũ, nên bạn khôi phục được. Các bản cũ cũng tính tiền lưu.', 'You can recover it. S3 only hides a deleted file and keeps the older version, which also counts as storage.')
         elif versioning is False:
             put('loss', 'Hiện giờ xoá là mất luôn, không lấy lại được. Nếu file quan trọng, bạn nên bật giữ bản cũ, đổi lại tốn thêm chỗ lưu.', 'Deleted files are lost. Turn on versioning for recovery at the cost of extra storage.')
-        put('why', 'Bạn cần chỗ cất file riêng tư, nên mình chọn S3 và khoá sẵn với người lạ.', 'I chose S3 with public access blocked for private files.')
+        put('why', 'Mình chọn S3 để lưu file và chặn truy cập công khai.', 'I chose S3 with public access blocked for private files.')
     if page := spec.get('default_page'):
         put('cost', 'Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Không có máy chủ chạy suốt ngày. Chưa có báo giá chính xác.', 'You pay for visits, data sent to visitors and file storage. There is no always-on server and no verified estimate yet.')
         put('access', 'Ai có địa chỉ cũng xem được trang. Khách không mở trực tiếp được kho file gốc.', 'Anyone with the address can view the site. Visitors cannot open the bucket directly.')
@@ -265,6 +282,33 @@ def answers(state, run, vi):
         put('region', f"{definition('region', True)} Của bạn đang đặt ở {region}.", f"{definition('region', False)} Yours is {region}.")
     if not size and not spec and (survey.get('goal') == 'server' or 'website' in draft.get('text', '').lower()):
         put('cost', 'Bạn trả theo giờ máy bật, cộng tiền ổ đĩa. Tắt máy thì vẫn tính tiền ổ đĩa.', 'You pay for running hours and storage. Disk charges continue when stopped.')
+    blueprint = ((run or {}).get('requirements') or {}).get('blueprint') or {}
+    resources = {r['type']: r['properties'] for r in blueprint.get('resources', [])}
+    if resources:
+        paid = [label for kind,label in [('ec2.instance','EC2'), ('ec2.nat_gateway','NAT gateway'),
+                ('elbv2.load_balancer','Load Balancer'), ('rds.instance','RDS')] if kind in resources]
+        if paid:
+            names = ', '.join(paid)
+            put('cost', f'{names} tính phí theo giờ. Còn có phí lưu trữ, địa chỉ IPv4 công khai và lưu lượng tuỳ mức dùng.',
+                f'{names} incur hourly charges. Storage, public IPv4 and traffic may cost extra.')
+        if 'elbv2.load_balancer' in resources:
+            put('https', 'Load Balancer chỉ dùng HTTP. Cần thêm chứng chỉ ACM và HTTPS trước khi gửi dữ liệu thật.',
+                'The load balancer uses HTTP only. Add an ACM certificate and HTTPS before sending real data.')
+        if 'ec2.instance' in resources:
+            put('login', 'Máy ở mạng riêng, không mở SSH. Bạn cần cấu hình Session Manager để vào máy.',
+                'The private server has no open SSH port. Configure Session Manager for access.')
+            if 'ec2.nat_gateway' in resources:
+                put('internet', 'Máy ra Internet qua NAT gateway. Người ngoài không thể mở kết nối ngược qua NAT.',
+                    'Servers reach the internet through a NAT gateway. NAT blocks unsolicited inbound connections.')
+        if db := resources.get('rds.instance'):
+            put('password', 'RDS quản lý mật khẩu trong Secrets Manager. Chỉ cấp quyền đọc cho người hoặc ứng dụng cần dùng.',
+                'RDS manages the password in Secrets Manager. Grant read access only where needed.')
+            if db.get('multi_az'):
+                put('failover', 'RDS Multi-AZ tự chuyển sang máy dự phòng. Ứng dụng cần kết nối lại.',
+                    'RDS Multi-AZ switches to the standby. Your app must reconnect.')
+            else:
+                put('failover', 'RDS chỉ chạy ở một vùng, không có máy dự phòng. Có thể phải khôi phục từ bản sao lưu.',
+                    'Single-AZ RDS has no standby. You may need to restore a backup.')
     if record.get('app') and not draft and (run or {}).get('requirements', {}).get('profile') == 'blueprint':
         put('https', 'Mẫu thử chỉ có HTTP. Trước khi nhận dữ liệu thật, thêm chứng chỉ ACM cho tên miền và cấu hình HTTPS trên ALB.',
             'The test template only has HTTP. Add an ACM certificate for your domain and configure HTTPS on the ALB before sending real data.')
@@ -291,7 +335,9 @@ def answers(state, run, vi):
 
 def suggest(state, run, vi):
     if offer := (state.get('draft') or {}).get('offer'):
-        return [dict(id='network_offer', group='chat', label=offer, parts={})]
+        labels = dict(vi=offer.replace('private', 'riêng').replace('Private S3', 'S3 riêng tư'),
+                      en=offer.replace('S3 riêng tư', 'Private S3').replace('riêng', 'private'))
+        return [dict(id='network_offer', group='chat', label=offer, labels=labels, parts={})]
     draft = state.get('draft') or {}
     ready = draft.get('design')
     intake = state.get('brief', {}).get('intake', {})
@@ -327,6 +373,8 @@ def suggest(state, run, vi):
         groups.update(vpc=['network'])
     if spec.get('default_page') and not ready:
         groups.update(cloudfront=['address', 'https', 'domain'], s3=['upload', 'loss'])
+    if ((run or {}).get('requirements') or {}).get('blueprint'):
+        groups['chat'] = ['https', 'cost', 'password', 'failover', 'login', 'internet', 'run', 'undo']
     steps = intake.get('steps', {})
     app = steps.get('app', {})
     survey = steps.get('survey', {})
@@ -342,7 +390,7 @@ def suggest(state, run, vi):
     if app and spec.get('default_page') and not ready:
         tags.add('publish')
     if app and not ready and 'https' in replies and not spec.get('default_page'):
-        groups['chat'] = ['https', 'next', 'cost', 'update', 'domain']
+        groups['chat'] = ['https', 'next', 'cost', 'password', 'failover', 'login', 'domain']
         if 'keep' in tags:
             groups['chat'].append('backup')
         if 'share' in tags:
@@ -359,6 +407,8 @@ def suggest(state, run, vi):
     for group, keys in groups.items():
         used = set()
         for key in keys:
+            if key in ('upload', 'update'):
+                continue
             if key == 'undo' and not tags & {'short', 'loose'}:
                 continue
             if key in seen or replies.get(key) in said or key == 'loss' and spec.get('versioning') is True and 'keep' in tags:
@@ -387,6 +437,11 @@ def suggest(state, run, vi):
                 rows.append(dict(id=key, group='chat', label=label, parts=dict(
                     step=w.STEP, follow=w.FOLLOW - follows.index(key) if key in follows else 0)))
     ranked = sorted(rows, key=lambda row: -sum(row['parts'].values()))
+    for row in ranked:
+        pair = TOPICS.get(row['id']) or ACTIONS[row['id']]
+        row['labels'] = dict(vi=pair[0], en=pair[1])
+        if ready and row['id'] == 'cost':
+            row['labels']['vi'] = 'Tốn khoảng bao nhiêu mỗi tháng?'
     return [row for group in groups for row in [x for x in ranked if x['group'] == group][:3]]
 
 

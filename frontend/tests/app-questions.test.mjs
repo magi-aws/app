@@ -32,6 +32,13 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     await page.locator('.plan-options').waitFor();
     assert.equal(await form.locator('.default-badge').count(), 1);
     assert.equal(await form.locator('input:checked').count(), 0);
+    assert.equal(await form.locator('h2').innerText(), vi ? 'Chọn phương án' : 'Choose a design');
+    for (const option of await form.locator('label').all()) {
+      const text = await option.innerText();
+      assert.equal(text.match(/USD\//g)?.length, 1);
+      assert.match(text, /Application Load Balancer/);
+    }
+    assert.match(await form.locator('label').first().innerText(), /56 USD/);
     await capture('designs');
     await form.locator('input').first().check();
     await form.locator('button').click();
@@ -40,6 +47,7 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     await page.locator('.design-card').waitFor();
     assert.match(await page.locator('.design-card').innerText(), /RDS.*USD.*HTTPS/s);
     const saved = await page.locator('.assistant-turn').first().innerText();
+    assert.doesNotMatch(saved, /lưu ý thêm|Anything else/);
     for (const part of vi ? ['ngừng', 'làm gì', 'viết'] : ['stops', 'do', 'code']) assert.ok(saved.includes(part));
     await capture('summary');
     await page.close();

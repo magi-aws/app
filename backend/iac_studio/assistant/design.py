@@ -45,6 +45,8 @@ def card(draft, version, vi):
         settings.extend(['HTTPS', spec['default_page']])
     if draft.get('network'):
         settings.append(draft['reason'])
+        if draft.get('listener'):
+            settings.append(draft['listener'])
     region = spec['region']
     return dict(revision=version, services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
@@ -193,7 +195,27 @@ def prepare_network(engine, text, draft, brief, messages):
         readiness = brief['intake']['readiness']
         readiness.pop('question', None)
         readiness.update(status='CAPABILITY_GAP')
-        return dict(offer=result['offer'], text=text), [dict(role='assistant', kind='text', text=result['unsupported'])]
+        reply = result['unsupported']
+        # Keep the engine's narrower offer, and name unsupported integrations explicitly.
+        gaps = [name for name in ('Redis', 'API Gateway', 'Lambda', 'Cognito', 'DynamoDB', 'peering', 'ECS', 'Fargate',
+                                  'ECR', 'Auto Scaling', 'SageMaker', 'CloudWatch')
+                if re.search(r'\b' + name + r'\b', text, re.I)]
+        if 'CloudFront' in text and '/api/' in text:
+            gaps.append('CloudFront /api/* → EC2')
+        if gaps:
+            vi = brief['language'] == 'vi'
+            available = result['offer']
+            if re.search(r'\bcloudfront\b', text, re.I):
+                available += (' hoặc trang chỉ để xem với ' if vi else ' or a read-only site with ') + 'S3 + CloudFront'
+            elif re.search(r'\bs3\b', text, re.I) and 'S3' not in available:
+                available += ' hoặc kho S3 riêng tư' if vi else ' or a private S3 bucket'
+            if re.search(r'\bsqs\b', text, re.I):
+                available += ' hoặc EC2 cùng hàng đợi SQS' if vi else ' or EC2 with an SQS queue'
+            place = ', '.join(REGIONS[code] for code in regions_in(text))
+            where = (' ở ' if vi else ' in ') + place if place else ''
+            reply = (f"Mình chưa ghép được {', '.join(gaps)} vào thiết kế này{where}. Mình có thể viết code cho {available}." if vi else
+                     f"I can’t integrate {', '.join(gaps)} into this design{where}. I can write code for {available}.")
+        return dict(offer=result['offer'], text=text), [dict(role='assistant', kind='text', text=reply)]
     result, replies = prepare(engine, inputs, brief, messages, topic, result)
     if result:
         result['network'] = True
@@ -220,7 +242,8 @@ def prepare_network(engine, text, draft, brief, messages):
     if lb:
         target = kinds['elbv2.target_group']
         access = ('nội bộ' if vi else 'internal') if lb['internal'] else ('công khai' if vi else 'public')
-        services.append(f"Application Load Balancer ({access}) · HTTP 80 → {target['port']} · {target['health_check'][0]['path']}")
+        services.append(f"Application Load Balancer ({access})")
+        result['listener'] = f"HTTP 80 → {target['port']} · {target['health_check'][0]['path']}"
     db = 'rds.instance' in kinds
     if db:
         services.append('RDS PostgreSQL · Secrets Manager · ' + ('sao lưu 7 ngày' if vi else '7 days of backups'))

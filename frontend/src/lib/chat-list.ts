@@ -13,7 +13,7 @@ export function chatTitle(entry: Pick<RunEntry, 'prompt' | 'title'>) {
   if (text.includes(' · ')) text = text.split(' · ')[0];
   const region = new RegExp(`\\b(${place})\\b`, 'i').exec(prompt)?.[1];
   if (region) text = text.replace(new RegExp(`\\s+(?:ở|tại|in)\\s+${region}(?=$|[\\s,.])`, 'iu'), '');
-  text = text.split(/(?<=\?)|[,.:;(!\n]/)[0].replace(filler, '').trim() || prompt;
+  text = text.split(/(?<=\?)|\.(?=\s|$)|[,:;(!\n]/)[0].replace(filler, '').trim() || prompt;
   if (text.length > 42) text = text.slice(0, 42).replace(/\s+\S*$/, '') + '…';
   return text.charAt(0).toLocaleUpperCase() + text.slice(1) + (region && !text.includes(region) ? ` · ${region}` : '');
 }

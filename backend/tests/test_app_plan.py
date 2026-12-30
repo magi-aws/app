@@ -111,7 +111,7 @@ class ConversationTests(unittest.TestCase):
         self.assertIsNone(state['card'])
         plans = state['intake']['readiness']['question']['fields'][0]['options']
         self.assertEqual(1, sum(o.get('recommended',False) for o in plans))
-        self.assertIn('Multi-AZ', plans[0]['label'])
+        self.assertIn('Multi-AZ', plans[0]['description'])
         state = answer(state, plan=['0'])
         self.assertIn('HTTPS', state['card']['notice'])
         state = self.settle(state)

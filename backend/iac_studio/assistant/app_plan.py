@@ -64,6 +64,14 @@ def starts(text, form, previous=None, first=False):
         return (form.get('start', ([],))[0] == ['app'] or
                 bool(set(form.get('visitors', ([],))[0]) - {'read_only'}))
     t = normal(text)
+    if re.search(r'\b(?:booking service|online booking|dat lich hen|nhan don hang)\b', t) and '?' not in t and not technical(text):
+        return True
+    if t in ('app hoac cua hang online', 'an app or online store'):
+        return True
+    if re.search(r'\b(?:shop|web|website|site|trang|app|ung dung|cua hang|tiem)\b', t) and re.search(
+            r'\b(?:bam mua|tra tien|dat banh|dat lich|dat hang|checkout|bookings?|take orders|ngung la)\b', t) and not re.search(
+            r'\b(?:ec2|vpc|s3|terraform|lambda|rds|alb)\b', t):
+        return True
     if technical(text):
         return False
     if first and describes(text):
@@ -94,18 +102,12 @@ def describe(d):
     if not d['count']:
         return 'S3 + CloudFront · HTTPS'
     compute = 'Fargate' if 'container' in c else 'EC2'
-    names = [f"{d['count']} × {compute} {d['size']}"]
-    for k, label in [('load_balancer','ALB'), ('database','RDS Multi-AZ' if 'database_multi_az' in c else 'RDS'),
+    names = ['VPC', f"{d['count']} × {compute} {d['size']}"]
+    for k, label in [('load_balancer','Application Load Balancer'), ('database','RDS PostgreSQL Multi-AZ + Secrets Manager' if 'database_multi_az' in c else 'RDS PostgreSQL + Secrets Manager'),
                      ('bucket_uploads','S3'), ('queue','SQS'), ('autoscaling','Auto Scaling')]:
         if k in c:
             names.append(label)
     return ' + '.join(names)
-
-
-def missing(d):
-    parts = d['components']
-    return [name for key,name in [('https','HTTPS / ACM'), ('autoscaling','Auto Scaling'),
-                                  ('container','Fargate → EC2')] if key in parts and d['count']]
 
 
 def supported(d):
@@ -118,12 +120,17 @@ def supported(d):
 
 def prepare(engine, text, form, draft, brief, messages):
     vi = brief['language']=='vi'
-    i = int(not vi)
     intake = brief['intake']
     record = intake['steps']
     record.update(ambiguous=[], blocked=[], missing=[], gap=None)
     record.pop('survey', None)
     facts = dict(draft.get('app', {}))
+    if not draft and len(messages) > 1 and not NEW_SCOPE.search(normal(text)):
+        for message in messages[:-1]:
+            if message['role'] == 'user':
+                if NEW_SCOPE.search(normal(message['text'])):
+                    facts.clear()
+                facts.update(extract(message['text']))
     selected = None
     priorities = draft.get('priorities', [])
     if form and ('start' in form or 'visitors' in form and 'app' not in draft):
@@ -141,12 +148,6 @@ def prepare(engine, text, form, draft, brief, messages):
             else:
                 facts[key] = ids if key=='needs' else ids[0]
     else:
-        if not draft and len(messages) > 1 and not NEW_SCOPE.search(normal(text)):
-            for message in messages[:-1]:
-                if message['role'] == 'user':
-                    if NEW_SCOPE.search(normal(message['text'])):
-                        facts.clear()
-                    facts.update(extract(message['text']))
         found = extract(text)
         for q in draft.get('question', {}).get('fields', []):
             for option in q['options']:
@@ -198,44 +199,33 @@ def prepare(engine, text, form, draft, brief, messages):
         return ask(fields,'app')
     f = {**defaults, **f}
     plans = options(f)
-    labels = [QUESTIONS[k][4][v][i] for k in ('uptime','visitors','needs','code')
-              for v in (f[k] if k=='needs' else [f[k]]) if k in facts and facts[k] not in ('unknown',['unknown'])
-              and (k=='needs' or plans[0]['count'])]
-    why = ('Bạn đã nói “' if vi else 'You said “') + ' · '.join(labels) + '”.' if labels else (
-        'Bắt đầu đơn giản, thêm dịch vụ khi biết rõ nhu cầu.' if vi else 'Start small and add services once the needs are clear.')
-    assumed = [QUESTIONS[k][4][f[k][0] if k=='needs' else f[k]][i] for k,v in facts.items() if v in ('unknown',['unknown'])]
-    if plans[0]['count']:
-        if f['uptime'] == 'must':
-            why += (' Hai máy ở hai nơi để một máy hỏng vẫn còn máy kia.' if vi else
-                    ' Two copies in separate locations keep one available during a single failure.')
-        elif f['visitors'] == 'large':
-            why += (' Chia tải khi khách tăng đột biến.' if vi else ' Split traffic to handle peaks.')
-        elif 'database' in plans[0]['components']:
-            why += (' RDS lưu thông tin tài khoản hoặc đơn hàng.' if vi else ' RDS stores accounts or orders.')
-        why += (' Đây là ước tính ban đầu, tăng sau được.' if vi else ' This is a starting estimate. You can scale up later.')
+    if not plans[0]['count']:
+        why = 'Trang chỉ để xem nên không cần máy chạy cả ngày.' if vi else 'Read-only pages need no always-on server.'
+    elif f['uptime'] == 'must':
+        why = 'Bạn cần ứng dụng chạy liên tục nên mình chọn hai máy ở hai nơi.' if vi else 'You need the app to stay online, so I suggest two servers in separate zones.'
+    elif f['visitors'] == 'large':
+        why = 'Hai máy chia tải khi khách tăng đột biến.' if vi else 'Two servers share traffic during peaks.'
     else:
-        why += (' Trang chỉ để xem nên không cần máy chạy cả ngày.' if vi else ' Read-only pages need no always-on server.')
-    if assumed:
-        why += (' Tạm tính theo ' if vi else ' Assuming ') + ', '.join(assumed) + '.'
-    if facts.get('region') == 'unknown':
-        why += (' Ngôn ngữ chỉ là gợi ý yếu.' if vi else ' Language is only a weak hint.')
+        why = 'Bắt đầu với một máy để giảm chi phí.' if vi else 'Start with one server to keep costs down.'
+    if 'database' in plans[0]['components']:
+        why += ' RDS lưu tài khoản hoặc đơn hàng.' if vi else ' RDS stores accounts or orders.'
+    warning = ('Bản này chưa có HTTPS, chỉ dùng để thử, đừng nhập dữ liệu thật.' if vi else
+               'This design has no HTTPS yet. Use it for testing only and keep real data out.')
     record['parts'].update(components=plans[0]['components'], size=plans[0]['size'])
     if plans[0]['count'] and selected is None:
         cards = []
         for n,d in enumerate(plans):
-            trade = ('Hai nơi dự phòng cho nhau, phí cao hơn.' if vi else 'Two locations for failover at higher cost.') if d['count']==2 else (
-                'Máy hỏng thì phải chờ sửa.' if vi else 'An outage lasts until repair.')
-            cards.append(dict(value=str(n), label=describe(d), recommended=n==0,
-                              description=trade + ' ' + estimate(d,vi)))
-        gap = ', '.join(missing(plans[0]))
-        reason = why + (' Mẫu hiện có chỉ tạo HTTP, còn thiếu ' if vi else ' The available template uses HTTP only and lacks ') + gap
-        if plans[0]['count']==1:
-            reason += ('. Mẫu dùng thêm ALB tính phí cả ngày' if vi else '. The template adds an always-on ALB')
-        if supported(plans[0])['size'] != plans[0]['size'] or plans[0]['count']==1:
-            reason += ('. Mẫu thử · ' if vi else '. Test template · ') + estimate(supported(plans[0]), vi)
-        reason += ('. Chỉ dùng thử, không gửi dữ liệu thật.' if vi else '. Test only. Do not send real data.')
-        return ask([dict(id='plan', prompt='Chọn bản để thử' if vi else 'Choose a test design',
-                         options=cards, reason=reason)], 'plan')
+            actual = supported(d)
+            if d['count'] == 2:
+                title = 'Hai máy dự phòng cho nhau, ít bị ngưng hơn' if vi else 'Two servers for fewer interruptions'
+                trade = 'Một máy hỏng thì máy kia vẫn phục vụ khách.' if vi else 'If one fails, the other keeps serving visitors.'
+            else:
+                title = 'Một máy chủ, tiết kiệm nhất' if vi else 'One server, lowest cost'
+                trade = 'Máy hỏng thì phải chờ sửa.' if vi else 'If it fails, the app stops until it is repaired.'
+            cards.append(dict(value=str(n), label=title, recommended=n==0,
+                              description='\n'.join([describe(actual), trade, estimate(actual,vi)])))
+        return ask([dict(id='plan', prompt='Chọn phương án' if vi else 'Choose a design',
+                         options=cards, reason=why + '\n' + warning)], 'plan')
     d = plans[int(selected or 0)]
     parts = d['components']
     region = f['region']
@@ -262,13 +252,18 @@ def prepare(engine, text, form, draft, brief, messages):
                 'Mình chưa kết nối được công cụ tạo code.' if vi else 'The code generator is unavailable.'))]
         result, replies = prepared
     if result and result.get('design'):
-        result['reason'] = why
+        result['reason'] = why if not d['count'] else result['reason']
         actual = supported(d)
         record['estimate'] = estimate(actual,vi)
-        result['notice'] = why + '\n' + record['estimate'].rstrip('.')
+        result['notice'] = (why if not selected or selected == '0' else '') + '\n' + record['estimate'].rstrip('.')
         if d['count']:
-            result['notice'] += ('.\nThiếu ' if vi else '.\nMissing ') + ', '.join(missing(d))
+            result['notice'] += '.\n' + warning
+            if 'container' in parts:
+                result['notice'] += ('\nBản này dùng EC2, chưa chạy container.' if vi else
+                                     '\nThis version uses EC2 and does not run your container.')
+            if 'autoscaling' in parts:
+                result['notice'] += ('\nChưa có Auto Scaling.' if vi else '\nAuto Scaling is not included.')
             result['spec']['resources'] = [describe(actual), 'HTTP']
-        result['notice'] += ('.\nMã hóa khi lưu, không mở SSH, kho và dữ liệu riêng tư.' if vi else '.\nEncrypted storage, no SSH, private buckets and databases.')
+        result['notice'] += ('\nMã hóa khi lưu, không mở SSH, kho và dữ liệu riêng tư.' if vi else '\nEncrypted storage, no SSH, private buckets and databases.')
         brief.update(mode='supported_generation',unsupported=[])
     return result, replies

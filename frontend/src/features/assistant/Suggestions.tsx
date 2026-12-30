@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect } from 'react';
+import { useI18n } from '../../lib/i18n';
 import type { ConversationSnapshot } from '../../lib/api';
 
 export const SuggestionContext = createContext<ConversationSnapshot | null>(null);
 
 export function Suggestions({ group, send }: { group: string; send: (label: string) => void }) {
+  const { language } = useI18n();
   const chat = useContext(SuggestionContext);
   const rows = chat?.suggestions?.filter(row => row.group === group).slice(0, 3) ?? [];
   const ids = rows.map(row => row.id).join(',');
@@ -23,6 +25,6 @@ export function Suggestions({ group, send }: { group: string; send: (label: stri
       record('pressed', row.id);
       const others = rows.filter(item => item !== row).map(item => item.id);
       if (others.length) record('ignored', others.join(','));
-      send(row.label);
-    }}>{row.label}</button>)}</div>;
+      send(row.labels?.[language] ?? row.label);
+    }}>{row.labels?.[language] ?? row.label}</button>)}</div>;
 }

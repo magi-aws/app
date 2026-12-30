@@ -140,7 +140,7 @@ export interface UserMemory {
 }
 export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
-  suggestions?: { group: string; label: string; id: string }[];
+  suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
   card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;

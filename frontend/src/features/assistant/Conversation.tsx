@@ -58,7 +58,8 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
   }, [text]);
   useEffect(() => { if (text) input.current?.focus({ preventScroll: true }); }, [focusVersion]);
   const disabled = busy || processing || unavailable;
-  const valid = text.trim().length > 0;
+  const excess = Array.from(text).length - 8000;
+  const valid = excess <= 0 && text.trim().length > 0;
   return (
     <form className="composer" onSubmit={(event) => {
       event.preventDefault();
@@ -70,7 +71,8 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
           {attachments.map((reference, index) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference}
             onRemove={disabled ? undefined : () => onRemove(index)} />)}
         </div>}
-        <textarea ref={input} id="message" rows={1} maxLength={8000} value={text} disabled={busy}
+        {excess > 0 && <div role="alert">{t('Your message is {{count}} characters over the 8,000 character limit.', { count: String(excess) })}</div>}
+        <textarea ref={input} id="message" rows={1} value={text} disabled={busy}
           placeholder={waiting ? t("Your answer") : processing || followUp ? t("Message MAGI") : t("Describe infrastructure or ask an AWS question…")}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {

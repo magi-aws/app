@@ -171,7 +171,7 @@ function AssistantWorkspace() {
         if (signal.aborted) return;
         if (addressId() && !runs.some(row => row.id === addressId())) assistant.reload();
         setHistory(current => ({ ...current, runs: [...runs,
-          ...current.runs.filter(row => row.kind !== 'conversation' && !runs.some(item => item.id === row.id))] }));
+          ...current.runs.filter(row => (row.kind !== 'conversation' || row.id === current.active) && !runs.some(item => item.id === row.id))] }));
       }).catch(() => { /* Keep the current list on connection errors. */ });
     }
     refresh();
@@ -275,9 +275,16 @@ function AssistantWorkspace() {
   }
 
   const [proposal, setProposal] = useState<import('../lib/api').ConversationSnapshot['proposal']>();
+  function savedQuestion(turn: ChatMessage, next?: ChatMessage): ChatMessage {
+    if (turn.role !== 'assistant' || turn.kind !== 'question' || !turn.question.fields ||
+        next?.role !== 'user' || !next.answers) return turn;
+    const ids = new Set(next.answers.map(row => row.field));
+    return { ...turn, question: { ...turn.question, fields: turn.question.fields.filter(q => ids.has(q.id)) } };
+  }
+
   function reviewProposal(result: import('../lib/api').ConversationSnapshot) {
     setProposal(result.proposal);
-    if (result.proposal) navigate({ ...destination, panel: 'workspace', output: 'architecture' });
+    if (result.proposal) navigate({ ...destination, codeHistory: false, panel: 'workspace', output: 'architecture' });
   }
 
   async function send(text: string, answers?: FormAnswer[], context = attachments) {
@@ -315,7 +322,7 @@ function AssistantWorkspace() {
       window.history.replaceState(null, '', '/c/' + result.conversation_id);
       setHistory((current) => ({
         active: result.conversation_id,
-        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+        runs: [{ id: result.conversation_id, prompt: entry?.prompt || text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
           ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)],
       }));
       assistant.accept(result); reviewProposal(result);
@@ -342,7 +349,7 @@ function AssistantWorkspace() {
 
   function askResource(reference: ContextRef, question: string) {
     if (busy || processing || !followUp) return;
-    if (conversation?.suggestions?.some(row => row.label === question)) {
+    if (conversation?.suggestions?.some(row => row.label === question || row.labels?.[language] === question)) {
       void send(question, undefined, [reference]);
       setMobilePanel('conversation');
       return;
@@ -423,7 +430,7 @@ function AssistantWorkspace() {
                 setFocusVersion((version) => version + 1);
               }} />}
               {turns.map((turn, index) => form && index === activeQuestionIndex ? null : <Turn key={index}
-                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
+                message={savedQuestion(turn, turns[index + 1])} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}

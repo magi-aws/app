@@ -9,7 +9,7 @@ SG, JP, DE, US = 'ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1'
 FEATURES = {
     'pages': r'only (?:read|show|display|view)|read.only|static (?:pages?|site|website)|chi (?:doc|xem|hien thi)|trang tinh',
     'accounts': r'login|log in|sign[ -]?in|accounts?|dang nhap|tai khoan',
-    'data': r'save|stores? data|orders?|bookings?|posts?|database|luu|don hang|dat (?:hang|lich)|don (?:mot|moi)|bai viet',
+    'data': r'save|stores? data|orders?|bookings?|posts?|database|luu|contact form|bieu mau lien he|loi nhan|don hang|bam mua|tra tien|dat banh|checkout|payments?|dat (?:hang|lich)|don (?:mot|moi)|bai viet',
     'uploads': r'uploads?|tai .*len|nhan anh|gui (?:anh|file)',
     'jobs': r'background|long jobs?|video processing|tac vu nen|chay nen|xu ly video|gui email|hang doi'}
 DOMAINS = dict(visitors=('small','few','medium','large'),
@@ -123,7 +123,7 @@ def scores(state):
 # AWS public On-Demand list, USD, 2026-12-30. Linux x86, standard queue.
 # https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{service}/current/{region}/index.json
 # AmazonEC2, AWSELB, AmazonECS, AmazonVPC, AWSQueueService, AmazonS3.
-# PostgreSQL db.t3.micro Single-AZ: https://instances.usage.ai/aws/rds/db.t3.micro
+# AmazonRDS 20261218175724: PostgreSQL db.t3.micro Multi-AZ is twice Single-AZ in all four regions.
 # Per hour except SQS (million requests), S3 (GB-month).
 RATES = {
     SG: dict(micro=.0132, db=.028, alb=.0252, cpu=.05056, gb=.00553, nat=.059, ipv4=.005, sqs=.40, s3=.025),
@@ -157,8 +157,8 @@ def estimate(d, vi):
         excluded.append(f"SQS ({r['sqs']} USD/1M)")
     if 'autoscaling' in parts:
         excluded.append('máy tăng thêm' if vi else 'extra instances')
-    return (f"Ít nhất {hourly*730:.2f} USD/tháng (24/7), chưa gồm " if vi else
-            f"At least {hourly*730:.2f} USD/month (24/7), excluding ") + ', '.join(excluded)
+    return (f"Khoảng {hourly*730:.0f} USD/tháng, chưa gồm " if vi else
+            f"About {hourly*730:.0f} USD/month, excluding ") + ', '.join(excluded)
 
 
 def options(f):

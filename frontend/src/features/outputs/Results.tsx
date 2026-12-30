@@ -214,7 +214,10 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
             : source && 'error' in source ? <ServiceState problem={source.error} onRetry={() => setReload((value) => value + 1)} /> : <LoadingState label={t("Loading Terraform…")} />
         )}</>}
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
-      {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>{access && <p className="notice">{access.paths.length
+      {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>
+        {cloud && <p className="notice">CloudFormation · template.yaml · <Validation status={lint && 'value' in lint ? lint.value : undefined} /><br />
+          {t('Design checks cover the resources and access rules. Terraform validation and scans apply to the Terraform copy.')}</p>}
+        {access && <p className="notice">{access.paths.length
         ? [access.paths.join(', '), access.sources.includes('0.0.0.0/0') ? t('Anyone on the Internet') : access.sources.join(', '), t('HTTPS and domain are not configured.')].join(' · ')
         : t(run?.report?.checks.some(check => check.id === 'site.source_arn') ? 'Visitors open the site through Amazon CloudFront over HTTPS.' : 'No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost nameOf={address => resourceName(address, cloud ? yaml : undefined, file?.blocks)} menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}

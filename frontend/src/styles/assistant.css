@@ -56,7 +56,7 @@
 .prompt-form textarea:focus-visible { outline: 0; }
 .prompt-form textarea::placeholder { color: var(--muted); white-space: nowrap; }
 .prompt-form textarea:disabled { opacity: 1; }
-.prompt-form .context-chips { grid-column: 1 / -1; }
+.prompt-form [role=alert], .prompt-form .context-chips { grid-column: 1 / -1; }
 .composer-footer { display: flex; align-items: center; }
 .composer-footer kbd { padding: 0 0; font: inherit; }
 .composer-footer .send-button { min-width: 80px; min-height: var(--touch); margin-left: auto; gap: var(--sm); border-radius: var(--radius); }
@@ -201,6 +201,7 @@
 .app-questions.survey-form p { margin: 2px 0; }
 .app-questions.survey-form .survey-options { margin: 0; }
 .app-questions.survey-form .quiet { grid-column: auto; }
+.plan-options.survey-form :is(small, p) { white-space: pre-line; }
 .plan-options.survey-form .survey-options label { border: 1px solid var(--line); align-items: flex-start; padding: var(--md); }
 .plan-options.survey-form .survey-options small { display: block; margin: var(--sm) 0 0; }
 .plan-options.survey-form fieldset:only-of-type .survey-options { grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); gap: var(--sm); }

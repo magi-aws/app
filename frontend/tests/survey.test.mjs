@@ -79,7 +79,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await option('Dưới khoảng 100').click();
     await option('Chưa viết').click();
     await button('Đúng rồi, tiếp tục').click();
-    await page.getByText(/còn thiếu HTTPS/).first().waitFor();
+    await page.getByText(/chưa có HTTPS/).first().waitFor();
     await shot('unsupported');
     await page.close();
 
@@ -114,7 +114,13 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     if (width === 1152) {
       assert.equal(await other.locator('input[name=recovery]').count(), 0);
       await other.getByText('Nhật Bản', { exact: true }).click();
-      await other.getByText('Vài chục người', { exact: true }).waitFor();
+      assert.equal(await other.locator('input[name=reach]').count(), 3);
+      assert.equal(await other.locator('#survey-traffic').locator('xpath=../..').getByText(/^Chưa/).count(), 1);
+      await other.getByText('Chưa rõ', { exact: true }).click();
+      await other.getByText('Vài chục người', { exact: true }).click();
+      await other.getByText('Gửi câu trả lời', { exact: true }).click();
+      await other.locator('.design-card').waitFor();
+      assert.match(await other.locator('.design-card').textContent(), /Máy cô lập/);
     }
     await capture(other, 'responsive-' + width);
     await other.close();

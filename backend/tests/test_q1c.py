@@ -28,10 +28,9 @@ class CopyTests(unittest.TestCase):
 
     def test_bakery(self):
         state = self.chat('Mình có tiệm bánh ở Đà Nẵng, khách xem menu rồi đặt bánh')
-        self.assertEqual([], state['intake']['steps']['survey']['missing'])
-        reply = state['messages'][-1]['text']
-        self.assertIn('Singapore.', reply)
-        self.assertNotIn('Singapore Để', reply)
+        self.assertEqual('app', state['messages'][-1]['question']['id'])
+        self.assertEqual('ap-southeast-1', state['intake']['steps']['app']['region'])
+        self.assertEqual(['data'], state['intake']['steps']['app']['needs'])
 
     def test_cancel(self):
         state = self.chat('tạo bucket S3 ở Singapore', 'thôi không cần nữa')
@@ -155,6 +154,13 @@ class CopyTests(unittest.TestCase):
         for text, expected in OPENINGS:
             with self.subTest(text=text):
                 state = self.chat(text)
+                if expected == 'app':
+                    self.assertEqual('app', state['messages'][-1]['question']['id'])
+                    facts = state['intake']['steps']['app']
+                    self.assertEqual('ap-southeast-1', facts['region'])
+                    self.assertIn('data', facts['needs'])
+                    paths.add((text, facts['region'], tuple(facts['needs'])))
+                    continue
                 survey = state['intake']['steps']['survey']
                 self.assertEqual(expected, survey['missing'])
                 if expected:

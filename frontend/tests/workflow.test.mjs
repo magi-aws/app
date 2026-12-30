@@ -157,9 +157,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
 
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await canvas.getByText('Region: Singapore', { exact: true }).waitFor();
-    assert.equal(await canvas.getByText('Route table', { exact: true }).count(), 0);
+    assert.equal(await canvas.getByText('Route table (0)', { exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await canvas.getByText('Route table', { exact: true }).waitFor();
+    await canvas.getByText('Route table (0)', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     await canvas.getByText('Amazon EC2', { exact: true }).waitFor();
@@ -319,7 +319,7 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     await page.getByRole('button', { name: 'Web server infrastructure', exact: false }).click();
     assert.equal(await composer.inputValue(), 'Create a server to run my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('What does your website do', { exact: false }).waitFor();
+    await page.getByText('Where should the website server run', { exact: false }).waitFor();
   } finally { await page.close(); }
 });
 
@@ -348,7 +348,11 @@ test('answer an options question without consuming the pending generation answer
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('ECS lo việc chạy container', { exact: false }).waitFor();
+    await page.getByText('giúp chạy ứng dụng đóng gói thành container', { exact: false }).waitFor();
+    for (const [name, service] of [['EC2', 'AWSEC2'], ['ECS', 'AmazonECS']]) {
+      const href = await page.getByRole('link', { name, exact: true }).getAttribute('href');
+      assert.ok(href.startsWith('https://docs.aws.amazon.com/' + service + '/'));
+    }
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP', includeHidden: true }).count(), 0);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -372,7 +376,7 @@ test('assist a website request through clarification to a real public server pac
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Website của bạn dùng để làm gì?', { exact: false }).waitFor();
+    await page.getByText('Khách của bạn chủ yếu ở đâu?', { exact: false }).waitFor();
     assert.equal(await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).count(), 0);
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Website giới thiệu công ty dùng Node.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();

@@ -7,6 +7,14 @@ test('catalog and blueprint summaries cover every node type and preserve nested 
   try {
     const { settings } = await vite.ssrLoadModule('/src/features/outputs/settings.ts');
     const { vi } = await vite.ssrLoadModule('/src/locales/vi.ts');
+    for (const label of ['Network segment (subnet)', 'Virtual server (EC2)', 'File storage (S3 bucket)', 'Service']) {
+      assert.ok(vi[label] && vi[label] !== label, label);
+    }
+    const files = settings({ id: 's3', type: 's3', configuration: {}, related: [],
+      children: { 'aws_s3_object.page': { key: 'index.html', content: 'Hello', content_type: 'text/html',
+        lifecycle: { ignore_changes: ['content'] } } } }, { changes: {} }, s => s, 'en', true);
+    assert.ok(files.some(row => row.key === 'key'));
+    assert.ok(!files.some(row => ['content', 'content_type', 'ignore_changes'].includes(row.key)));
     const examples = {
       region: {}, vpc: { cidr_block: '10.0.0.0/16', enable_dns_support: true },
       subnet: { vpc_id: 'vpc', map_public_ip_on_launch: false, assign_ipv6_address_on_creation: false },

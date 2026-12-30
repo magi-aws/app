@@ -6,6 +6,7 @@ OPTIONS = {
     'access': ('private', 'shared', 'link'),
     'recovery': ('prefer', 'optional'),
     'region': ('ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1'),
+    'reach': ('internal', 'public', 'unknown'),
     'traffic': ('t3.micro', 't3.small', 't3.medium', 'unknown'),
     'visitors': ('read_only', 'contact_form', 'registration', 'orders', 'uploads'),
     'idea': (),

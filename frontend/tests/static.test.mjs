@@ -24,7 +24,8 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await shot('card');
   await button('Tạo code').click();
   await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
-  await button('Đưa trang của mình lên thế nào?').waitFor();
+  await button('Mở trang bằng địa chỉ nào?').waitFor();
+  assert.equal(await button('Đưa trang của mình lên thế nào?').count(), 0);
   await shot('diagram');
   await page.getByText('Chọn thành phần').first().click();
   assert.equal(await page.getByText('visitor · visitor').count(), 0);

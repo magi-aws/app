@@ -188,7 +188,14 @@ function openDiagram(xml) {
         // Opening the dock may move the cell between the two clicks.
         const double = lastClick && event.timeStamp - lastClick.time < 400 &&
           Math.hypot(event.screenX - lastClick.x, event.screenY - lastClick.y) < 5;
-        const cell = mouse.getCell();
+        // The gateway straddles the VPC border. Its transparent centre can hit the frame.
+        const gateway = Object.values(viewer.graph.getModel().cells).find(cell => {
+          if (!cell.id.startsWith('aws_internet_gateway.')) return false;
+          const box = viewer.graph.view.getState(cell)?.shape?.node?.getBoundingClientRect();
+          return box && event.clientX >= box.left && event.clientX <= box.right &&
+            event.clientY >= box.top && event.clientY <= box.bottom;
+        });
+        const cell = gateway ?? mouse.getCell();
         const id = double ? lastClick.id : cell?.vertex ? cell.id : '';
         lastClick = double ? null : { id, time: event.timeStamp, x: event.screenX, y: event.screenY };
         highlightCell(id);

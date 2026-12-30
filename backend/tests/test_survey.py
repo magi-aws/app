@@ -65,7 +65,7 @@ class SurveyTests(unittest.TestCase):
             with self.subTest(need=need):
                 state = self.chat('App hoặc cửa hàng online', 'Xem thông tin rồi đi · ' + need, 'Hơi phiền', 'Nhật Bản')
                 self.assertNotIn('read_only', state['intake']['steps']['need']['ids'])
-                self.assertIn('chưa viết code được', state['messages'][-1]['text'])
+                self.assertEqual('app', state['messages'][-1]['question']['id'])
                 self.assertIsNone(state['card'])
         state = self.chat('Trang giới thiệu (quán, công ty, cá nhân)', 'Xem thông tin rồi đi', 'Việt Nam, Đông Nam Á')
         self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
@@ -195,7 +195,7 @@ class SurveyTests(unittest.TestCase):
 
     def test_website_form(self):
         state = self.chat('Create a server for my website')
-        self.assertEqual(['website_application', 'website_region', 'website_size', 'website_delivery'],
+        self.assertEqual(['website_region', 'website_size', 'website_delivery'],
                          state['intake']['steps']['missing'])
         state = self.message(state, 'WordPress · Tokyo · t3.small · Prepare server')
         self.assertIn('t3.small', state['card']['settings'])
@@ -216,3 +216,19 @@ class SurveyTests(unittest.TestCase):
             state = self.message(state, text)
         self.assertIn('Singapore', state['card']['region'])
         self.assertEqual(0, self.count())
+
+    def test_server_access(self):
+        for reach in ['unknown', 'internal', 'public']:
+            answers = dict(start='server', reach=reach, region='ap-northeast-1', traffic='t3.micro')
+            state = self.service.create(dict(text='Máy chủ riêng · Nhật Bản · Vài người', answers=[
+                dict(field=k, ids=[v], custom='', chosen_by_magi=False) for k, v in answers.items()]))
+            self.assertEqual(reach == 'public', 'HTTP' in str(state['card']['settings']))
+
+    def test_country_and_app_details(self):
+        for country, region in [('Germany', 'Frankfurt'), ('Nhật Bản', 'Tokyo'), ('Mỹ', 'Virginia'), ('Vietnam', 'Singapore')]:
+            state = self.chat('Personal blog, plain HTML files, readers mostly in ' + country, 'Only read')
+            self.assertIn(region, state['card']['region'])
+        state = self.chat('Shop thời trang, khách bấm mua rồi trả tiền trên web')
+        self.assertEqual('app', state['messages'][-1]['question']['id'])
+        state = self.chat('Web đặt lịch khám, ngưng là bệnh nhân không đặt được')
+        self.assertEqual('must', state['intake']['steps']['app']['uptime'])

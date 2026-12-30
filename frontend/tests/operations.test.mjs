@@ -85,7 +85,7 @@ test('larger chat type is readable, and the admin app lists the activity without
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('ECS lo việc chạy container', { exact: false }).waitFor();
+    await page.getByText('giúp chạy ứng dụng đóng gói thành container', { exact: false }).waitFor();
     await composer.fill('My unfinished message');
     assert.equal(await composer.evaluate(element => getComputedStyle(element).fontSize), '14px');
     assert.equal(await page.locator('.assistant-turn .message-body').evaluate(element => getComputedStyle(element).fontSize), '14px');

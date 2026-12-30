@@ -163,7 +163,7 @@ class AssistantTests(unittest.TestCase):
 
     def test_website_switch_survives_values_and_bilingual_option(self):
         state = self.settle(self.service.create({'text': 'Create a server for my website'}, ui_language='vi'))
-        self.assertIn('What does', state['messages'][-1]['question']['prompt'])
+        self.assertIn('Where should', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'Trang giới thiệu công ty dùng Node.js')
         state = self.send(state, 'Tokyo')
         self.assertIn('Mỗi ngày', state['messages'][-1]['question']['prompt'])
@@ -365,7 +365,7 @@ class AssistantTests(unittest.TestCase):
         original = 'gio toi muon co 1 cai server de chay cai website cua toi'
         state = self.settle(self.service.create({'text': original}))
         self.assertEqual(original, self.service.repository.get(state['conversation_id'])['draft']['text'])
-        self.assertEqual('website_application', state['intake']['readiness']['question']['id'])
+        self.assertEqual('website_region', state['intake']['readiness']['question']['id'])
 
     def test_read_only_sites_reach_the_card_and_answer_as_public_sites(self):
         for text in ('Build a landing page in Tokyo', 'mình muốn làm web giới thiệu quán cà phê ở Sài Gòn',
@@ -381,9 +381,9 @@ class AssistantTests(unittest.TestCase):
         self.assertIn('kept this design', tokyo['messages'][-1]['text'])
         state = self.settle(state)
         self.assertEqual('SUCCEEDED', state['run']['status'])
-        self.assertIn('upload', [row['id'] for row in state['suggestions']])
+        self.assertNotIn('upload', [row['id'] for row in state['suggestions']])
         for text, expected in [('Who can see my files?', 'Anyone with the address'), ('Does the site have HTTPS?', 'Yes'),
-                               ('How do I upload my site?', 'README'), ('Can I use my own domain?', 'does not include'),
+                               ('How do I upload my site?', 'infrastructure'), ('Can I use my own domain?', 'does not include'),
                                ('How much per month?', 'data sent to visitors')]:
             state = self.send(state, text)
             self.assertIn(expected, state['messages'][-1]['text'])

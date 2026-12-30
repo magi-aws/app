@@ -155,9 +155,9 @@ class IntentRouter:
         if understanding and understanding["scope"] != "in_scope":
             if understanding["scope"] == "out_of_scope":
                 return Decision("advise", (
-                    "Cái này ngoài khả năng của mình rồi. Mình chuyên giúp dựng hạ tầng trên AWS và viết Terraform thôi."
+                    "Việc này nằm ngoài phạm vi của MAGI, nhưng mình có thể giúp bạn thiết kế mạng riêng trên AWS."
                     if vi else
-                    "I can help with AWS, Terraform and cloud infrastructure design and operations. This request is outside this workspace's scope."
+                    "That’s outside this workspace’s scope, but I can help design a private AWS network."
                 ), source="policy", diagnostic="OUT_OF_SCOPE")
             return Decision("advise", understanding["response"], source=understanding["source"],
                             diagnostic="INTENT_UNCLEAR")
@@ -322,8 +322,8 @@ class IntentRouter:
             if "ec2" in clean and "ecs" in clean:
                 return Decision(
                     "advise",
-                    "EC2 là máy ảo bạn tự lo từ đầu tới cuối. ECS lo việc chạy container giúp bạn. Bạn muốn tự quản máy, hay chỉ cần chạy container?"
-                    if vi else "EC2 provides virtual machines you manage. ECS orchestrates containers. Would you prefer to manage servers or focus on running containers?",
+                    "Với [EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html), bạn quản lý máy ảo. [ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html) giúp chạy ứng dụng đóng gói thành container, kể cả trên EC2."
+                    if vi else "[EC2](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html) provides virtual machines you manage. [ECS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html) runs apps packaged as containers, including on EC2.",
                 )
             if "t3.micro" in clean and "t3.small" in clean:
                 return Decision(

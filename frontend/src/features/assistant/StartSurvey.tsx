@@ -11,6 +11,7 @@ const questions = {
   access: ["Ai cần mở các file này?", "Who needs to open these files?", ["Chỉ mình tôi", "Nhóm hoặc đồng nghiệp", "Bất kỳ ai có link"], ["Just me", "My team or colleagues", "Anyone with a link"]],
   recovery: ["Lỡ xoá hoặc ghi đè nhầm, bạn có cần lấy lại file cũ không?", "Do you need to recover deleted or overwritten files?", ["Có, cần lấy lại được", "Không cần"], ["Yes, keep previous versions", "No"]],
   region: ["Người dùng của bạn chủ yếu ở đâu?", "Where are most of your users?", ["Việt Nam, Đông Nam Á", "Nhật Bản", "Châu Âu", "Mỹ"], ["Vietnam or Southeast Asia", "Japan", "Europe", "United States"]],
+  reach: ["Ai cần kết nối đến máy chủ?", "Who should be able to reach the server?", ["Chỉ nội bộ", "Ai cũng vào được", "Chưa rõ"], ["Internal only", "Anyone", "Not sure"]],
   traffic: ["Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?", "How many people at once at the busiest time?", ["Vài người", "Vài chục người", "Vài trăm trở lên", "Chưa biết"], ["A few people", "A few dozen", "Hundreds or more", "Not sure yet"]],
 } as const;
 const helpText: Record<string, string[]> = {
@@ -34,6 +35,7 @@ const ids: Record<string, string[]> = {
   start: ['site', 'app', 'files', 'server', 'idea'], visitors: ['read_only', 'contact_form', 'registration', 'orders', 'uploads'],
   access: ['private', 'shared', 'link'], recovery: ['prefer', 'optional'],
   region: ['ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1'],
+  reach: ['internal', 'public', 'unknown'],
   traffic: ['t3.micro', 't3.small', 't3.medium', 'unknown'],
 };
 const openings = [
@@ -84,7 +86,7 @@ const icons = ['monitor', 'layers', 'bucket', 'server', 'sparkles'] as const;
 type Field = keyof typeof questions | `website_${string}`;
 type Answers = Partial<Record<Field, string[]>>;
 const paths: Field[][] = [['visitors', 'region'], ['visitors', 'region'], ['access', 'recovery', 'region'],
-  ['region', 'traffic'], ['idea']];
+  ['reach', 'region', 'traffic'], ['idea']];
 const regionCodes = ids.region;
 
 export function StartSurvey({ survey, send, skip, initial, catalog, storageKey = 'new' }: {
@@ -215,7 +217,7 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
       const selected = answers[field] ?? [];
       const row = packed(field);
       const ordered = row ? row.ids.map(id => labels(field)[ids[field].indexOf(id)]) : labels(field);
-      const choices = field === 'start' ? ordered : [...ordered, other, ...(recommended(field) ? [unsure] : [])];
+      const choices = field === 'start' || field === 'reach' ? ordered : [...ordered, other, ...(field !== 'traffic' && recommended(field) ? [unsure] : [])];
       const custom = selected[0] === other;
       return <fieldset key={field}>
         <legend><h2 ref={n === 0 ? heading : undefined} tabIndex={-1} id={'survey-' + field} aria-live="polite">{prompt(field)}</h2></legend>
@@ -279,7 +281,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
           <small>{vi ? 'Phổ biến, nhiều tài liệu. Chọn cái này nếu bạn chưa biết.' : 'Widely documented. Choose this if unsure.'}</small></button>
         <button aria-pressed={cloud && card.cloudformation} disabled={!card.cloudformation} onClick={() => choose(true)} aria-label="CloudFormation">CloudFormation<small>{vi ? 'Công cụ của riêng AWS.' : 'AWS’s own tool.'}</small></button>
       </div>
-      {!card.cloudformation && <small>{vi ? 'Mẫu chưa hỗ trợ' : 'Unsupported template'}</small>}
+      {!card.cloudformation && <small>{vi ? 'Thiết kế này hiện chỉ có bản Terraform.' : 'This design is currently available in Terraform only.'}</small>}
       <button className="button primary" onClick={() => send(vi ? 'Tạo code' : 'Create the code')}>
         <Icon name="code" size={16} />{vi ? 'Tạo code' : 'Create the code'}</button>
     </div>
