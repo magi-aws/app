@@ -337,7 +337,7 @@ test('desktop density leaves room for the diagram and inspector', async t => {
   assert.ok((await box('.drawio-frame')).width >= 840);
   assert.equal(await style('.result', 'borderRadius'), '12px');
   await bucket.click();
-  await page.getByText('More settings').click();
+  await page.locator('.resource-card[aria-current=true] .configure').click();
   await page.locator('.edit-fields .picker').first().waitFor();
   assert.equal(await style('.resource-inspector', 'padding'), '12px');
   assert.equal(await style('.edit-fields', 'gap'), '8px');

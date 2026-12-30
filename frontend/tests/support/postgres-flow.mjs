@@ -17,10 +17,11 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');
     await select.press('Enter');
+    await page.locator('.resource-card[aria-current=true] .configure').press('Enter');
     await page.getByRole('switch', { name: /versioning/ }).click();
+    await page.locator('.review-code > summary').click();
+    await page.locator('.edit-bar pre').waitFor();
     await page.locator('.edit-bar .primary').click();
-    await page.locator('.edit-dialog pre').waitFor();
-    await page.locator('.edit-dialog .primary').click();
     await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
     await button('Monthly cost').click();
     await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();

@@ -166,7 +166,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     const retry = page.getByRole('button', { name: 'Retry engine connection' });
     await retry.waitFor();
     if (automatic) {
-      await pick(resource, 1);
+      await pick(resource, 'aws_s3_bucket.app');
       await page.getByRole('button', { name: 'IaC', exact: true }).click();
     }
     await page.locator('.result .service-state-unavailable:visible').waitFor();

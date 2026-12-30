@@ -26,6 +26,10 @@ export function templateBlocks(yaml: string, address: string, blocks?: SourceBlo
   const lines = yaml.split('\n');
   const first = lines.indexOf('Resources:') + 1;
   if (!first) return [];
+  if (address === 'region') {
+    const index = lines.findIndex(line => line.startsWith('Description:'));
+    return index < 0 ? [] : [{ name: 'Region', start: index + 1, end: index + 1, text: lines[index] }];
+  }
   return logicalNames(address, blocks).flatMap(name => {
     const start = lines.indexOf(`  ${name}:`, first);
     if (start < 0) return [];

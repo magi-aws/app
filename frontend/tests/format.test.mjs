@@ -45,7 +45,8 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await select.press('End');
     await select.press('Enter');
     const details = page.getByRole('complementary', { name: 'Resource details' });
-    await details.getByRole('button', { name: 'Code', exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+    await details.getByRole('button', { name: 'View source code' }).click();
     await details.locator('.source').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
     assert.doesNotMatch(await details.innerText(), /Terraform|aws_s3_bucket|main\.tf/);
     if (process.env.S1_EVIDENCE) await page.screenshot({ path: process.env.S1_EVIDENCE + '/cfn-inspector.png' });
@@ -63,9 +64,9 @@ test('the chosen output follows edits, copy and version comparisons without anot
     await button('Architecture').click();
     await details.getByRole('button', { name: 'Configuration', exact: true }).click();
     await page.getByRole('switch', { name: /versioning/ }).press('Space');
+    await page.locator('.review-code > summary').click();
+    await page.locator('.edit-bar pre').filter({ hasText: 'VersioningConfiguration' }).waitFor();
     await page.locator('.edit-bar .primary').click();
-    await page.locator('.edit-dialog pre').filter({ hasText: 'VersioningConfiguration' }).waitFor();
-    await page.locator('.edit-dialog .primary').click();
     await page.getByText('Keep earlier copies (versioning): off → on').waitFor();
     await button('IaC').click();
     await page.locator('.source:visible').filter({ hasText: 'VersioningConfiguration' }).waitFor();

@@ -1,4 +1,4 @@
-import { AddComponent, EditDialog, useConfiguration } from './Configuration';
+import { AddComponent, useConfiguration } from './Configuration';
 import { Picker } from '../../components/Picker';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
@@ -30,9 +30,18 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   const [details, setDetails] = useState(false);
   const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
-  const selected = graph?.nodes.find((node) => node.id === selection && !['internet', 'visitor'].includes(node.type));
+  const [icons, setIcons] = useState<Record<string, string[]>>({});
+  const [expanded, expand] = useState('');
+  const nodes = graph ? [{ id: 'region', type: 'region', parent: 'cloud' },
+    ...graph.nodes.filter(n => !['internet', 'visitor'].includes(n.type))] : [];
+  const selected = nodes.find(node => node.id === selection);
+  const inspecting = expanded === selection && !!selected;
+  function select(id: string, full = false) {
+    setSelection(id);
+    expand(full ? id : '');
+  }
   function closeInspector() {
-    setSelection('');
+    select('');
     frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
   }
 
@@ -40,24 +49,27 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
     frame.current?.contentWindow?.postMessage({ type: 'magi.drawio.select', id: selection }, '*');
     if (!selection) return;
     function close(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || editor.dialog.current?.open || frame.current?.offsetWidth === 0) return;
-      closeInspector();
+      if (event.key !== 'Escape' || frame.current?.offsetWidth === 0) return;
+      if (inspecting) expand('');
+      else closeInspector();
     }
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [selection, ready]);
+  }, [selection, ready, inspecting]);
 
   useEffect(() => {
     function receive(event: MessageEvent) {
       if (event.origin !== 'null' || event.source !== frame.current?.contentWindow || !event.data) return;
       if (event.data.type === 'magi.drawio.rendered' && event.data.width > 0 && event.data.height > 0) {
+        setIcons(event.data.icons);
         setReady(true);
       }
       if (event.data.type === 'magi.drawio.crop') setCropped(event.data.cropped === true);
       if (event.data.type === 'magi.drawio.details') setDetails(event.data.visible === true);
       if (event.data.type === 'magi.drawio.error') setError(true);
       if (event.data.type === 'magi.drawio.cell' && typeof event.data.id === 'string') {
-        setSelection(event.data.id === 'vpc-icon' ? 'aws_vpc.app' : event.data.id.replace(/:cidr$/, ''));
+        const id = event.data.id === 'vpc-icon' ? 'aws_vpc.app' : event.data.id.replace(/^info:/, '').split(':')[0];
+        select(id === 'region' || id.startsWith('aws_') ? id : '', event.data.double);
       }
     }
     window.addEventListener('message', receive);
@@ -71,8 +83,12 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
 
   useEffect(() => {
     if (editor.preview && selection) {
-      const blocks = editor.dialog.current?.querySelectorAll<HTMLElement>('[data-diff]');
-      blocks?.forEach(block => { if (block.dataset.diff === selection) block.scrollIntoView({ block: 'nearest' }); });
+      const blocks = editor.review.current?.querySelectorAll<HTMLElement>('[data-diff]');
+      blocks?.forEach(block => { if (block.dataset.diff === selection) {
+        const code = block.closest('details');
+        if (code) code.open = true;
+        block.scrollIntoView({ block: 'nearest' });
+      } });
     }
   }, [selection]);
   const preview = useCallback((id: string, value: string) => {
@@ -99,10 +115,10 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
     <div className="architecture">
       <div className="board">
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
-        {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={setSelection}
-          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => !['internet', 'visitor'].includes(node.type)).map((node): [string, string] => [node.id, `${t(resourceLabels[node.type] ?? node.type)} · ${node.id.split('.').slice(1).join('.') || node.id}`])]} /> : null}
-        <AddComponent editor={editor} select={setSelection} />
-        {editor.schema?.undo && !editor.preview && !editor.busy && !editor.count && <button onClick={() => editor.submit('preview', true)}>{t('Undo')}</button>}
+        {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={select}
+          options={[[ '', t("Select resource") ], ...nodes.map((node): [string, string] => [node.id, node.id === 'region' ? 'Region' : `${t(resourceLabels[node.type] ?? node.type)} · ${node.id.split('.').slice(1).join('.') || node.id}`])]} /> : null}
+        <AddComponent editor={editor} select={id => select(id, true)} />
+        {!selected && editor.schema?.undo && !editor.preview && !editor.busy && !editor.count && <button onClick={() => editor.submit('preview', true)}>{t('Undo')}</button>}
         <div className="zoom-controls">
           <button type="button" aria-label={t("Zoom out")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'out' })}>−</button>
           <button type="button" aria-label={t("Zoom in")} disabled={!ready} onClick={() => send({ type: 'magi.drawio.zoom', action: 'in' })}>+</button>
@@ -126,10 +142,10 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       <iframe sandbox="allow-scripts" key={language} ref={frame} className="drawio-frame" title={t("AWS architecture canvas")} src="/assets/drawio/viewer.html"
         onLoad={() => { palette(); send({ type: 'magi.drawio.open', xml: diagramWords(xml, language) }); }} />
       </div>
-      {selected && <ResourceInspector editor={editor} {...source} key={`${runId}:${selected.id}`} runId={runId} node={selected} onPreview={preview}
-        onSelect={setSelection} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}
+      {graph && (selected || !!editor.count || editor.undo) && <ResourceInspector editor={editor} {...source} key={version}
+        runId={runId} nodes={nodes} icons={icons} region={graph.region} selected={selected} full={inspecting} onPreview={preview}
+        onSelect={select} onAttach={onAttach} onAsk={onAsk} onClose={closeInspector} />}
 
-      <EditDialog editor={editor} />
     </div>
   );
 }

@@ -89,7 +89,7 @@ def _fixture_reply(text: str, attachments: list[dict], run: dict, question: dict
                 "This uses the saved usage scenario and public On-Demand rates, and excludes taxes and other listed costs. "
                 "See Monthly cost for the breakdown, assumptions and calculation time.")
     if not attachments:
-        purpose = ("Bucket S3 riêng tư dùng để lưu tệp. Với website tĩnh, S3 có thể lưu nội dung để CloudFront phân phối cho người xem."
+        purpose = ("Bucket S3 riêng tư dùng để lưu file. Với website tĩnh, S3 có thể lưu nội dung để CloudFront phân phối cho người xem."
                    if vi else S3_PURPOSE)
         website = ("Mình có thể chuẩn bị máy EC2 chạy web qua HTTP, hướng dẫn cài ứng dụng hoặc cấu hình Docker image công khai. "
                    "Cần biết ứng dụng, khu vực, cấu hình máy và cách cài đặt." if vi else WEBSITE_LIMIT)

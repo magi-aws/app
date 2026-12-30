@@ -23,14 +23,14 @@
 .badge { padding: var(--xs) var(--sm); font-weight: 600; }
 .primary:not(:disabled) { box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 26%, transparent); }
 .picker-menu { padding: var(--sm); border-color: var(--line); border-radius: var(--corner); box-shadow: var(--panel-shadow); }
-.edit-fields :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
+.resource-inspector :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
 .output-format select, .code-version-controls select, .code-file-picker select {
   min-height: var(--button);
   padding-inline: var(--lg);
   border: 1px solid var(--line-strong);
   border-radius: var(--corner);
 }
-:is(.quick-search, .quick-guide, .edit-dialog, .service-state, .quick-guide) { border-color: transparent; box-shadow: var(--panel-shadow); }
+:is(.quick-search, .quick-guide, .service-state, .quick-guide) { border-color: transparent; box-shadow: var(--panel-shadow); }
 
 /* Sidebar and top bar share the page's ground instead of being boxed in. */
 .sidebar { border-right: 0; }
@@ -93,7 +93,6 @@
 
 .resource-inspector { border-left-color: var(--light-line); }
 .resource-inspector-head h3 { color: var(--ink); font-size: var(--heading); }
-.resource-fields > div { border-bottom-color: var(--light-line); }
 .code, .code-diff, .message-code { border-radius: var(--corner); }
 .card h3 { color: var(--ink); font-size: var(--heading); }
 
@@ -155,7 +154,7 @@
 
 @media (min-width: 1024px) and (pointer: fine) {
   .button, .icon-button, .sidebar-search, .sidebar-collapse, .auth-links .text-button,
-  .edit-fields :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
+  .resource-inspector :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
   .output-format select, .code-version-controls select, .code-file-picker select,
   .auth-card input:not([type=checkbox]), .memory-form input:not([type=checkbox]), .memory-form select, .quick-search-input input {
     min-height: var(--button);
@@ -167,7 +166,7 @@
   .edit-fields label, .memory-toggle, .auth-show { display: flex; align-items: center; min-height: var(--button); }
   .picker-menu [role=option] + [role=option] { margin-top: var(--xs); }
   .recent { margin-top: var(--lg); }
-  .starter-prompt, .resource-inspector-head .button, .resource-questions > button, .resource-block .button { font-size: var(--control); }
+  .starter-prompt, .resource-block .button { font-size: var(--control); }
   .starter-prompt, .question-options .button, .recent-run { border-radius: var(--radius); }
   .question-options .button { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: var(--sm); }
   .starter-icon { width: auto; height: auto; border-radius: var(--radius); }

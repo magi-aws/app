@@ -347,7 +347,7 @@ function AssistantWorkspace() {
       return;
     }
     // Each suggested question must resolve against its own selected resource.
-    updateDraft(() => ({ text: question, attachments: [reference] }));
+    updateDraft(() => ({ text: question, attachments: reference.id === "region" ? [] : [reference] }));
     setFocusVersion((version) => version + 1);
     setMessage('');
     setChatHidden(false);

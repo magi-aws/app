@@ -17,10 +17,10 @@ NEEDS = {
     'payment': ('thanh toan|tra tien|payments?|pay online', 'thanh toán', 'payments'),
     'registration': ('dang ky|dang ki|registrations?|register|sign[ -]?ups?', 'đăng ký', 'registration'),
     'orders': ('dat banh|dat hang|mua hang|orders?|buy|checkout', 'đặt hàng', 'orders'),
-    'uploads': ('gui anh|file len|tai len|upload[s]?', 'tải tệp lên', 'file uploads'),
+    'uploads': ('gui anh|file len|tai len|upload[s]?', 'tải file lên', 'file uploads'),
     'saved_data': ('luu du lieu|save data|database|co so du lieu', 'lưu dữ liệu', 'saved data'),
     'contact_form': ('loi nhan|so dien thoai|leave a message|phone number|lien he|forms?|bieu mau', 'gửi liên hệ', 'contact form'),
-    'internal_files': (SERVICES['private_s3'][1] + '|cho cat file', 'lưu tệp riêng', 'private files'),
+    'internal_files': (SERVICES['private_s3'][1] + '|cho cat file', 'lưu file riêng', 'private files'),
     'custom_server': (SERVICES['isolated_ec2'][1] + '|wordpress|docker', 'chạy máy chủ', 'running a server'),
     'read_only': ('xem menu|view the menu|browse the menu|xem thong tin roi di|read the information|reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
     'unknown': (None, 'chưa rõ nhu cầu', 'purpose still unclear'),
@@ -51,9 +51,9 @@ CATALOG = {
     'static': ('static', 'S3 + CloudFront', ('hiển thị trang chỉ để xem', 'serves static files'), ('không xử lý biểu mẫu', 'cannot process forms alone')),
     'web_server': ('web_server', 'EC2', ('chạy ứng dụng tùy chỉnh', 'runs custom software'), ('cần quản lý máy chủ', 'requires server maintenance')),
     'dynamic': (None, 'API + database', ('xử lý yêu cầu và lưu dữ liệu', 'processes and stores submissions'), ('cần thêm phần xử lý', 'requires application logic')),
-    'private_s3': ('private_s3', 'S3', ('giới hạn quyền đọc tệp', 'restricts file access'), ('không chạy ứng dụng', 'cannot run an app')),
+    'private_s3': ('private_s3', 'S3', ('giới hạn quyền đọc file', 'restricts file access'), ('không chạy ứng dụng', 'cannot run an app')),
     'isolated_ec2': ('isolated_ec2', 'EC2', ('máy chủ cô lập', 'isolated server'), ('không có truy cập ngoài', 'no external access')),
-    'isolated_network': ('isolated_network', 'VPC', ('mạng cô lập', 'isolated network'), ('không lưu tệp', 'no file storage')),
+    'isolated_network': ('isolated_network', 'VPC', ('mạng cô lập', 'isolated network'), ('không lưu file', 'no file storage')),
 }
 SITE = r'\b(?:web(?:site|shop)?|site|blog|wordpress|intranet|landing page|app|application|ung dung|web shop|online shop|trang (?:gioi thieu|noi bo|chi|tinh)|gioi thieu cong ty)\b'
 

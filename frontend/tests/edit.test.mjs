@@ -19,6 +19,7 @@ test('keyboard edits preview before changing the conversation and code history',
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');
     await select.press('Enter');
+    await page.locator('.resource-card[aria-current=true] .configure').press('Enter');
     const bucket = page.getByPlaceholder('Automatic name');
     assert.equal(await bucket.inputValue(), '');
     await bucket.fill('demo-bucket');
@@ -26,8 +27,8 @@ test('keyboard edits preview before changing the conversation and code history',
     assert.equal(await page.locator('.edit-bar').count(), 0);
     const toggle = page.getByRole('switch', { name: /versioning/ });
     await toggle.press('Space');
-    await page.locator('.edit-bar .primary').press('Enter');
-    const dialog = page.locator('.edit-dialog');
+    await page.locator('.review-code > summary').press('Enter');
+    const dialog = page.locator('.edit-bar');
     await dialog.locator('pre').waitFor();
     assert.match(await dialog.innerText(), /aws_s3_bucket_versioning/);
     await dialog.locator('.primary').press('Enter');
@@ -52,14 +53,16 @@ test('attached questions stay in chat, a requested change gets a preview', async
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true }).click();
     for (const text of ['What is versioning?', 'Enable versioning']) {
-      await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
+      await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+      await page.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
       const response = page.waitForResponse(r => r.url().endsWith('/messages'));
       await send(text);
       const result = await (await response).json();
       assert.equal(!!result.proposal, text.startsWith('Enable'));
     }
-    await page.locator('.edit-dialog pre').waitFor();
-    assert.match(await page.locator('.edit-dialog').innerText(), /aws_s3_bucket_versioning/);
+    await page.locator('.review-code > summary').click();
+    await page.locator('.edit-bar pre').waitFor();
+    assert.match(await page.locator('.edit-bar').innerText(), /aws_s3_bucket_versioning/);
   } finally { await page.close(); }
 });
 
@@ -78,7 +81,8 @@ test('unattached chat changes preview the accepted bucket without applying', asy
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await send('Change to Tokyo');
-    const diff = page.locator('.edit-dialog pre');
+    await page.locator('.review-code > summary').click();
+    const diff = page.locator('.edit-bar pre');
     await diff.waitFor();
     assert.match(await diff.innerText(), /ap-northeast-1/);
     assert.match(await diff.innerText(), /ap-southeast-1/);

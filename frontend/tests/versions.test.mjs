@@ -38,7 +38,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     assert.match(await diff.innerText(), /ap-southeast-1/);
     const original = await diff.innerText();
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
-    assert.equal(await page.getByLabel('Thay đổi mã Terraform được tạo', { exact: true }).innerText(), original);
+    assert.equal(await page.getByLabel('Thay đổi trong code Terraform', { exact: true }).innerText(), original);
     await page.getByRole('button', { name: 'Nguồn', exact: true }).click();
     const source = page.getByLabel('Mã Terraform đã lưu', { exact: true });
     await source.waitFor();

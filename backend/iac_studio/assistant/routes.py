@@ -44,8 +44,8 @@ async def _submit(request, action, *args):
         lang = language(body['text'], ui_language)
         message = str(error)
         if lang == 'vi':
-            message = ('Xóa mật khẩu hoặc khóa API khỏi yêu cầu rồi thử lại.' if error.code == 'INPUT_BLOCKED'
-                       else 'Tin nhắn trống hoặc vượt giới hạn độ dài cho phép.')
+            message = ('Trong tin nhắn có mật khẩu hoặc khoá bí mật. Bạn xoá đi rồi gửi lại nhé.' if error.code == 'INPUT_BLOCKED'
+                       else 'Tin nhắn đang trống hoặc quá dài.')
         response = error_response(error.status, error.code, message)
         response.headers['Content-Language'] = lang
         return response

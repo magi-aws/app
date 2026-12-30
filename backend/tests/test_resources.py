@@ -68,3 +68,19 @@ resource "aws_vpc_security_group_ingress_rule" "http" {
             primary, child = describe_resource(run, node)['source_blocks']
             self.assertEqual('primary', primary['role'])
             self.assertEqual((node, role), (child['node'], child['role']))
+
+    def test_standalone_routes_belong_only_to_the_referenced_table(self):
+        source = '''provider "aws" { region = "eu-central-1" }
+resource "aws_route_table" "a" {}
+resource "aws_route_table" "b" {}
+resource "aws_route" "a" {
+  route_table_id = aws_route_table.b.id
+  destination_cidr_block = "0.0.0.0/0"
+  gateway_id = aws_internet_gateway.app.id
+}'''
+        for extra in [(), ('aws_route.a',)]:
+            run = published(source, 'aws_route_table.a', 'aws_route_table.b', *extra)
+            self.assertFalse(describe_resource(run, 'aws_route_table.a')['children'])
+            route = describe_resource(run, 'aws_route_table.b')['children']['aws_route.a']
+            self.assertEqual('0.0.0.0/0', route['destination_cidr_block'])
+            self.assertEqual('${aws_internet_gateway.app.id}', route['gateway_id'])

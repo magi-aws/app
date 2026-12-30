@@ -71,6 +71,9 @@ def _index(actor_id, run_id, digest, graph_text, path, source):
     roles = {config["role"]: profiles[ref(f"aws_iam_instance_profile.{name}.name")]
              for name, config in resources.get("aws_iam_instance_profile", {}).items()
              if "role" in config and ref(f"aws_iam_instance_profile.{name}.name") in profiles}
+    origins = {origin.get("origin_access_control_id"): f"aws_cloudfront_distribution.{name}"
+               for name, config in resources.get("aws_cloudfront_distribution", {}).items()
+               for origin in config.get("origin", []) if f"aws_cloudfront_distribution.{name}" in nodes}
     blocks = []
     for address, location in locations.items():
         kind, name = address.split(".", 1)
@@ -84,6 +87,8 @@ def _index(actor_id, run_id, digest, graph_text, path, source):
         elif kind in CHILDREN:
             field, role = CHILDREN[kind]
             owner = references.get(config.get(field))
+        elif kind == "aws_cloudfront_origin_access_control":
+            owner, role = origins.get(ref(f"{address}.id")), "origin_access"
         elif kind == "aws_iam_instance_profile":
             owner, role = profiles.get(ref(f"{address}.name")), "profile"
         elif kind == "aws_iam_role":
@@ -94,7 +99,10 @@ def _index(actor_id, run_id, digest, graph_text, path, source):
             continue
         if owner:
             blocks.append(dict(address=address, node=owner, role=role, **location))
-    return graph, resources, dict(path=path, sha256=digest, blocks=blocks)
+    index = dict(path=path, sha256=digest, blocks=blocks)
+    if "provider_location" in document:
+        index["provider"] = dict(node="region", address="provider.aws", role="primary", **document["provider_location"])
+    return graph, {**resources, "data": document.get("data", {})}, index
 
 
 def describe_resource(run: dict, address: str) -> dict:
@@ -139,6 +147,22 @@ def describe_resource(run: dict, address: str) -> dict:
     result = {**node, "region": graph["region"], "configuration": configuration, "related": related}
     result["source_blocks"] = [dict(block, path=index["path"], sha256=index["sha256"])
                                for block in index["blocks"] if block["node"] == address]
+    # Include owned settings without mutating the cached primary declaration.
+    result["children"] = {}
+    for block in result["source_blocks"]:
+        if block["role"] != "primary":
+            child, key = block["address"].split(".", 1)
+            result["children"][block["address"]] = resources[child][key]
+    if kind in ("aws_cloudfront_distribution", "aws_iam_policy", "aws_iam_role_policy"):
+        result["lookups"] = {key: body.get("arn") or body.get("name")
+                             for key, body in resources["data"].items() if key.startswith("data.aws_")}
+    if kind in ("aws_route_table", "aws_security_group"):
+        # Blueprint routes and rules are also graph nodes in their own right.
+        child, field = (("aws_route", "route_table_id") if kind == "aws_route_table"
+                        else ("aws_security_group_rule", "security_group_id"))
+        for key, body in resources.get(child, {}).items():
+            if body.get(field) == target:
+                result["children"][f"{child}.{key}"] = body
     if kind == "aws_s3_bucket":
         def bucket_setting(resource_type):
             return next((config for config in resources.get(resource_type, {}).values() if config.get("bucket") == target), {})

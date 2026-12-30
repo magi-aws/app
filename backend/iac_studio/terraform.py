@@ -46,4 +46,16 @@ def load_hcl(source):
                 locations[f'{kind}.{name}'] = dict(start_line=meta.line, end_line=meta.end_line,
                                                   start_column=meta.column, end_column=meta.end_column,
                                                   start_byte=start, end_byte=offset)
-    return {'resource': resources}, locations
+    # Region belongs to the provider, outside the resource declarations.
+    document = {'resource': resources, 'data': {}}
+    for block in parsed.get('data', []):
+        for kind, names in block.items():
+            document['data'].update({f'data.{kind}.{key}': _attributes(body) for key, body in names.items()})
+    for block in tree.children[0].children:
+        if block.data == 'block' and block.children[0].children[0] == 'provider':
+            meta = block.meta
+            document['provider_location'] = dict(start_line=meta.line, end_line=meta.end_line,
+                start_column=meta.column, end_column=meta.end_column,
+                start_byte=len(source[:meta.start_pos].encode()), end_byte=len(source[:meta.end_pos].encode()))
+            break
+    return document, locations

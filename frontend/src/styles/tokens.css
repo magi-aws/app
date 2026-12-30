@@ -98,7 +98,7 @@ html, body { color: var(--ink); background: var(--page); }
   --bar: 52px;
   --sidebar-width: 256px;
   --menu: 280px;
-  --dock: 304px;
+  --dock: 360px;
   --chat-min: 280px;
   --chat-default: 360px;
   --welcome: 768px;

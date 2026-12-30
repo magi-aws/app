@@ -295,6 +295,7 @@ export interface SourceBlock {
 }
 
 export interface IndexedSource {
+  provider?: SourceBlock;
   path: string; sha256: string; blocks: SourceBlock[]; text: string;
 }
 
@@ -317,6 +318,8 @@ export interface ResourceDetails extends GraphNode {
   region: string;
   configuration: Record<string, unknown>;
   related: { label: string; addresses: string[] }[];
+  children?: Record<string, Record<string, unknown>>;
+  lookups?: Record<string, string>;
   bucket_settings?: { public_access_blocked: boolean | null; encryption: string | null; versioning: string };
 }
 

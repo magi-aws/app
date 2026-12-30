@@ -93,10 +93,34 @@ function positionValue() {
 }
 container.addEventListener('scroll', positionValue, true);
 
+// Share the local AWS stencil paths with the inspector without modifying the export model.
+function iconPaths() {
+  const icons = {};
+  for (const name of ['s3', 'ec2', 'cloudfront', 'dynamodb', 'group_region', 'group_vpc2', 'group_security_group',
+    'security_group', 'role', 'policy', 'internet_gateway', 'nat_gateway', 'elastic_ip_address', 'router']) {
+    const stencil = mxStencilRegistry.getStencil('mxgraph.aws4.' + name);
+    if (!stencil) continue;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const canvas = new mxSvgCanvas2D(svg);
+    canvas.setFillColor('#ffffff');
+    stencil.drawShape(canvas, { style: {} }, 0, 0, 60, 60);
+    icons[name] = Array.from(svg.querySelectorAll('path'), path => path.getAttribute('d'));
+  }
+  return icons;
+}
+
 function highlightCell(id) {
   if (id !== selectedId) valueLabel.textContent = '';
   const cell = viewer?.graph.getModel().getCell(id);
   selectedId = cell?.vertex ? id : '';
+  const graph = viewer.graph;
+  for (const item of Object.values(graph.getModel().cells)) {
+    if (!item.vertex || !item.id.startsWith('aws_')) continue;
+    const state = graph.view.getState(item);
+    for (const shape of [state?.shape, state?.text]) {
+      shape?.node.classList.toggle('dimmed', !!selectedId && item.id !== selectedId);
+    }
+  }
   const bounds = viewer.graph.getGraphBounds();
   if (selectedId && (bounds.width > container.clientWidth || bounds.height > container.clientHeight)) {
     viewer.graph.scrollCellToVisible(cell, true);
@@ -153,29 +177,37 @@ function openDiagram(xml) {
       element.append(title);
     }
     highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
+    let lastClick;
     viewer.graph.addMouseListener({
       mouseDown() {},
       mouseMove(_sender, mouse) {
         container.style.cursor = mouse.getCell()?.vertex ? 'pointer' : '';
       },
       mouseUp(_sender, mouse) {
+        const event = mouse.getEvent();
+        // Opening the dock may move the cell between the two clicks.
+        const double = lastClick && event.timeStamp - lastClick.time < 400 &&
+          Math.hypot(event.screenX - lastClick.x, event.screenY - lastClick.y) < 5;
         const cell = mouse.getCell();
-        if (cell && cell.vertex && cell.id) {
-          highlightCell(cell.id);
-          send('magi.drawio.cell', { id: cell.id });
-        }
+        const id = double ? lastClick.id : cell?.vertex ? cell.id : '';
+        lastClick = double ? null : { id, time: event.timeStamp, x: event.screenX, y: event.screenY };
+        highlightCell(id);
+        send('magi.drawio.cell', { id, double: !!double });
       },
     });
     const bounds = viewer.graph.getGraphBounds();
     const scale = viewer.graph.view.scale || 1;
     viewportWidth = container.clientWidth;
     viewportHeight = container.clientHeight;
-    send('magi.drawio.rendered', { width: bounds.width / scale, height: bounds.height / scale });
+    send('magi.drawio.rendered', { icons: iconPaths(), width: bounds.width / scale, height: bounds.height / scale });
   } catch {
     send('magi.drawio.error');
   }
 }
 
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape') send('magi.drawio.cell', { id: '' });
+});
 window.addEventListener('message', async (event) => {
   if (event.origin !== origin || event.source !== window.parent || !event.data) return;
   const { type, xml, action } = event.data;

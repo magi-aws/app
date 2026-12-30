@@ -29,14 +29,21 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await page.getByText('Chọn thành phần').first().click();
   assert.equal(await page.getByText('visitor · visitor').count(), 0);
   await page.getByText('Amazon CloudFront · app').last().click();
-  await page.getByText('Thêm chi tiết').click();
   await page.getByText('Nén file cho nhẹ').waitFor();
   await shot('inspect');
-  for (const name of ['Trang đang bật', 'Tự chuyển khách sang HTTPS', 'Nén file cho nhẹ']) {
+  for (const name of ['Tự chuyển khách sang HTTPS', 'Nén file cho nhẹ']) {
     assert.equal(await page.locator('.resource-fields div').filter({ hasText: name }).locator('dd').first().innerText(), 'Đã bật');
   }
-  await button('Mã nguồn').first().click();
-  await page.locator('.source:visible').filter({ hasText: 'aws_cloudfront_origin_access_control' }).waitFor();
+  await page.locator('.resource-card[aria-current=true] .configure').click();
+  assert.equal(await page.locator('.edit-fields div').filter({ hasText: 'Trang đang bật' }).locator('dd').first().innerText(), 'Đã bật');
+  await page.locator('[data-setting=default_root_object] input').fill('start.html');
+  await page.locator('.review-code summary').click();
+  assert.match(await page.locator('.review-code').innerText(), /start.html/);
+  await page.locator('.edit-bar .secondary').click();
+  await page.locator('.resource-inspector > .tabs').getByText('Mã nguồn').click();
+  for (const name of ['aws_cloudfront_distribution.app', 'aws_cloudfront_origin_access_control.app']) {
+    await page.getByLabel(name, { exact: true }).filter({ hasText: 'aws_cloudfront_origin_access_control' }).waitFor();
+  }
   await shot('code');
   await button('Kiểm tra').click();
   await page.getByText('Chỉ CloudFront của bạn đọc được kho file').waitFor();

@@ -109,7 +109,8 @@ test('clear previous source and architecture while another run loads', async () 
     release();
     await frame.getByText('Region: Tokyo', { exact: true }).waitFor();
     await page.getByLabel('Select resource').click();
-    assert.equal(await page.getByRole('listbox').getByRole('option').count(), 2);
+    assert.deepEqual(await page.getByRole('listbox').getByRole('option').evaluateAll(options => options.map(option => option.dataset.value)),
+      ['', 'region', 'aws_s3_bucket.app']);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     await page.locator('.code:visible').filter({ hasText: 'aws_s3_bucket_versioning' }).waitFor();
@@ -172,7 +173,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
     await canvas.getByText('Security group', { exact: true }).click();
     await inspector.getByRole('heading', { name: 'Security group', exact: true }).waitFor();
-    await inspector.getByText('More settings').click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     await inspector.getByText('No outbound rules configured.', { exact: true }).waitFor();
     await inspector.getByRole('button', { name: 'Code', exact: true }).click();
@@ -180,22 +181,24 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.match(group, /ingress\s*= \[\]/);
     assert.match(group, /egress\s*= \[\]/);
     await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
-    await inspector.getByText('More settings').click();
     await inspector.getByRole('button', { name: 'Amazon EC2', exact: true }).click();
     await inspector.getByText('t3.micro', { exact: true }).waitFor();
-    await inspector.getByText('More settings').click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     assert.equal(await inspector.getByText('Public address (IPv4)', { exact: true }).locator('..').locator('dd').innerText(), 'Disabled');
     await inspector.getByRole('button', { name: 'Close resource details' }).click();
     assert.equal(await inspector.count(), 0);
 
     await canvas.getByText('VPC', { exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.0.0/16"]').waitFor();
     await canvas.getByText('Private subnet', { exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.42.1.0/24"]').waitFor();
     await canvas.getByText('Amazon S3', { exact: true }).click();
-    await inspector.getByText('More settings').click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.getByText('AES256', { exact: true }).waitFor();
-    await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByText('Draw.io XML', { exact: true }).click();
     assert.match(await page.locator('.xml-source pre').innerText(), /<mxfile/);
@@ -278,7 +281,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     await canvas.getByText('Security group', { exact: true }).click();
-    await inspector.getByText('More settings').click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await inspector.getByText('No inbound rules configured.', { exact: true }).waitFor();
     assert.ok(await inspector.evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth));

@@ -26,3 +26,5 @@ body { background: transparent; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+#diagram .dimmed { opacity: .56; }

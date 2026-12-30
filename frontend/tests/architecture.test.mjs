@@ -109,7 +109,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await frame.getByText('Internet', { exact: true }).waitFor();
       await frame.getByText('HTTP', { exact: true }).waitFor();
       await frame.getByText('Internet gateway', { exact: true }).waitFor();
-      assert.equal(await frame.getByText('Security group', { exact: true }).count(), 0);
+      assert.equal(await frame.getByText(/^Security group/).count(), 0);
       assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 2);
       // Both the default preview and the image export must retain traffic paths.
       await page.locator('[popovertarget=downloads]').click();
@@ -131,21 +131,28 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     if (example.expected.selected.startsWith('aws_security_group.')) {
       await page.getByRole('button', { name: 'Details', exact: true }).click();
     }
-    await frame.getByText(example.expected.click_label, { exact: true }).nth(example.expected.click_index || 0).click();
+    await frame.getByText(new RegExp('^' + example.expected.click_label + '(: .*)?$')).nth(example.expected.click_index || 0).click();
     const inspector = page.getByRole('complementary', { name: 'Resource details' });
-    await inspector.locator(`header h3[title="${example.expected.selected}"]`).waitFor();
-    await inspector.getByText('Loading resource details…', { exact: true }).waitFor({ state: 'hidden' });
+    await inspector.locator(`.resource-card[aria-current=true] h3[title="${example.expected.selected}"]`).waitFor();
+    await inspector.getByText('Loading resource details…', { exact: true }).first().waitFor({ state: 'hidden' });
+    const cards = inspector.locator('.resource-card');
+    assert.equal(await cards.count(), 1 + graph.nodes.filter(n => n.type !== 'internet').length);
+    for (const card of await cards.all()) {
+      const rows = await card.locator('dt').count();
+      assert.ok(rows > 0 && rows <= 3, await card.innerText());
+    }
     assert.equal(await page.getByLabel('Select resource').evaluate(element => element.value), example.expected.selected);
     assert.ok(await frame.locator('[stroke="#4d8ee8"]').count(), 'The selected Draw.io node must be highlighted');
     if (example.id === 'private-ec2-s3') {
       await page.getByRole('button', { name: 'IaC', exact: true }).click();
       await page.locator('.declaration[aria-label="aws_security_group.app"]').click();
-      await inspector.locator('header h3[title="aws_security_group.app"]').waitFor();
-      await frame.getByText('Security group', { exact: true }).waitFor();
-      await inspector.getByText('More settings').click();
+      await inspector.locator('.resource-card[aria-current=true] h3[title="aws_security_group.app"]').waitFor();
+      await frame.getByText(/^Security group/).waitFor();
+      await page.locator('.resource-card[aria-current=true] .configure').click();
       await inspector.getByRole('button', { name: 'Amazon EC2', exact: true }).click();
     }
     if (example.id === 'isolated-two-subnets') {
+      await inspector.getByRole('button', { name: 'Close resource details' }).click();
       let release;
       const held = new Promise(resolve => { release = resolve; });
       await page.route('**/resources/aws_subnet.isolated_1', async route => {
@@ -158,6 +165,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await pending;
       try {
         await pick(page.getByLabel('Select resource'), example.expected.selected);
+        await page.locator('.resource-card[aria-current=true] .configure').click();
         await inspector.locator('input[aria-label="Address range (IPv4 CIDR)"][value="10.20.2.0/24"]').waitFor();
       } finally { release(); }
       await inspector.getByRole('button', { name: 'Code', exact: true }).click();
@@ -166,6 +174,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     }
     if (example.id === 'private-s3-tokyo') {
+      await page.locator('.resource-card[aria-current=true] .configure').click();
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).press('ArrowRight');
       const version = inspector.locator('.resource-block').filter({ hasText: 'aws_s3_bucket_versioning' });
@@ -183,7 +192,8 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     }
     assert.equal(await inspector.getByRole('button', { name: 'Security settings' }).count(), 0);
     assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
-    await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('What is this for?');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
@@ -202,7 +212,8 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     const panels = page.getByRole('navigation', { name: 'Main panels' });
     await panels.getByRole('button', { name: 'Results', exact: true }).click();
     await pick(page.getByLabel('Select resource'), example.expected.selected);
-    await inspector.getByRole('button', { name: 'Add to chat', exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+    await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -259,15 +270,24 @@ test('restricting website traffic applies cleanly and undo requires confirmation
   try {
     await openWebsite(page);
     await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     await page.getByLabel('Allowed source for HTTP 80 (IPv4 CIDR)').fill('203.0.113.0/24');
-    await page.locator('.edit-bar .primary').click();
-    const dialog = page.locator('.edit-dialog');
+    await page.locator('.review-code > summary').click();
+    const dialog = page.locator('.edit-bar');
     await dialog.locator('pre').waitFor();
     assert.equal(await dialog.locator('input[type=checkbox]').count(), 0);
     await dialog.locator('.primary').click();
+    if (await page.locator('.resource-card[aria-current=true]').count()) {
+      await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
+    }
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await dialog.getByRole('checkbox', { name: /Allow more addresses/ }).waitFor();
     assert.ok(await dialog.locator('.primary').isDisabled());
+    await dialog.getByRole('checkbox', { name: /Allow more addresses/ }).check();
+    await dialog.locator('.primary').click();
+    await dialog.waitFor({ state: 'hidden' });
+    await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
+    await page.locator('[data-setting=http_source]').getByText('Everyone').waitFor();
   } finally { await page.close(); }
 });
 
@@ -276,10 +296,11 @@ test('website preview keeps a stale disk draft after a concurrent edit', async (
   try {
     const run = await openWebsite(page);
     await page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true }).click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     const disk = page.getByLabel('System disk (GiB)');
     await disk.fill('40');
-    await page.locator('.edit-bar .primary').click();
-    const dialog = page.locator('.edit-dialog');
+    await page.locator('.review-code > summary').click();
+    const dialog = page.locator('.edit-bar');
     await dialog.locator('pre').waitFor();
     assert.match(await dialog.innerText(), /volume_size = 40/);
     assert.equal(await dialog.locator('input[type=checkbox]').count(), 0);
@@ -289,7 +310,140 @@ test('website preview keeps a stale disk draft after a concurrent edit', async (
     await api(path, { ...body, token, action: 'apply' });
     await dialog.locator('.primary').click();
     await dialog.getByText(/A newer version exists/).waitFor();
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.locator('.resource-back').click();
+    await page.locator('.resource-card[aria-current=true] .configure').click();
     assert.equal(await disk.inputValue(), '40');
+  } finally { await page.close(); }
+});
+
+test('diagram, cards, links, keyboard and the docked review share one selection and draft', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+  page.setDefaultTimeout(12000);
+  try {
+    const example = cases.find(item => item.id === 'public-web-container');
+    const run = await generate(example);
+    await page.addInitScript(id => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
+      active: id, runs: [{ id, prompt: 'Website', status: 'SUCCEEDED' }],
+    })), run.run_id);
+    await page.goto(fixture.baseURL);
+    const frame = page.frameLocator('.drawio-frame');
+    const server = frame.getByText('Amazon EC2', { exact: true });
+    await server.dblclick();
+    const panel = page.locator('.resource-inspector');
+    const back = panel.locator('.resource-back');
+    await back.waitFor();
+    await panel.locator('[data-setting=volume_size] input').waitFor();
+    for (const key of ['instance_type', 'ami', 'user_data', 'user_data_replace_on_change', 'depends_on',
+      'subnet_id', 'vpc_security_group_ids', 'associate_public_ip_address', 'iam_instance_profile',
+      'http_tokens', 'http_put_response_hop_limit', 'encrypted', 'volume_type', 'role', 'policy_arn']) {
+      assert.equal(await panel.locator('[data-setting=' + key + ']').count(), 1, key);
+    }
+    assert.equal(await panel.locator('.setting-help').count(), 0);
+    await panel.locator('[data-setting=ami] .setting-icon').click();
+    await panel.getByText(/An AMI supplies/).waitFor();
+    await page.getByLabel('System disk (GiB)').fill('36');
+    await pick(page.getByLabel('Server size (instance type)'), 't3.medium');
+    await panel.locator('.dirty-dot').waitFor();
+    await back.press('Enter');
+    const active = panel.locator('.resource-card[aria-current=true]');
+    await active.locator('.dirty-dot').waitFor();
+    assert.match(await active.innerText(), /36 GiB/);
+    const review = page.locator('.edit-bar');
+    await review.getByText('2 changes').waitFor();
+    assert.match(await review.innerText(), /20 → 36/);
+    assert.match(await review.innerText(), /t3.small → t3.medium/);
+    assert.ok(await review.locator('.primary').isDisabled());
+    await review.getByRole('checkbox', { name: /Override my original request/ }).check();
+    assert.ok(await review.locator('.primary').isEnabled());
+    await review.locator('.review-code summary').click();
+    assert.match(await review.innerText(), /volume_size = 36/);
+    const box = await review.boundingBox();
+    const dock = await panel.boundingBox();
+    assert.ok(box.x >= dock.x && box.y + box.height <= dock.y + dock.height);
+    await review.getByRole('button', { name: 'Cancel' }).click();
+    assert.match(await active.innerText(), /20 GiB/);
+    assert.equal(await panel.locator('.dirty-dot').count(), 0);
+    assert.equal(await active.locator('[data-setting=subnet_id]').count(), 0);
+    await active.locator('.configure').click();
+    await panel.locator('[data-setting=subnet_id] button.resource-link').click();
+    assert.equal(await active.getAttribute('data-resource'), 'aws_subnet.public');
+    await frame.locator('.dimmed').first().waitFor();
+    const route = panel.locator('[data-resource="aws_route_table.public"]');
+    await route.press('Enter');
+    assert.equal(await page.getByLabel('Select resource').evaluate(el => el.value), 'aws_route_table.public');
+    assert.match(await active.textContent(), /0.0.0.0\/0 → Internet gateway/);
+    await active.getByRole('button', { name: 'Internet gateway' }).click();
+    assert.equal(await active.getAttribute('data-resource'), 'aws_internet_gateway.app');
+    await page.keyboard.press('Escape');
+    await frame.locator('.dimmed').first().waitFor({ state: 'detached' });
+    assert.equal(await panel.count(), 0);
+  } finally { await page.close(); }
+});
+
+test('configuration controls produce real changes in generated files, including a new port rule', async () => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(12000);
+  try {
+    const panel = page.locator('.resource-inspector');
+    const input = key => panel.locator('[data-setting=' + key + '] input');
+    const choose = (key, option) => pick(panel.locator('[data-setting=' + key + '] .picker'), option);
+    async function open(id) {
+      await pick(page.getByLabel('Select resource'), id);
+      await panel.locator('.resource-card[aria-current=true] .configure').click();
+    }
+    async function check(...patterns) {
+      await panel.locator('.review-code summary').click();
+      const diff = await panel.locator('.edit-diff .added').allTextContents();
+      for (const pattern of patterns) assert.match(diff.join(''), pattern);
+      await panel.locator('.edit-bar .secondary').click();
+    }
+    for (const example of cases.filter(c => ['public-web-container', 'private-ec2-s3'].includes(c.id))) {
+      const run = await generate(example);
+      // Seed before the app starts, otherwise it can overwrite the entry before a reload.
+      await page.addInitScript(id => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
+        active: id, runs: [{ id, prompt: 'Settings', status: 'SUCCEEDED' }],
+      })), run.run_id);
+      await page.goto(fixture.baseURL);
+      await open('aws_instance.app');
+      if (example.id === 'public-web-container') {
+        await input('image').fill('nginx:alpine');
+        await input('port').fill('8080');
+        await input('application').fill('Example');
+        await check(/nginx:alpine/, /80:8080/, /Example/);
+        await choose('delivery', 'prepare');
+        await check(/install -y nginx/);
+        await open('aws_security_group.app');
+        await input('http_source').fill('203.0.113.0/24');
+        await check(/203.0.113.0\/24/);
+      } else {
+        await choose('instance_type', 't3.small');
+        await input('tags').fill('demo');
+        await check(/t3.small/, /demo/);
+        await open('aws_vpc.app');
+        await input('cidr_block').fill('10.42.0.0/20');
+        await check(/10.42.0.0\/20/);
+        await open('aws_subnet.isolated_1');
+        await input('cidr_block').fill('10.42.2.0/24');
+        await check(/10.42.2.0\/24/);
+        await open('aws_security_group.app');
+        await panel.locator('.remove-component').click();
+        await input('tcp_port').fill('8443');
+        await input('tcp_source').fill('10.42.0.0/24');
+        await check(/8443/, /10.42.0.0\/24/);
+        await open('region');
+        await choose('region', 'ap-northeast-1');
+        await check(/ap-northeast-1/);
+        await open('aws_s3_bucket.app');
+        await input('bucket').fill('magi-' + 'a'.repeat(58));
+        await panel.locator('.resource-back').click();
+        await panel.locator('[data-setting=versioning] .setting-icon').click();
+        await panel.getByRole('switch').click();
+        await panel.locator('.review-code').waitFor();
+        for (const element of await panel.locator('.resource-scroll, .review-body, .resource-card').all()) {
+          assert.ok(await element.evaluate(e => e.scrollWidth <= e.clientWidth));
+        }
+        await check(/magi-aaaa/);
+      }
+    }
   } finally { await page.close(); }
 });
