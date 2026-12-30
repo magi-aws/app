@@ -1,26 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { getUserMemory, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
+import { getUserMemory, type FormAnswer, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../../lib/i18n';
 
 const questions = {
-  start: ['Bạn đang muốn đưa thứ gì lên mạng?', 'What would you like to put online?',
-    ['Trang giới thiệu (quán, công ty, cá nhân)', 'App hoặc cửa hàng online', 'Chỗ cất file', 'Máy chủ để tự cài phần mềm', 'Mới có ý tưởng thôi'],
-    ['An information site for a cafe, business or myself', 'An app or online store', 'A place to store files', 'A server for installing my own software', 'Just an idea so far']],
-  idea: ['Kể mình nghe ý tưởng trong một câu nhé?', 'Can you describe your idea in one sentence?', [], []],
-  visitors: ['Một người khách ghé vào, họ sẽ làm gì?', 'What will visitors do when they arrive?',
-    ['Xem thông tin rồi đi', 'Để lại lời nhắn, số điện thoại', 'Có tài khoản riêng', 'Đặt hàng, đặt lịch', 'Gửi ảnh hoặc file lên'],
-    ['Read the information and leave', 'Leave a message or phone number', 'Have their own account', 'Place orders or make bookings', 'Upload photos or files']],
-  access: ['Ai được mở những file này?', 'Who should be able to open these files?',
-    ['Chỉ mình tôi', 'Đồng nghiệp', 'Ai có link cũng mở được'], ['Just me', 'Colleagues', 'Anyone with the link']],
-  recovery: ['Lỡ xoá nhầm thì sao?', 'What if something gets deleted by mistake?',
-    ['Không sao, làm lại được', 'Hơi phiền', 'Không được phép mất'], ['No problem, I can recreate it', 'A bit inconvenient', 'I can’t lose it']],
-  region: ['Khách của bạn chủ yếu ở đâu?', 'Where are most of your visitors?',
-    ['Việt Nam, Đông Nam Á', 'Nhật Bản', 'Châu Âu'], ['Vietnam or Southeast Asia', 'Japan', 'Europe']],
-  traffic: ['Lúc đông nhất, khoảng bao nhiêu người vào cùng lúc?', 'At the busiest time, how many people might visit at once?',
-    ['Vài người', 'Vài chục', 'Vài trăm trở lên', 'Chưa đoán được'], ['A few people', 'A few dozen', 'A few hundred or more', 'Not sure yet']],
+  idea: ["Ý tưởng của bạn là gì?", "What’s your idea?", [], []],
+  start: ["Hoặc chọn cái gần giống nhất", "Or pick the closest match", ["Trang web giới thiệu", "Web hoặc app có chức năng", "Kho lưu file", "Máy chủ riêng", "Mình chưa chắc"], ["Information website", "Interactive website or app", "File storage", "My own server", "I’m not sure"]],
+  visitors: ["Khách vào trang sẽ làm gì?", "What will visitors do?", ["Xem thông tin", "Để lại lời nhắn", "Đăng ký tài khoản", "Đặt hàng hoặc đặt lịch", "Gửi ảnh hoặc file lên"], ["Read information", "Leave a message", "Create an account", "Place orders or make bookings", "Upload photos or files"]],
+  access: ["Ai cần mở các file này?", "Who needs to open these files?", ["Chỉ mình tôi", "Nhóm hoặc đồng nghiệp", "Bất kỳ ai có link"], ["Just me", "My team or colleagues", "Anyone with a link"]],
+  recovery: ["Lỡ xoá hoặc ghi đè nhầm, bạn có cần lấy lại file cũ không?", "Do you need to recover deleted or overwritten files?", ["Có, cần lấy lại được", "Không cần"], ["Yes, keep previous versions", "No"]],
+  region: ["Người dùng của bạn chủ yếu ở đâu?", "Where are most of your users?", ["Việt Nam, Đông Nam Á", "Nhật Bản", "Châu Âu", "Mỹ"], ["Vietnam or Southeast Asia", "Japan", "Europe", "United States"]],
+  traffic: ["Lúc đông nhất, khoảng bao nhiêu người dùng cùng lúc?", "How many people at once at the busiest time?", ["Vài người", "Vài chục người", "Vài trăm trở lên", "Chưa biết"], ["A few people", "A few dozen", "Hundreds or more", "Not sure yet"]],
 } as const;
+const helpText: Record<string, string[]> = {
+  idea: ["Kể mình nghe trong một câu nhé.", "One sentence is enough."],
+  start: ["Sau này đổi được.", "You can change it later."],
+  visitors: ["Chọn tất cả ý đúng. Trang chỉ để xem thì đơn giản hơn nhiều, có thêm chức năng thì cần chỗ xử lý và lưu dữ liệu.", "Choose all that apply. Interactive features need processing and storage."],
+  access: ["File luôn được khoá với người lạ. Câu này để biết bạn cần cấp quyền cho ai.", "Files stay private. This helps identify who needs permission."],
+  recovery: ["MAGI có thể giữ các bản cũ để bạn khôi phục. Đổi lại sẽ tốn thêm dung lượng lưu trữ.", "Keeping previous versions lets you restore them but uses more storage."],
+  region: ["AWS có trung tâm dữ liệu ở nhiều nước. Đặt gần người dùng thì mở nhanh hơn.", "AWS has data centers around the world. Nearby locations load faster."],
+  traffic: ["Để chọn cỡ máy ban đầu. Ước chừng là được, sau này đổi được.", "An estimate helps size the server. You can change it later."],
+};
+const examples: Record<string, string[][]> = {
+  start: [["Khách chỉ vào xem. Ví dụ: trang quán cà phê, công ty, hồ sơ cá nhân.", "Khách đăng nhập, đặt hàng, đặt lịch. Ví dụ: shop online, app đặt sân.", "Cất ảnh, tài liệu, bản sao lưu ở một nơi riêng tư trên mạng.", "Một máy tính chạy trên mạng để bạn tự cài phần mềm. Cần biết chút kỹ thuật.", "Kể ý tưởng bằng một câu, MAGI gợi ý giúp."], ["Visitors just read. For example, a café, company or portfolio.", "Customers sign in, order or book a time.", "Keep photos, documents or backups private online.", "A computer for installing software. Some technical knowledge needed.", "Describe your idea and MAGI will suggest a starting point."]],
+  visitors: [["Menu, giá, hình ảnh, địa chỉ.", "Tên và số điện thoại để bạn gọi lại.", "Mỗi người có phần riêng của mình.", "Bạn nhận được đơn của khách.", "Ví dụ: ảnh hoá đơn."], ["Menus, prices, photos or directions.", "A name and phone number for a callback.", "A personal area for each visitor.", "Receive customer orders.", "For example, a receipt."]],
+  access: [["Ảnh cá nhân.", "Những người bạn cho phép.", "MAGI chưa làm được phần này, file sẽ được giữ riêng tư."], ["Personal photos.", "People you authorize.", "MAGI cannot create public links yet. Files stay private."]],
+  recovery: [["Hợp với giấy tờ, ảnh gốc, dữ liệu khách hàng.", "Hợp với file tạm hoặc file đã có bản khác."], ["Original photos, documents or customer data.", "Temporary files or copies."]],
+  region: [["Đặt ở Singapore.", "Đặt ở Tokyo.", "Đặt ở Frankfurt.", "Đặt ở Bắc Virginia."], ["Singapore.", "Tokyo.", "Frankfurt.", "Northern Virginia."]],
+  traffic: [["Dùng thử hoặc nội bộ.", "Ví dụ: một lớp học.", "Một máy nhỏ có thể không đủ, cần thử tải trước.", "Bắt đầu với máy nhỏ."], ["Testing or internal use.", "A small class.", "Test the load first. One small server may not be enough.", "Start small."]],
+};
+const ids: Record<string, string[]> = {
+  start: ['site', 'app', 'files', 'server', 'idea'], visitors: ['read_only', 'contact_form', 'registration', 'orders', 'uploads'],
+  access: ['private', 'shared', 'link'], recovery: ['prefer', 'optional'],
+  region: ['ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'us-east-1'],
+  traffic: ['t3.micro', 't3.small', 't3.medium', 'unknown'],
+};
+const openings = [
+  ['Ví dụ: mình có tiệm bánh, muốn khách xem menu và đặt bánh sinh nhật', 'I run a bakery and want customers to see the menu and order cakes'],
+  ['Mình muốn cất ảnh gia đình ở Mỹ', 'I want private storage for family photos in Japan'],
+  ['Lớp học của mình cần trang xem lịch học', 'My class needs a page for lesson times'],
+];
 export function surveySummary(text: string) {
   const [goal, ...answers] = text.split(' · ');
   if (answers.length && [...questions.start[2], ...questions.start[3]].some(label => label === goal)) {
@@ -34,25 +54,11 @@ const icons = ['monitor', 'layers', 'bucket', 'server', 'sparkles'] as const;
 type Field = keyof typeof questions | `website_${string}`;
 type Answers = Partial<Record<Field, string[]>>;
 const paths: Field[][] = [['visitors', 'region'], ['visitors', 'region'], ['access', 'recovery', 'region'],
-  ['recovery', 'region', 'traffic'], ['idea']];
-const regionCodes = ['ap-southeast-1', 'ap-northeast-1', 'eu-central-1'];
-const why = {
-  access: ['Để kiểm tra yêu cầu chia sẻ file.', 'Access determines whether the files can stay private.'],
-  recovery: ['Để chọn có giữ phiên bản cũ của file hay không.', 'This determines whether to keep previous file versions.'],
-  region: ['Để chọn khu vực AWS gần người dùng.', 'This helps choose an AWS region near the users.'],
-  traffic: ['Để chọn cỡ máy ban đầu.', 'This determines the starting server size.'],
-  visitors: ['Để biết có cần xử lý dữ liệu trên máy chủ.', 'This tells us whether the site needs server-side processing.'],
-};
-const reasons = {
-  access: ['Giữ file riêng tư', 'Keep files private'],
-  recovery: ['Có thể lấy lại bản cũ', 'Keep previous versions'],
-  region: ['Gần Việt Nam', 'Close to Vietnam'],
-  traffic: ['Bắt đầu nhỏ', 'Start small'],
-  visitors: ['Không cần máy chủ', 'No server needed'],
-};
+  ['region', 'traffic'], ['idea']];
+const regionCodes = ids.region;
 
 export function StartSurvey({ survey, send, skip, initial, catalog, storageKey = 'new' }: {
-  catalog?: Question[]; survey?: Survey; send: (text: string) => void; skip?: () => void; initial?: boolean; storageKey?: string;
+  catalog?: Question[]; survey?: Survey; send: (text: string, rows?: FormAnswer[]) => void; skip?: () => void; initial?: boolean; storageKey?: string;
 }) {
   const { language } = useI18n();
   const vi = language === 'vi';
@@ -76,24 +82,29 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
     if (!survey || survey.next) return {};
     const values: Answers = {};
     if (survey.access) values.access = [labels('access')[survey.link ? 2 : survey.access === 'shared' ? 1 : 0]];
-    if (survey.recovery) values.recovery = [labels('recovery')[['optional', 'prefer', 'required'].indexOf(survey.recovery)]];
+    if (survey.recovery) values.recovery = [labels('recovery')[survey.recovery === 'optional' ? 1 : 0]];
     if (survey.region) values.region = regionAnswer(survey.region);
     if (survey.traffic) values.traffic = [labels('traffic')[['t3.micro', 't3.small', 't3.medium', 'unknown'].indexOf(survey.traffic)]];
     return values;
   });
+  const [example, setExample] = useState(0);
+  useEffect(() => {
+    if (!initial) return;
+    const timer = window.setInterval(() => setExample(i => (i + 1) % openings.length), 6000);
+    return () => clearInterval(timer);
+  }, [initial]);
   const goal = answers.start?.[0];
   const index = Math.max(...[questions.start[2], questions.start[3]].map(options =>
     options.findIndex(label => label === goal)));
   const fields = (catalog?.map(item => item.id) ?? survey?.missing?.slice()
     ?? (survey?.next ? [survey.next] : paths[index]?.slice() ?? ['start'])) as Field[];
-  if (fields.includes('visitors') && !fields.includes('recovery') && !survey?.recovery && answers.visitors?.some(value => labels('visitors').indexOf(value) > 0)) {
-    fields.splice(1, 0, 'recovery');
-  }
   const start = fields[0] === 'start';
   const recommended = (field: Field) => catalog ? question(field)?.options?.find(item => item.recommended)?.label
-    : labels(field)[field === 'recovery' ? 1 : 0];
-  const prompt = (field: Field) => field === 'region' && (index === 2 || survey?.goal === 'files')
-    ? (vi ? 'Người dùng file chủ yếu ở đâu?' : 'Where are most people who use the files?') : question(field)?.prompt ?? questions[field as keyof typeof questions][vi ? 0 : 1];
+    : labels(field)[0];
+  const packed = (field: Field) => survey?.questions?.find(row => row.field === field);
+  const prompt = (field: Field) => packed(field)?.prompt ?? (field === 'region' && (index === 2 || survey?.goal === 'files')
+    ? (vi ? 'Bạn và mọi người mở file chủ yếu từ đâu?' : 'Where are most people who use the files?') : field === 'visitors' && survey?.noun ? vi ? `Khách của ${survey.noun} sẽ làm gì?` : `What will visitors to your ${survey.noun} do?`
+    : question(field)?.prompt ?? questions[field as keyof typeof questions][vi ? 0 : 1]);
   useEffect(() => {
     heading.current?.focus();
     if (initial) heading.current?.closest('.chat-log')?.scrollTo(0, 0);
@@ -112,7 +123,13 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
     return () => controller.abort();
   }, [goal]);
   function submit(values: Answers) {
+    if (start || fields[0] === 'idea') {
+      if (values.idea?.[0]?.trim()) send(values.idea[0].trim());
+      return;
+    }
+    const rows: FormAnswer[] = [];
     const parts = initial && goal && index !== 4 ? [labels('start')[index]] : [];
+    if (parts.length) rows.push({ field: 'start', ids: [ids.start[index]], custom: '', chosen_by_magi: false });
     for (const field of fields) {
       const items = values[field] ?? [];
       const value = items[0] === other ? items[1]?.trim() : items[0] === unsure
@@ -123,21 +140,26 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
         missing?.scrollIntoView({ block: 'center' });
         return;
       }
+      const chosen = items[0] === unsure;
+      const selected = items[0] === other ? [] : chosen ? [recommended(field)!] : items;
+      rows.push({ field, ids: selected.map(label => {
+        const i = labels(field).indexOf(label);
+        return question(field)?.options?.[i]?.value ?? ids[field][i];
+      }), custom: items[0] === other ? value : '', chosen_by_magi: chosen });
       parts.push(value);
     }
     if (!initial) {
       try { sessionStorage.removeItem(key); } catch { /* Storage can be disabled. */ }
     }
-    send(parts.join(' · '));
+    send(parts.join(' · '), rows);
   }
-  const single = fields.length === 1 && !['idea', 'visitors'].includes(fields[0]);
   const total = start ? 2 : fields.length + 1;
   const progress = start ? 1 : Math.min(total, 2 + fields.filter(field => answers[field]?.length).length);
-  return <form className="survey" aria-label={catalog ? vi ? 'Câu trả lời gợi ý' : 'Suggested answers' : undefined} onSubmit={event => { event.preventDefault(); submit(answers); }}
+  return <form className={start ? "survey" : "survey survey-form"} aria-label={catalog ? vi ? 'Câu trả lời gợi ý' : 'Suggested answers' : undefined} onSubmit={event => { event.preventDefault(); submit(answers); }}
     onKeyDown={event => {
       if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
       const group = (event.target as HTMLElement).closest('fieldset') ?? event.currentTarget;
-      const controls = Array.from(group.querySelectorAll<HTMLElement>('input:not([type=text]), button[data-choice]'));
+      const controls = Array.from(group.querySelectorAll<HTMLElement>('input:is([type=radio],[type=checkbox]), button[data-choice]'));
       const i = controls.indexOf(event.target as HTMLElement);
       if (/^[1-9]$/.test(event.key)) {
         event.preventDefault();
@@ -149,56 +171,64 @@ export function StartSurvey({ survey, send, skip, initial, catalog, storageKey =
       }
     }}>
     {initial && <div className="survey-progress"><progress value={progress} max={total} />{progress}/{total}</div>}
+    {start && <>
+      <h2>{vi ? 'Kể MAGI nghe bạn cần gì' : 'Tell MAGI what you need'}</h2>
+      <p>{vi ? 'Trả lời vài câu đời thường, MAGI chọn dịch vụ AWS phù hợp, vẽ sơ đồ và viết code cho bạn. Chưa có gì được tạo trên AWS và chưa tốn tiền.' : 'Answer a few simple questions. MAGI will choose AWS services, draw the diagram and write the code. Nothing has been created or charged.'}</p>
+      <label>
+        <input type="text" aria-label={vi ? 'Kể mình nghe bạn định làm gì' : 'Tell me what you plan to do'} placeholder={openings[example][vi ? 0 : 1]} value={answers.idea?.[0] ?? ''}
+          onChange={event => setAnswers({ idea: [event.target.value] })} /></label>
+      {answers.idea?.[0]?.trim() && <button className="button primary">{vi ? 'Tiếp tục' : 'Continue'}</button>}
+    </>}
+    {!start && <small>{[goal ?? survey?.noun, ...fields.flatMap(field => answers[field] ?? [])].filter(Boolean).join(' › ')}</small>}
     {fields.map((field, n) => {
       const multi = field === 'visitors';
       const selected = answers[field] ?? [];
-      const choices = field === 'start' ? labels(field) : [...labels(field), other, ...(recommended(field) ? [unsure] : [])];
+      const row = packed(field);
+      const ordered = row ? row.ids.map(id => labels(field)[ids[field].indexOf(id)]) : labels(field);
+      const choices = field === 'start' ? ordered : [...ordered, other, ...(recommended(field) ? [unsure] : [])];
       const custom = selected[0] === other;
       return <fieldset key={field}>
         <legend><h2 ref={n === 0 ? heading : undefined} tabIndex={-1} id={'survey-' + field} aria-live="polite">{prompt(field)}</h2></legend>
-        {multi && <p>{vi ? 'Chọn tất cả mục phù hợp.' : 'Choose all that apply.'}</p>}
+        <p>{field === 'website_delivery' ? vi ? 'Docker image là gói phần mềm đóng sẵn, ví dụ nginx:latest. Nếu chưa có, hãy chọn cài sau.' : 'A Docker image is packaged software, such as nginx:latest. If you don’t have one, install later.'
+          : field === 'recovery' && index !== 2 && survey?.goal !== 'files'
+          ? vi ? 'MAGI chưa tự sao lưu máy chủ. Hãy tính trước phần dữ liệu cần giữ.' : 'MAGI does not back up servers automatically. Plan which data to keep.'
+          : helpText[field]?.[vi ? 0 : 1] ?? question(field)?.reason}</p>
         {field !== 'idea' && <div className="survey-options">
           {choices.map((label, i) => {
-            if (field === 'start') return <button type="button" key={label} data-choice className="starter-prompt"
-              onClick={() => setAnswers({ start: [label] })}><Icon name={icons[i]} size={21} />{label}</button>;
+            const exampleLine = (i === 0 && row?.example || examples[field]?.[vi ? 0 : 1][labels(field).indexOf(label)]) ?? question(field)?.options?.[i]?.description;
+            const quiet = label === other || label === unsure;
+            if (field === 'start') return <button type="button" key={label} data-choice aria-label={label} className="starter-prompt"
+              onClick={() => setAnswers({ start: [label] })}><Icon name={icons[i]} size={21} /><span>{label}<small>{exampleLine}</small></span></button>;
             const checked = selected.includes(label);
-            return <label className="starter-prompt" key={label}>
+            return <label className={quiet ? "quiet" : "starter-prompt"} key={label}>
               <input type={multi ? 'checkbox' : 'radio'} name={field} checked={checked} onChange={() => {
                 const items = multi && label !== other && label !== unsure && !custom && selected[0] !== unsure
                   ? checked ? selected.filter(item => item !== label) : [...selected, label] : [label];
-                const next = { ...answers, [field]: items };
-                setAnswers(next);
-                if (single && label !== other) submit(next);
+                setAnswers({ ...answers, [field]: items });
               }} />
-              <span>{label}</span>
-              {label === recommended(field) && <small><strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>
-                {!catalog && reasons[field as keyof typeof reasons][vi ? 0 : 1]}</small>}
-              {catalog && <small>{question(field)?.options?.[i]?.description}</small>}
+              <span><span>{label}</span>
+                {label === recommended(field) && (catalog || field === 'recovery') && <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>}
+                <small>{exampleLine}</small>
+              </span>
             </label>;
           })}
         </div>}
-        {(field === 'idea' || custom) && <input type="text" autoFocus={custom} required aria-label={prompt(field)}
+        {(field === 'idea' || custom) && <input type="text" autoFocus={custom} placeholder={openings[0][vi ? 0 : 1]} required aria-label={prompt(field)}
           value={selected[custom ? 1 : 0] ?? ''} onChange={event => setAnswers({ ...answers, [field]: custom ? [other, event.target.value] : [event.target.value] })} />}
       </fieldset>;
     })}
     <div className="survey-actions">
       {!start && skip && (initial || !survey?.next) && <button type="button" className="delegate" onClick={() => initial ? setAnswers({}) : skip()}>{vi ? 'Quay lại' : 'Back'}</button>}
       {initial && <button type="button" className="delegate" onClick={skip}>{vi ? 'Bỏ qua, để mình gõ' : "Skip, I'll type"}</button>}
-      {(survey?.next || catalog) && <details>
-        <summary>{vi ? 'Vì sao?' : 'Why?'}</summary>
-        {fields.map(field => <p key={field}>{question(field)?.reason || (field === 'recovery' && survey?.goal !== 'files'
-            ? vi ? 'Để xác định nhu cầu sao lưu dữ liệu trên máy chủ.' : 'This identifies your server backup needs.'
-            : why[field as keyof typeof why]?.[vi ? 0 : 1] || prompt(field))}</p>)}
-      </details>}
-      {!start && (!single || answers[fields[0]]) && <button className="button primary">
-        {fields.length > 1 ? vi ? 'Gửi câu trả lời' : 'Submit answers' : vi ? 'Tiếp tục' : 'Continue'}</button>}
+      {!start && <button className="button primary">
+        {fields[0] === 'idea' ? vi ? 'Tiếp tục' : 'Continue' : vi ? 'Gửi câu trả lời' : 'Submit answers'}</button>}
     </div>
   </form>;
 }
 
 export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
   storageKey: string;
-  card: NonNullable<ConversationSnapshot['card']>; survey?: Survey; send: (text: string) => void;
+  card: NonNullable<ConversationSnapshot['card']>; survey?: Survey; send: (text: string, rows?: FormAnswer[]) => void;
   cloud: boolean; choose: (value: boolean) => void;
 }) {
   const { language } = useI18n();
@@ -210,22 +240,25 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
   return <section className="design-card" aria-labelledby="design-title">
     <h2 id="design-title">{card.services.join(' + ')} · {card.region.split(' (')[0]}</h2>
     {card.settings.some(item => /Public HTTP|HTTP công khai/.test(item)) && <p>{card.settings[1]}</p>}
-    {survey?.access === 'shared' && <p>{card.notice}</p>}
+    {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'MAGI chọn Singapore.' : 'MAGI chose Singapore.'}</p>}
+    {card.notice && <p>{card.notice}</p>}
+    <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>
     <div className="survey-actions">
       <div className="design-format">
-        <button aria-pressed={!cloud || !card.cloudformation} onClick={() => choose(false)}>Terraform</button>
-        <button aria-pressed={cloud && card.cloudformation} disabled={!card.cloudformation} onClick={() => choose(true)}>CloudFormation</button>
+        <button aria-pressed={!cloud || !card.cloudformation} onClick={() => choose(false)} aria-label="Terraform">Terraform <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>
+          <small>{vi ? 'Phổ biến, nhiều tài liệu. Chọn cái này nếu bạn chưa biết.' : 'Widely documented. Choose this if unsure.'}</small></button>
+        <button aria-pressed={cloud && card.cloudformation} disabled={!card.cloudformation} onClick={() => choose(true)} aria-label="CloudFormation">CloudFormation<small>{vi ? 'Công cụ của riêng AWS.' : 'AWS’s own tool.'}</small></button>
       </div>
       {!card.cloudformation && <small>{vi ? 'Mẫu chưa hỗ trợ' : 'Unsupported template'}</small>}
       <button className="button primary" onClick={() => send(vi ? 'Tạo code' : 'Create the code')}>
         <Icon name="code" size={16} />{vi ? 'Tạo code' : 'Create the code'}</button>
     </div>
+    <small>{vi ? 'Chỉ tạo code và sơ đồ để xem, chưa tạo gì trên AWS.' : 'Creates code and a diagram for review only. Nothing is created on AWS.'}</small>
     <details>
       <summary>{vi ? 'Xem chi tiết' : 'View details'}</summary>
-      <p>{card.reason}</p>
+
       <p>{card.region} · {card.settings.join(' · ')}</p>
       {!!defaults.length && <p>{vi ? 'MAGI chọn' : 'MAGI defaults'} · {defaults.join(' · ')}</p>}
-      {survey?.access !== 'shared' && card.notice && <p>{card.notice}</p>}
       <button className="delegate" onClick={() => {
         setEditing(true);
         if (!survey?.fields) document.getElementById('message')?.focus();

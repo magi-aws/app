@@ -223,17 +223,11 @@ def planning_reply(brief, text):
     vi = brief.get("language") == "vi"
     if 'Static website hosting' in brief.get('unsupported', []) or static_hosting(text):
         return (
-            'Với landing page chỉ gồm file tĩnh, nên cân nhắc S3 riêng tư + CloudFront (HTTPS, OAC), '
-            'phục vụ bản build dist/ của Vite/React. Không cần chọn cấu hình máy EC2 cho nhu cầu này. '
-            'Bộ sinh hiện chưa hỗ trợ đầy đủ mẫu static hosting đó; mình giữ yêu cầu và tiếp tục tư vấn, '
-            'không tự thay bằng web server. Chi phí cần tính theo dung lượng, request, traffic và gói sử dụng; '
-            'chưa có báo giá hay tài nguyên được tạo.'
+            'Trang chỉ để xem nên không cần máy EC2 chạy suốt ngày. Có thể lưu trang ở kho riêng S3 và dùng '
+            'CloudFront để mở nhanh hơn. MAGI chưa hỗ trợ viết code cho trang này.'
             if vi else
-            'For a website containing only static files, consider private S3 + CloudFront with HTTPS/OAC, '
-            'serving the Vite/React dist/ build. This workload does not require selecting an EC2 size. '
-            'The generator does not yet support that complete static hosting template. Your requirement '
-            'is retained for design guidance; an EC2 server will not be substituted. Costs depend on '
-            'storage, requests, traffic and the selected plan; no price or deployment is claimed.'
+            'A read-only page needs no always-on EC2 server. Store it in private S3 and use CloudFront '
+            'to load it faster. MAGI cannot generate this website yet.'
         )
     if 'CloudFormation output' in brief.get('unsupported', []):
         return (

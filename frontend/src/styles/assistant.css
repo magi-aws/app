@@ -121,9 +121,6 @@
 .choices summary { display: flex; gap: var(--xs); align-items: center; min-height: var(--compact); white-space: nowrap; color: var(--primary-hover); cursor: pointer; }
 .choices summary span { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .choices summary:hover { text-decoration: underline; }
-.decision { margin-top: var(--sm); color: var(--muted); font-size: var(--control); line-height: 1.6; }
-.decision summary { cursor: pointer; width: fit-content; padding-block: var(--xs); color: var(--primary); }
-.decision ul { padding-inline-start: var(--lg); margin-block: var(--xs); }
 
 .survey, .design-card { width: 100%; margin-block: auto; line-height: 1.5; }
 .survey fieldset { min-width: 0; margin: 0; border: none; padding: 0; }
@@ -132,6 +129,9 @@
 .survey h2:focus { outline: none; }
 .survey fieldset:not(:first-of-type):focus-within legend { color: var(--primary); }
 .survey fieldset:only-of-type h2 { font-size: clamp(20px, 2vw, 28px); }
+.survey > h2 { font-size: clamp(20px, 2vw, 28px); }
+.survey > label + fieldset, .survey > label ~ fieldset { margin-top: var(--xl); }
+.survey > h2 ~ fieldset:only-of-type h2 { font-size: var(--heading); }
 .survey-progress { display: flex; align-items: center; gap: var(--md); margin-bottom: var(--xl); color: var(--muted); }
 .survey progress { appearance: none; flex: 1; height: 4px; accent-color: var(--primary); }
 .survey progress::-webkit-progress-bar { background: var(--line); }
@@ -144,10 +144,7 @@
 .survey-options svg { flex: none; color: var(--primary); }
 .survey input { accent-color: var(--primary); }
 .survey input[type=text] { width: 100%; margin-top: var(--md); padding: var(--md); background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink); border-radius: var(--radius); }
-.survey-options small { color: var(--primary); margin-left: auto; }
-.survey-options label:has(small) { flex-wrap: wrap; }
 .survey-options small:empty { display: none; }
-.survey-options label small { flex-basis: 100%; margin-left: var(--xl); }
 .survey-options .starter-prompt:has(:checked), .design-format button[aria-pressed=true] { border-color: var(--primary); background: var(--accent-soft); color: var(--primary); }
 .survey-actions, .design-format { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); margin-top: var(--lg); }
 .survey-actions .primary { margin-left: auto; }
@@ -160,3 +157,34 @@
   .survey fieldset { animation: survey-in .18s ease-out; }
   @keyframes survey-in { from { opacity: 0; transform: translateY(4px); } }
 }
+.design-card { margin-block: var(--sm) 0; }
+.survey-options small, .design-format small { display: block; font-weight: normal; font-size: 12px; color: var(--muted); }
+.survey-options .default-badge, .design-format .default-badge { display: inline-block; margin-inline-start: var(--sm); width: fit-content; }
+.survey-options .quiet:nth-last-child(2) { grid-column: 1; }
+.survey-options .quiet { font-size: 13px; color: var(--muted); cursor: pointer; }
+.survey-options .starter-prompt { align-items: center; gap: var(--sm); padding: 6px 10px; }
+.survey fieldset + fieldset { margin-top: var(--md); }
+.survey fieldset p { font-size: 13px; margin-block: 4px; }
+.survey input[type=search] { color: var(--ink); background: var(--surface); border: 1px solid var(--line); padding: 4px; }
+.survey input[type=range] { width: 100%; }
+.design-format button { white-space: normal; text-align: left; }
+
+/* One card per form: plain rows and a full-width submit. */
+.survey-form { padding: var(--xl); border: 1px solid var(--line); border-radius: var(--corner); background: var(--surface); box-shadow: var(--panel-shadow); }
+.survey-form fieldset + fieldset { margin-top: var(--lg); }
+.survey-form fieldset:only-of-type h2 { font-size: var(--heading); }
+.survey-form .survey-options, .survey-form fieldset:only-of-type .survey-options { grid-template-columns: 1fr 1fr; gap: 0; margin-top: var(--sm); }
+.survey-form .survey-options label { display: flex; align-items: center; gap: var(--md); min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius); background: none; box-shadow: none; font-size: 14px; color: var(--ink); cursor: pointer; }
+.survey-form .survey-options label:hover { background: var(--accent-soft); }
+.survey-form .survey-options label:has(:checked) { background: var(--accent-soft); color: var(--ink); }
+.survey-form .survey-options label.quiet { color: var(--muted); }
+.survey-form .survey-options small { display: inline; margin-inline-start: var(--sm); font-size: 13px; }
+.survey-form .survey-options input { flex: none; width: 18px; height: 18px; margin: 0; }
+.survey-form .survey-actions .primary { order: -1; flex: 1 0 100%; justify-content: center; margin: 0; min-height: 40px; border-radius: 999px; }
+.survey-form .survey-options .starter-prompt { grid-column: 1 / -1; }
+.survey-form .survey-options .quiet:nth-last-child(2) { grid-column: auto; }
+.design-card .design-format { display: grid; align-items: stretch; grid-template-columns: 1fr 1fr; gap: var(--sm); flex: 1 0 100%; }
+.design-format button { border-radius: var(--radius); padding: var(--sm) var(--md); }
+.design-card .survey-actions .primary { flex: 1 0 100%; justify-content: center; min-height: 40px; border-radius: 999px; }
+.suggestions { display: flex; flex-flow: row wrap; gap: var(--sm); }
+.suggestions .button { width: auto; border-radius: 999px; }

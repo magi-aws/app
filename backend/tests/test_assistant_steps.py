@@ -113,7 +113,7 @@ class StepTests(unittest.TestCase):
         state = self.service.create({'text': 'Cho khách xem giờ mở cửa quán'})
         for text, expected in [
             ('moi thang ton bao nhieu vay', 'Chưa có báo giá'),
-            ('How secure is that?', 'OAC'), ('Who can see this?', 'Anyone'),
+            ('How secure is that?', 'Use HTTPS to encrypt connections'), ('Who can see this?', 'Anyone'),
             ('Có làm được không?', 'khả thi'), ('what next?', 'HTML'),
             ('Bạn làm được gì?', 'Terraform'),
         ]:

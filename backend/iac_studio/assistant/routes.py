@@ -16,6 +16,10 @@ CONTEXT_SCHEMA = {'type': 'array', 'maxItems': 3, 'items': {
 
 def _body_schema(message=False):
     properties = {'text': {'type': 'string', 'minLength': 1, 'maxLength': 8000}, 'context': CONTEXT_SCHEMA}
+    properties['answers'] = {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False,
+        'required': ['field', 'ids', 'custom', 'chosen_by_magi'], 'properties': {
+            'field': {'type': 'string'}, 'ids': {'type': 'array', 'items': {'type': 'string'}},
+            'custom': {'type': 'string'}, 'chosen_by_magi': {'type': 'boolean'}}}}
     if message:
         properties['expected_version'] = {'type': 'integer', 'minimum': 1}
     else:
@@ -49,8 +53,8 @@ async def _submit(request, action, *args):
 
 def add_assistant_routes(app: FastAPI, service):
     @app.get('/api/v1/conversations', tags=['Assistant'])
-    def list_conversations():
-        return {'conversations': service.repository.list_owned()}
+    def list_conversations(cursor: str | None = None):
+        return service.repository.list_owned(cursor, paged=True)
 
     @app.post('/api/v1/conversations', tags=['Assistant'], openapi_extra=_body_schema())
     async def create_conversation(request: Request):

@@ -36,7 +36,7 @@ test('isolated viewer, escaped messages, competing tabs and confirmed deletion',
         xml: '<mxfile><diagram><script>parent.alert(1)</script><image href="http://localhost/"/></diagram></mxfile>' }, '*');
     }));
     const second = await context.newPage();
-    await second.goto(fixture.baseURL);
+    await second.goto(page.url());
     await done(second);
     const tabs = [page, second];
     const drafts = ['What is S3?', 'What is AWS Lambda?'];

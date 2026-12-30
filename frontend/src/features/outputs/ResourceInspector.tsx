@@ -1,3 +1,4 @@
+import { Suggestions } from '../assistant/Suggestions';
 import { Controls, EditBar, type Editor } from './Configuration';
 import { Source } from './Source';
 import { navigateViewKeys } from '../../app/navigation';
@@ -9,11 +10,11 @@ import { placeName, resourceLabels } from '../../lib/words';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
 const hints: Record<string, string> = {
-  ec2: 'Amazon EC2 provides virtual servers.',
-  s3: 'Amazon S3 stores files in buckets.',
-  vpc: 'A VPC separates your network from other AWS networks.',
+  ec2: 'Amazon EC2 is a rented computer. You pay while it runs.',
+  s3: 'Amazon S3 is online file storage. Only authorized people or software can open private files.',
+  vpc: 'A VPC is your private AWS network, like an office network.',
   subnet: 'A subnet divides a network into smaller address ranges.',
-  security_group: 'A security group controls which connections a server allows.',
+  security_group: 'A security group lists who can connect to the server.',
   'Address range (IPv4 CIDR)': 'The number after / sets the size of the address range.',
   'Starting image (AMI)': 'An AMI supplies the operating system for a new server.',
   'Access tokens for server information (IMDS)': 'IMDS lets software on the server read its own AWS details.',
@@ -178,11 +179,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
           <h4>{t(label)}</h4>
           <ul>{addresses.map((address) => <li key={address}><button className="resource-link" type="button" onClick={() => onSelect(address)}>{address}</button></li>)}</ul>
         </section>)}
-        <div className="resource-questions" aria-label={t("Questions about this resource")}>
-          <span>{t("Explore this resource")}</span>
-          <button type="button" onClick={() => ask(`How is ${node.id} connected to other resources in this Terraform configuration?`)}>{t("Connections ")}<Icon name="arrow" size={12} /></button>
-          <button type="button" onClick={() => ask(`Review the security settings declared for ${node.id}. Explain what is verified and what still needs checking.`)}>{t("Security settings ")}<Icon name="arrow" size={12} /></button>
-        </div>
+        <Suggestions group={detail.type} send={ask} />
       </>}
       <EditBar editor={editor} />
     </aside>

@@ -180,8 +180,8 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       assert.equal(await inspector.locator('header code').innerText(), block.node);
       await inspector.getByRole('button', { name: 'Configuration', exact: true }).click();
     }
-    await inspector.getByRole('button', { name: 'Security settings', exact: false }).click();
-    assert.match(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), /security settings declared/);
+    assert.equal(await inspector.getByRole('button', { name: 'Security settings' }).count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI' }).inputValue(), '');
     await inspector.getByRole('button', { name: 'Ask MAGI', exact: true }).click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     assert.ok((await composer.inputValue()).includes(example.expected.selected));

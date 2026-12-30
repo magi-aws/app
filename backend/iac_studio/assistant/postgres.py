@@ -102,14 +102,7 @@ class PostgresConversationRepository(ConversationRepository):
         except (self.driver.Error, RequestError):
             raise OSError("Conversation storage is unavailable.") from None
 
-    def list_owned(self):
-        with closing(self.connect()) as db:
-            rows = db.execute(
-                """SELECT id,payload FROM assistant_conversations
-                WHERE owner_id IS NOT DISTINCT FROM ? ORDER BY sequence DESC LIMIT 20""",
-                (current_actor.get().id,),
-            ).fetchall()
-        return self._history_entries(rows)
+    activity = "coalesce(payload::jsonb->>'updated_at',payload::jsonb->>'created_at','')"
 
     def authorize_engine(self, kind, identifier):
         actor = current_actor.get()

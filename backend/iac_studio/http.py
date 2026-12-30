@@ -125,7 +125,7 @@ def create_api(*, lifespan=None, origin=None, token=None, admin=False, auth=None
         allowed = origin if incoming == origin else None
         same_origin = incoming == f'{request.url.scheme}://{request.url.netloc}'
         path = request.url.path
-        is_public = request.method == 'GET' and (path in public or path in {'/', '/unavailable.html', '/api/v1/auth/config'} or path.startswith('/assets/'))
+        is_public = request.method == 'GET' and (path in public or path in {'/', '/unavailable.html', '/api/v1/auth/config'} or path.startswith(('/assets/', '/c/')))
         actor = Actor(None, 'admin' if is_admin or not (authorization or admin_authorization or auth) else 'user')
         response = None
         if request.method == 'OPTIONS':

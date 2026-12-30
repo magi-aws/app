@@ -102,13 +102,22 @@ def pending_fields(question):
     return [field['id'] for field in question.get('fields', [question])]
 
 
-def form_inputs(draft, text):
+def form_inputs(draft, text, form=None):
     fields = draft.get('question', {}).get('fields', [])
     parts = text.split(' · ')
     if not fields:
         return
     answers = list(draft['answers'])
-    if len(parts) != len(fields):
+    if form:
+        for field, (ids, custom, default) in form.items():
+            answer = dict(question_id=field, value=custom or ids[0])
+            if default:
+                answer['default'] = True
+            answers = [a for a in answers if a['question_id'] != field] + [answer]
+        return dict(text=draft['text'], answers=answers)
+    positive = re.sub(r'\b(?:no|not|without|don.t|do not|khong)\b[^,;.]*', '', normal(text))
+    if positive != normal(text) or len(parts) != len(fields):
+        text = positive
         if '?' in text:
             return
         locations = regions_in(text)

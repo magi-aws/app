@@ -112,7 +112,7 @@ export interface ProjectInspection {
   artifacts: Record<string, string>;
 }
 
-export interface Survey { goal: string; history: string[]; next?: string; access?: string; link?: boolean; recovery?: string; region?: string; traffic?: string; missing?: string[]; fields?: string[]; defaults?: string[] }
+export interface Survey { questions?: {field: string; ids: string[]; prompt: string; example?: string}[]; noun?: string; goal: string; history: string[]; next?: string; access?: string; link?: boolean; recovery?: string; region?: string; traffic?: string; missing?: string[]; fields?: string[]; defaults?: string[] }
 export interface IntakeSnapshot {
   steps?: { survey?: Survey };
   runtime: 'langgraph'; native_checkpointer: boolean; persistence: string; path: string[];
@@ -134,7 +134,9 @@ export interface UserMemory {
   preferences: { preferred_language?: 'en' | 'vi'; preferred_regions?: string[];
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
+export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
+  suggestions?: { group: string; label: string; id: string }[];
   card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
@@ -160,17 +162,17 @@ export async function getConversation(id: string, signal: AbortSignal): Promise<
   return (await request(`/api/v1/conversations/${id}`, { signal })).json();
 }
 
-export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string): Promise<ConversationSnapshot> {
+export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string, answers?: FormAnswer[]): Promise<ConversationSnapshot> {
   return (await request('/api/v1/conversations', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': document.documentElement.lang },
-    body: JSON.stringify({ text, context, ...(runId ? { run_id: runId } : {}) }),
+    body: JSON.stringify({ text, context, answers, ...(runId ? { run_id: runId } : {}) }),
   })).json();
 }
 
-export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string): Promise<ConversationSnapshot> {
+export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string, answers?: FormAnswer[]): Promise<ConversationSnapshot> {
   return (await request(`/api/v1/conversations/${current.conversation_id}/messages`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': current.brief?.language ?? document.documentElement.lang },
-    body: JSON.stringify({ text, context, expected_version: current.version }),
+    body: JSON.stringify({ text, context, answers, expected_version: current.version }),
   })).json();
 }
 
@@ -394,8 +396,15 @@ export async function getTerraform(path: string, signal: AbortSignal): Promise<s
 }
 
 export async function listConversations(signal: AbortSignal): Promise<import('../app/run-state').RunEntry[]> {
-  const value = await (await request('/api/v1/conversations', { signal })).json();
-  return value.conversations;
+  const rows = new Map<string, import('../app/run-state').RunEntry>();
+  let cursor = '';
+  do {
+    const path = '/api/v1/conversations' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '');
+    const value = await (await request(path, { signal })).json();
+    for (const row of value.conversations) rows.set(row.id, row);
+    cursor = value.cursor;
+  } while (cursor);
+  return [...rows.values()];
 }
 
 export async function downloadArtifact(path: string) {

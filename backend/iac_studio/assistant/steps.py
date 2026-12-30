@@ -16,13 +16,13 @@ NEEDS = {
     'booking': ('dat (?:lich|cho|ban|phong|hen)|book(?:ings?| (?:a |an )?(?:table|appointments?|rooms?|slots?))|reservations?|reserve', 'đặt lịch', 'booking'),
     'payment': ('thanh toan|tra tien|payments?|pay online', 'thanh toán', 'payments'),
     'registration': ('dang ky|dang ki|registrations?|register|sign[ -]?ups?', 'đăng ký', 'registration'),
-    'orders': ('dat hang|mua hang|orders?|buy|checkout', 'đặt hàng', 'orders'),
+    'orders': ('dat banh|dat hang|mua hang|orders?|buy|checkout', 'đặt hàng', 'orders'),
     'uploads': ('gui anh|file len|tai len|upload[s]?', 'tải tệp lên', 'file uploads'),
     'saved_data': ('luu du lieu|save data|database|co so du lieu', 'lưu dữ liệu', 'saved data'),
     'contact_form': ('loi nhan|so dien thoai|leave a message|phone number|lien he|forms?|bieu mau', 'gửi liên hệ', 'contact form'),
     'internal_files': (SERVICES['private_s3'][1] + '|cho cat file', 'lưu tệp riêng', 'private files'),
     'custom_server': (SERVICES['isolated_ec2'][1] + '|wordpress|docker', 'chạy máy chủ', 'running a server'),
-    'read_only': ('xem thong tin roi di|read the information|reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
+    'read_only': ('xem menu|view the menu|browse the menu|xem thong tin roi di|read the information|reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
     'unknown': (None, 'chưa rõ nhu cầu', 'purpose still unclear'),
 }
 DYNAMIC = {'booking','registration','payment','orders','saved_data','sign_in','uploads','contact_form'}
@@ -48,7 +48,7 @@ REFERENCES = {'recent': 'cai do|phuong an do|that one|switch to that|choose that
 # profile, name, fit, limitation
 CATALOG = {
     'restricted': (None, 'IAM + SSO', ('giới hạn người xem', 'restricts viewers'), ('cần xác thực', 'requires authentication')),
-    'static': (None, 'S3 + CloudFront', ('phục vụ tệp tĩnh', 'serves static files'), ('không xử lý biểu mẫu', 'cannot process forms alone')),
+    'static': (None, 'S3 + CloudFront', ('hiển thị trang chỉ để xem', 'serves static files'), ('không xử lý biểu mẫu', 'cannot process forms alone')),
     'web_server': ('web_server', 'EC2', ('chạy ứng dụng tùy chỉnh', 'runs custom software'), ('cần quản lý máy chủ', 'requires server maintenance')),
     'dynamic': (None, 'API + database', ('xử lý yêu cầu và lưu dữ liệu', 'processes and stores submissions'), ('cần thêm phần xử lý', 'requires application logic')),
     'private_s3': ('private_s3', 'S3', ('giới hạn quyền đọc tệp', 'restricts file access'), ('không chạy ứng dụng', 'cannot run an app')),
@@ -112,7 +112,7 @@ def decide(state, brief):
     if ref == 'earlier':
         target = next((f['id'] for f in reversed(prev.get('facts', [])) if f['name'] == 'goal'), None)
     reset = bool(NEW_SCOPE.search(clean) or analysis.get('goal_change') == 'new')
-    first = survey.start(text)
+    first = survey.opening(state)
     if reset or first:
         prev = {}
     # An opening feasibility question can describe a goal, never permission to generate.
@@ -169,6 +169,10 @@ def decide(state, brief):
             include.add(key)
             exclude.discard(key)
             end = stop
+        form = state['context'].get('form', {})
+        if form and not any(row[1] for row in form.values()):
+            added = set(form.get('visitors', ([],))[0])
+            removed = set()
         denied = 'custom_server' in removed
         if first == 'files':
             added.add('internal_files')
@@ -361,8 +365,8 @@ def answer(record, run, vi):
         if choice == 'private_s3':
             private = observed.get('s3.private')
             prefix = ('Thiết kế chặn truy cập công khai. ' if vi else 'This design blocks public access. ') if private else ''
-            return prefix + ('Với S3 riêng tư, chỉ danh tính có quyền đọc mới mở được tệp. Chưa biết danh sách người dùng.' if vi else
-                             'With private S3, only authorized identities can read files. Individual readers are unknown.')
+            return prefix + ('Chỉ tài khoản AWS bạn cấp quyền mới mở được file.' if vi else
+                             'With private S3, only authorized accounts can read files.')
         if choice == 'restricted':
             return ('Chỉ nhân viên được cấp quyền sau khi đăng nhập mới nên xem được trang.' if vi else
                     'Only authorized staff should be able to view the site after signing in.')
@@ -393,8 +397,8 @@ def answer(record, run, vi):
             return prefix + ('Kiểm tra chặn truy cập công khai, quyền đọc IAM và mã hóa S3.' if vi else
                              'Check S3 public access blocking, IAM read permissions and encryption.')
         if choice == 'static':
-            return ('Giữ S3 riêng tư, chỉ cho CloudFront đọc qua OAC và dùng HTTPS.' if vi else
-                    'Keep S3 private, restrict reads to CloudFront via OAC and use HTTPS.')
+            return ('Giữ kho S3 riêng tư để khách chỉ xem được trang qua CloudFront. Dùng HTTPS để mã hoá kết nối.' if vi else
+                    'Keep S3 private so visitors can only see the site through CloudFront. Use HTTPS to encrypt connections.')
         return name + ' — ' + prefix + ('Chưa thể đảm bảo an toàn. Cần kiểm tra quyền truy cập tối thiểu, mã hóa và sao lưu.' if vi else
                          'Safety is not guaranteed. Verify least privilege, encryption and backups.')
     if topic == 'next':
@@ -464,16 +468,18 @@ def respond(state):
             return Decision('generate', task_request=survey.request(record), diagnostic='SURVEY_READY')
         if choice in ('static', 'dynamic'):
             region = REGIONS.get(data.get('region'), '')
+            if region:
+                region = f'Mình đề xuất đặt ở {region}.' if vi else f'I suggest {region}.'
             if choice == 'static':
-                detail = ('Khách chỉ xem nên dùng Amazon S3 + Amazon CloudFront, vì không cần máy chủ. '
-                          'MAGI chưa có mẫu này. Bạn có thể chuẩn bị các tệp HTML trước.' if vi else
+                detail = ('Khách chỉ xem nên có thể lưu trang ở Amazon S3 và dùng CloudFront để mở nhanh hơn. '
+                          'MAGI chưa có mẫu này, bạn có thể chuẩn bị file HTML trước.' if vi else
                           'Read-only pages can use Amazon S3 + Amazon CloudFront without a server. '
                           'MAGI has no template for this yet. Start by preparing the HTML files.')
             else:
-                detail = (f"Để hỗ trợ {record['need']['label']}, cần API và cơ sở dữ liệu. MAGI chưa có mẫu này. "
+                detail = (f"MAGI chưa có mẫu viết code cho việc {record['need']['label']}. "
                           "Hãy xác định dữ liệu cần lưu trước." if vi else
-                          f"For {record['need']['label']}, you need an API and a database. MAGI has no template "
-                          "for this yet. Start by listing the data you need to save.")
+                          f"MAGI has no template for {record['need']['label']} "
+                          "yet. Start by listing the data you need to save.")
             return reply(' '.join(filter(None, [region, detail, survey.notice(data, vi)])), 'DESIGN_ONLY')
     if kind == 'rejects':
         return reply('Bạn muốn thay đổi phần nào?' if vi else 'Which part should change?')
@@ -525,8 +531,8 @@ def respond(state):
         return reply((f'Đã ghi nhận {location} cho thiết kế ' if vi else f'I recorded {location} for ') +
                      record['choice']['label'] + '.', 'DESIGN_ONLY')
     if choice == 'static' and not CATALOG[choice][0]:
-        return reply(('Khách chỉ xem nên dùng S3 riêng tư + CloudFront (HTTPS, OAC). MAGI chưa hỗ trợ tạo mẫu này.' if vi else
-                      'For read-only pages, use private S3 + CloudFront (HTTPS, OAC). MAGI cannot generate this template yet.'), 'DESIGN_ONLY')
+        return reply(('Khách chỉ xem nên không cần máy chủ chạy suốt ngày. MAGI chưa hỗ trợ viết code cho trang dùng kho riêng S3 và CloudFront để mở trang nhanh hơn.' if vi else
+                      'Read-only pages do not need an always-on server. MAGI cannot generate the private S3 and CloudFront setup yet.'), 'DESIGN_ONLY')
     if choice == 'dynamic' and record['site'] and not CATALOG[choice][0]:
         if kind == 'confirms':
             return reply('Thiết kế đề xuất gồm đăng nhập, API kiểm tra quyền và database riêng. MAGI chưa thể tạo trọn bộ.' if vi else
@@ -536,7 +542,7 @@ def respond(state):
         if 'traffic' in record['need']['constraints'] and re.search(r'\d+', clean):
             return reply('Mình đã ghi nhận quy mô. Cần đo số người dùng đồng thời để tính tải cho API.' if vi else
                          'I recorded the audience size. Measure concurrent usage to size the API.')
-        return reply((f'Để hỗ trợ {label}, cần API, phân quyền và database. MAGI có thể tư vấn thiết kế nhưng chưa tạo đủ các phần này.' if vi else
+        return reply((f'Phần {label} cần một database để lưu dữ liệu khách và một chương trình xử lý (API). MAGI chưa viết được code cho phần này, nhưng có thể giúp bạn lên kế hoạch.' if vi else
                       f'For {label}, plan an API, authorization and database. MAGI can help design these but cannot generate them together yet.'), 'DESIGN_ONLY')
     if choice == 'static' and CATALOG[choice][0] and state['spec']['generation_requested']:
         return Decision('generate', task_request=state['spec']['request'])

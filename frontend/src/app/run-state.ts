@@ -28,7 +28,10 @@ export function useConversation(id: string | null) {
         if (current.engine_error?.code === 'ENGINE_UNAVAILABLE') timer = window.setTimeout(load, 5000);
         else if (current.busy || (current.run && isRunning(current.run.status))) timer = window.setTimeout(load, 1000);
       } catch (problem) {
-        if (!controller.signal.aborted) setFailure({ id: id!, message: errorMessage(problem), problem });
+        if (!controller.signal.aborted) {
+          if (problem instanceof ApiError && problem.status === 404) setValue(null);
+          setFailure({ id: id!, message: errorMessage(problem), problem });
+        }
       }
     }
     void load();

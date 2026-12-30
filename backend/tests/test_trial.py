@@ -57,9 +57,9 @@ class TrialTests(unittest.TestCase):
     def test_all_routes(self):
         run = 'a' * 32
         identifier = self.seed(run)
-        params = dict(conversation_id=identifier, run_id=run, project_id='b'*32, deployment_id='d'*32,
+        params = dict(chat_path=identifier + '/architecture', conversation_id=identifier, run_id=run, project_id='b'*32, deployment_id='d'*32,
                       commit='c'*40, address='aws_s3_bucket.site', revision='1', filename='main.tf', artifact='main.tf')
-        public = {'/', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
+        public = {'/', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
                   '/docs/oauth2-redirect', '/api/v1/auth/config'}
         engine = self.app.state.engine
         self.enterContext(patch.object(engine, 'get_deployment', return_value={'run_id': run}))
@@ -67,7 +67,7 @@ class TrialTests(unittest.TestCase):
         self.enterContext(patch.object(engine, 'knowledge_status', return_value={}))
         for admin, client in [(False, self.client), (True, self.admin)]:
             for route in client.app.routes:
-                path = '/assets/test.js' if route.path == '/assets' else route.path.format(**params)
+                path = '/assets/test.js' if route.path == '/assets' else route.path_format.format(**params)
                 for method in sorted(getattr(route, 'methods', ['GET', 'HEAD'])):
                     for actor in ('', 'expired', 'alice', 'admin'):
                         with self.subTest(admin=admin, method=method, route=route.path, actor=actor):

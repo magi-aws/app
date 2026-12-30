@@ -177,7 +177,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
     const page = await fixture.browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     try {
       await page.goto(fixture.baseURL);
-      const welcome = page.getByRole('heading', { name: 'What would you like to put online?', exact: true });
+      const welcome = page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true });
       await welcome.waitFor();
       const log = await page.getByRole('log', { name: 'Conversation' }).boundingBox();
       const heading = await welcome.boundingBox();

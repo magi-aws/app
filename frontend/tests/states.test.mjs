@@ -66,7 +66,7 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
   try {
     await page.goto(fixture.baseURL);
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
-    await page.getByRole('heading', { name: 'Bạn đang muốn đưa thứ gì lên mạng?' }).waitFor();
+    await page.getByRole('heading', { name: 'Kể MAGI nghe bạn cần gì' }).waitFor();
     await page.locator('.survey .delegate').click();
     const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI' });
     await input.fill('My exact draft');
@@ -86,7 +86,7 @@ test('the workspace has no admin screens, links or API, whatever the role', asyn
   const page = await fixture.browser.newPage();
   try {
     await page.goto(fixture.baseURL + '/#/observability/logs');
-    await page.getByRole('heading', { name: 'What would you like to put online?', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Observability', exact: true }).count(), 0);
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Search pages and conversations' }).fill('logs');

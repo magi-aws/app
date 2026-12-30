@@ -59,6 +59,7 @@ class ConversationRepository:
 
     def _save(self, db, state):
         actor = current_actor.get()
+        state['updated_at'] = datetime.now(timezone.utc).isoformat()
         query = 'UPDATE assistant_conversations SET version=?,payload=? WHERE id=?'
         args = [state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']]
         if actor.id:
@@ -104,12 +105,27 @@ class ConversationRepository:
             db.execute('DELETE FROM assistant_commands WHERE conversation_id=?', (identifier,))
             db.execute('DELETE FROM assistant_conversations WHERE id=?', (identifier,))
 
-    def list_owned(self):
-        actor = current_actor.get()
+    activity = "coalesce(json_extract(payload,'$.updated_at'),json_extract(payload,'$.created_at'),'')"
+
+    def list_owned(self, cursor=None, *, paged=False):
+        page = self.history_page(cursor)
+        return page if paged else page["conversations"]
+
+    def history_page(self, cursor=None):
+        owner = current_actor.get().id
+        args = [owner, owner]
+        where = '(owner_id=? OR (owner_id IS NULL AND CAST(? AS TEXT) IS NULL))'
+        if cursor:
+            stamp, _, identifier = cursor.partition('|')
+            where += f' AND ({self.activity}, id) < (?, ?)'
+            args.extend([stamp, identifier])
         with closing(self.connect()) as db:
-            rows = db.execute('SELECT id,payload FROM assistant_conversations WHERE owner_id IS ? ORDER BY rowid DESC LIMIT 20',
-                              (actor.id,)).fetchall()
-        return self._history_entries(rows)
+            rows = db.execute(f'SELECT id,payload,{self.activity} FROM assistant_conversations '
+                              f'WHERE {where} ORDER BY 3 DESC, id DESC LIMIT 21', args).fetchall()
+        page = {'conversations': self._history_entries([row[:2] for row in rows[:20]])}
+        if len(rows) > 20:
+            page['cursor'] = f'{rows[19][2]}|{rows[19][0]}'
+        return page
 
     @staticmethod
     def _history_entries(rows):

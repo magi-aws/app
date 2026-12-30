@@ -328,7 +328,7 @@ class IntentRouter:
             if "t3.micro" in clean and "t3.small" in clean:
                 return Decision(
                     "advise",
-                    "t3.small có thêm tài nguyên so với t3.micro. Chọn theo tải và ngân sách; mình giữ nguyên câu hỏi cấu hình cho tới khi bạn chọn."
+                    "t3.small có nhiều bộ nhớ hơn t3.micro. Bạn cứ cân nhắc chi phí, mình giữ nguyên câu hỏi cấu hình cho tới khi bạn chọn."
                     if vi else "t3.small has more memory than t3.micro. Choose based on workload and budget. The size question will stay open until you choose.",
                 )
             if "s3" in clean:
@@ -378,7 +378,7 @@ class IntentRouter:
                 else:
                     return Decision(
                         "advise",
-                        "Bạn muốn tạo thành phần nào từ các phương án vừa trao đổi?"
+                        "Bạn muốn tạo phần nào trước?"
                         if vi else "Which of the components we discussed would you like to create?",
                     )
             if context.get("run") and re.search(r"\b(change|doi|thay)\b", clean):

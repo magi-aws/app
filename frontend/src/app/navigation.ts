@@ -13,7 +13,8 @@ export interface Destination {
 }
 
 function readDestination(): Destination {
-  const [path, query = ''] = window.location.hash.split('?');
+  const address = location.pathname.replace(/^\/c\/[^/]+/, '#/assistant') + location.search;
+  const [path, query = ''] = (location.hash || address).split('?');
   const output = path.match(/^#\/assistant\/(architecture|terraform|checklist|cost)(\/history)?$/);
   if (!output) return {};
   return { output: output[1] as OutputView,
@@ -27,12 +28,20 @@ export function useNavigation() {
   useEffect(() => {
     const update = () => setDestination(readDestination());
     window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
+    window.addEventListener('popstate', update);
+    return () => {
+      window.removeEventListener('hashchange', update);
+      window.removeEventListener('popstate', update);
+    };
   }, []);
   function navigate(next: Destination) {
     const value = { ...destination, ...next };
     const hash = value.output ? `#/assistant/${value.output}${value.output === 'terraform' && value.codeHistory ? '/history' : ''}${value.panel === 'conversation' ? '?panel=conversation' : ''}` : '#/assistant';
-    if (window.location.hash !== hash) window.location.hash = hash;
+    const chat = location.pathname.match(/^\/c\/[^/]+/)?.[0];
+    if (chat) {
+      const path = hash.replace('#/assistant', chat);
+      if (location.pathname + location.search !== path) history.pushState(null, '', path);
+    } else if (window.location.hash !== hash) window.location.hash = hash;
     setDestination(value);
   }
   return [destination, navigate] as const;

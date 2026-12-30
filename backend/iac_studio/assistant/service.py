@@ -15,7 +15,7 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from . import design
+from . import design, forms, topics
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
 from .steps import previous_reply, summary as decision_summary
@@ -149,6 +149,7 @@ class AssistantService:
             )
         brief = from_messages(state["messages"], state.get("brief"))
         return {
+            "suggestions": topics.suggest(state, run, brief['language'] == 'vi') if not state.get('pending') else [],
             "conversation_id": state["conversation_id"],
             "version": state["version"],
             "messages": state["messages"],
@@ -180,7 +181,7 @@ class AssistantService:
     def create(self, body, key=None, *, ui_language=None):
         if (
             not isinstance(body, dict)
-            or set(body) - {"text", "run_id", "context"}
+            or set(body) - {"text", "run_id", "context", "answers"}
             or "text" not in body
         ):
             raise RequestError(
@@ -191,6 +192,8 @@ class AssistantService:
         normalized = _normalize(
             {"text": text, "context": context, "expected_run_version": 1}
         )
+        if "answers" in body:
+            forms.validate(body["answers"], {})
         seed = None
         run_id = body.get("run_id")
         if run_id:
@@ -219,6 +222,7 @@ class AssistantService:
             {
                 "text": text,
                 "context": normalized["context"],
+                **({"answers": body["answers"]} if "answers" in body else {}),
                 "expected_version": state["version"],
             },
             "initial", ui_language=ui_language,
@@ -231,7 +235,7 @@ class AssistantService:
             return self._message(identifier, body, key, budget, ui_language)
 
     def _message(self, identifier, body, key, budget, ui_language):
-        if not isinstance(body, dict) or set(body) != {
+        if not isinstance(body, dict) or set(body) - {"answers"} != {
             "text",
             "context",
             "expected_version",
@@ -251,7 +255,8 @@ class AssistantService:
             return self.get(identifier)
         state, run = self._synchronized(identifier)
         draft = state.get('draft') or {}
-        confirming = bool(design.ready(draft, state.get('brief', {})) and not body['context'] and design.confirms(body['text']))
+        form = forms.validate(body['answers'], draft) if 'answers' in body else {}
+        confirming = not form and bool(design.ready(draft, state.get('brief', {})) and not body['context'] and design.confirms(body['text']))
         if confirming and body['expected_version'] != state['version']:
             raise RequestError(409, 'STALE_CONVERSATION', 'The design changed. Review the latest card.')
         attachments = _resolve(run, body["context"]) if run else []
@@ -292,8 +297,25 @@ class AssistantService:
         scope = None
         summary = None
         prepared_receipt = None
+        vi = brief['language'] == 'vi'
         try:
-            if confirming:
+            # Resolve known questions before intake or component edit proposals.
+            topic = topics.identify(body['text']) if not form else None
+            previous = previous_brief.get('intake', {})
+            response = None
+            if topic and (draft or run or previous.get('steps', {}).get('survey')):
+                response = topics.answers({**state, 'brief': previous_brief}, run, vi).get(topic)
+            if response:
+                if previous:
+                    brief['intake'] = previous
+                    if topic == 'loss':
+                        previous['steps']['topic'] = 'version'
+                if topic == 'cancel' and draft:
+                    changes['draft'] = None
+                    brief.pop('intake', None)
+                replies = [self._reply(response)]
+                route.update(action='advise', topic=topic)
+            elif confirming:
                 if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
                     raise RequestError(409, 'ACTION_UNVERIFIED', 'Reconcile the previous generation first.')
                 command_key = f"assistant:{identifier}:{body['expected_version']}"
@@ -307,12 +329,13 @@ class AssistantService:
                 if (self.intake_graph is None or self.intake_graph.understanding is not self.understanding
                         or self.intake_graph.router is not self.router):
                     self.intake_graph = IntakeGraph(self.understanding, self.router)
-                context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile}
+                context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile, 'form': form}
                 if draft:
                     context.update(run=None, pending_question=draft.get('question'))
                 evaluated = self.intake_graph.run(body['text'], state['messages'], previous_brief, brief, context)
                 brief, understanding, decision = evaluated['brief'], evaluated['analysis'], evaluated['decision']
                 record = brief['intake']['steps']
+                vi = brief['language'] == 'vi'
                 summary = decision_summary(record)
                 state = {**state, 'brief': brief}
                 changes.update(brief=brief, draft=None)
@@ -367,20 +390,33 @@ class AssistantService:
                     schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
                     proposal = component_proposal(getattr(self.router, "model", None), body["text"],
                         {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-                if draft.get('question') and design.confirms(body['text']):
+                if draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|ừ|được|tiếp đi)[.! ]*', body['text'], re.I):
+                    changes['draft'] = draft
+                    record['missing'] = []
+                    replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'
+                                           else 'Choose a format and press Create the code.')]
+                    summary = None
+                elif not form and not regions_in(body['text']) and (draft or run or record.get('survey')) and decision.action == 'advise' and (
+                        decision.diagnostic == 'INTENT_UNCLEAR' or (decision.response or '').startswith((
+                            'Mình chưa rõ', 'Mình chưa hiểu ý', 'Bạn muốn thay đổi phần nào',
+                            'Bạn muốn xây dựng hoặc', 'Mình có thể giúp giải thích các lựa chọn AWS',
+                            'I can explain AWS options and review', 'I’m unsure which', 'Which part', 'What would you like to build or change'))):
+                    changes['draft'] = draft or None
+                    name = previous_brief.get('intake', {}).get('steps', {}).get('choice', {}).get('label')
+                    name = name or record['choice']['label']
+                    replies = [self._reply(f'Mình hiểu bạn đang làm thiết kế {name}.' if vi else f'You’re working on a {name} design.')]
+                    summary = None
+                elif draft.get('question') and design.confirms(body['text']):
                     changes['draft'] = draft
                     record.update(gap=draft['question']['id'], missing=design.pending_fields(draft['question']))
                     brief['intake']['readiness'].update(status='NEEDS_INPUT', question=draft['question'])
                     replies = [dict(role='assistant', kind='question', question=draft['question'])]
                 elif record.get('survey', {}).get('missing'):
                     changes['draft'] = None
-                    replies = []
-                elif draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|ừ|được|tiếp đi)[.! ]*', body['text'], re.I):
-                    changes['draft'] = draft
-                    record['missing'] = []
-                    replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'
-                                           else 'Choose a format and press Create the code.')]
-                    summary = None
+                    if decision.diagnostic == 'SURVEY' and previous_brief.get('intake', {}).get('steps', {}).get('survey') != record['survey']:
+                        replies = []
+                    else:
+                        replies = [self._reply(decision.response or ('Bạn chọn tiếp bên dưới nhé.' if vi else 'Continue with the form below.'))]
                 elif decision.diagnostic == 'REVIEW_EDIT':
                     fields = self.tools.engine.edit_run(run['run_id'], {'action': 'schema'})['fields']
                     scope, proposal, reply = _review_change(fields, record['edit'] or body['text'], brief['language'] == 'vi')
@@ -394,7 +430,7 @@ class AssistantService:
                     replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
                                            else "Please specify the new setting for this component.")]
                 elif (not attachments and not record['blocked'] and not brief.get('unsupported')
-                      and (inputs := design.form_inputs(draft, body['text']))):
+                      and (inputs := design.form_inputs(draft, body['text'], form))):
                     changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'])
                     route['action'] = 'prepare'
                 elif (draft and decision.diagnostic != 'SURVEY_READY' and record['turn']['kind'] not in ('asks_question', 'rejects')
@@ -468,8 +504,6 @@ class AssistantService:
                     if project:
                         changes["project"] = project
                     replies = [self._reply(reply)]
-                elif decision.diagnostic == 'SURVEY':
-                    replies = []
                 else:
                     replies = [self._reply(decision.response)]
                     if decision.diagnostic in ('VISITOR_NEED', 'CONTEXT') and (card := evaluated['readiness'].get('question')):
@@ -517,6 +551,17 @@ class AssistantService:
                     else:
                         reply['text'] = (f'Với yêu cầu “{body["text"][:90]}”, mình chưa có thông tin mới.' if brief['language'] == 'vi'
                                          else f'I have no new information about “{body["text"][:90]}”.')
+        if brief.get('intake'):
+            steps = brief['intake'].get('steps', {})
+            scores = steps.get('survey', {}).get('scores', {})
+            route['scores'] = {'questions': scores, 'chips': {
+                row['group'] + '.' + row['id']: row['parts']
+                for row in topics.suggest({**state, **changes, 'messages': state['messages'] + replies}, run, vi)}}
+            steps['scores'] = route['scores']
+            if form:
+                route['unknown'] = [key for key, (ids, _, chosen) in form.items() if chosen or ids == ['unknown']]
+            if body['text'] in ('Bỏ qua, để mình gõ', "Skip, I'll type"):
+                route['skipped'] = previous_brief.get('intake', {}).get('steps', {}).get('missing', [])
         route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
         if prepared_receipt:
             accepted_id = changes.get('active_run_id')

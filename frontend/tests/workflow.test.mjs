@@ -26,7 +26,7 @@ test('keep separate message drafts when switching conversations and starting a n
         id: conversation.conversation_id, prompt: prompts[index], kind: 'conversation', status: 'READY',
       })),
     })), { conversations, prompts });
-    await page.goto(baseURL);
+    await page.goto(baseURL + '/c/' + conversations[0].conversation_id);
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     const history = page.getByRole('navigation', { name: 'Chat history' });
     await composer.fill('Draft for the compute conversation');
@@ -133,9 +133,9 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
       }
     });
     await page.goto(baseURL);
-    assert.equal(await page.title(), 'MAGI');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-    await page.getByRole('heading', { name: 'What would you like to put online?' }).waitFor();
+    await page.getByRole('heading', { name: 'Tell MAGI what you need' }).waitFor();
+    assert.match(await page.title(), /^MAGI · /);
     await page.locator('.survey .delegate').click();
 
     // Hold the first request long enough to verify the in-chat activity indicator.
@@ -416,7 +416,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await page.getByRole('alert').filter({ hasText: 'Please remove any passwords or API keys' }).waitFor();
     await send('AWS', 'Bạn muốn xây dựng');
     await send('Create a private S3 bucket', 'Which AWS region should I use?');
-    await send('S3 la gi?', 'Amazon S3 lưu trữ');
+    await send('S3 la gi?', 'Kho lưu file trên mạng của AWS');
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();

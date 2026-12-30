@@ -23,7 +23,7 @@ def language(text, previous="en"):
     if re.search(r"\b(?:(?:reply|respond|answer|switch) (?:in |to )?vietnamese|tra loi (?:bang )?tieng viet)\b", clean):
         return "vi"
     if re.search(r"[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]", unicodedata.normalize("NFC", text.casefold())) or re.search(
-        r"\b(?:toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
+        r"\b(?:tiem banh|da nang|thang ton|giu nhu cu|kho luu|toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
         r"xin chao|la gi|the nao|khac nhau|giai thich|tai sao|nen chon|chi phi|bao nhieu|"
         r"khu vuc|o dau|cho biet|rieng tu|cong khai|tiep tuc|thay doi|so sanh|chuan bi|su dung|sinh|bat versioning|mot bucket|chon|ung dung|trang web|"
         r"kho chua|dat lich|thanh toan|dang ky|nhan vien|gio mo cua|moi thang|chia se|may chu|lam|cai|dung|duoc|nha|voi|gium|vay|roi|nhung)\b", clean

@@ -29,15 +29,15 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
     await page.keyboard.press('3');
-    await option('Đồng nghiệp').waitFor();
+    await option('Nhóm hoặc đồng nghiệp').waitFor();
     await shot('files');
-    await option('Đồng nghiệp').click();
+    await option('Nhóm hoặc đồng nghiệp').click();
     await page.reload();
-    await page.getByRole('radio', { name: 'Đồng nghiệp' }).waitFor();
-    assert.ok(await page.getByRole('radio', { name: 'Đồng nghiệp' }).isChecked());
+    await page.getByRole('radio', { name: 'Nhóm hoặc đồng nghiệp' }).waitFor();
+    assert.ok(await page.getByRole('radio', { name: 'Nhóm hoặc đồng nghiệp' }).isChecked());
     await button('Gửi câu trả lời').click();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'survey-recovery');
-    await option('Hơi phiền').click();
+    await option('Có, cần lấy lại được').click();
     await option('Nhật Bản').click();
     await button('Gửi câu trả lời').click();
     await button('Tạo code').waitFor();
@@ -48,8 +48,8 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await page.locator('.design-card summary').click();
     await shot('details');
     await button('Sửa').click();
-    assert.ok(await page.getByRole('radio', { name: 'Đồng nghiệp' }).isChecked());
-    await option('Không sao, làm lại được').click();
+    assert.ok(await page.getByRole('radio', { name: 'Nhóm hoặc đồng nghiệp' }).isChecked());
+    await option('Không cần').click();
     await button('Gửi câu trả lời').click();
     await button('Tạo code').waitFor();
     await page.locator('.design-card summary').click();
@@ -61,18 +61,18 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await page.locator('.source:visible').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
     await shot('cloudformation');
     await page.locator('.new-run').click();
-    await button('Mới có ý tưởng thôi').click();
+    await button('Mình chưa chắc').click();
     await shot('idea');
     await button('Quay lại').click();
-    await button('Máy chủ để tự cài phần mềm').click();
+    await button('Máy chủ riêng').click();
     await shot('server');
     await button('Quay lại').click();
-    await button('App hoặc cửa hàng online').click();
+    await button('Web hoặc app có chức năng').click();
     await shot('visitors');
-    await option('Có tài khoản riêng').click();
-    await option('Hơi phiền').waitFor();
+    await option('Đăng ký tài khoản').click();
+    assert.equal(await page.locator('input[name=recovery]').count(), 0);
+    assert.ok(await page.getByRole('checkbox', { name: /Đăng ký tài khoản/ }).isChecked());
     await shot('dependent');
-    await option('Hơi phiền').click();
     await option('Nhật Bản').click();
     await button('Gửi câu trả lời').click();
     await page.getByText(/chưa có mẫu/).first().waitFor();
@@ -97,20 +97,20 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
     await english.getByText('Other', { exact: true }).click();
     await english.locator('.survey input[type=text]').fill('Tokyo');
     await capture(english, theme + '-other');
-    await english.getByText('Continue', { exact: true }).click();
+    await english.getByText('Submit answers', { exact: true }).click();
     await english.locator('.design-card').waitFor();
     await capture(english, theme + '-summary-en');
     await english.close();
   }
-  for (const [width, goal] of [[390, 'Mới có ý tưởng thôi'], [820, 'App hoặc cửa hàng online'],
-    [1152, 'Máy chủ để tự cài phần mềm']]) {
+  for (const [width, goal] of [[390, 'Mình chưa chắc'], [820, 'Web hoặc app có chức năng'],
+    [1152, 'Máy chủ riêng']]) {
     const other = await open(width, 'dark');
     await other.getByRole('button', { name: goal, exact: true }).click();
     await other.locator('.survey:not(.chat-empty)').waitFor();
     if (width === 1152) {
-      await other.getByText('Hơi phiền', { exact: true }).click();
+      assert.equal(await other.locator('input[name=recovery]').count(), 0);
       await other.getByText('Nhật Bản', { exact: true }).click();
-      await other.getByText('Vài chục', { exact: true }).waitFor();
+      await other.getByText('Vài chục người', { exact: true }).waitFor();
     }
     await capture(other, 'responsive-' + width);
     await other.close();

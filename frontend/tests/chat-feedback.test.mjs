@@ -34,7 +34,7 @@ test('send immediately clears the composer and displays one pending message befo
       assert.equal(await composer.inputValue(), '');
       assert.equal(await page.locator('.user-turn .message-body').innerText(), text);
       await page.locator('.working').getByText('Preparing a reply…', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('heading', { name: 'What would you like to put online?', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: 'Tell MAGI what you need', exact: true }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
       await page.screenshot({ path: `/tmp/magi-chat-pending-${width}.png` });

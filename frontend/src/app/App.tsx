@@ -1,3 +1,5 @@
+import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
+import type { FormAnswer } from '../lib/api';
 import { DesignCard, StartSurvey, surveySummary } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
@@ -29,7 +31,19 @@ function AssistantWorkspace() {
   const { t, language } = useI18n();
   const { user } = useAuth();
   const historyKey = user ? STORAGE_KEY + '.' + user.id : STORAGE_KEY;
-  const [history, setHistory] = useState(() => readHistory(historyKey));
+  const addressId = () => location.pathname.match(/^\/c\/([^/]+)/)?.[1] ?? null;
+  const [history, setHistory] = useState(() => {
+    const saved = readHistory(historyKey);
+    const runs = saved.runs.filter(row => row.kind !== 'conversation');
+    const legacyLink = location.hash.startsWith('#/assistant') || location.search === '?demo=console';
+    const active = legacyLink || runs.some(row => row.id === saved.active) ? saved.active : null;
+    return { active: addressId() ?? active, runs };
+  });
+  useEffect(() => {
+    const restore = () => setHistory(current => location.hash ? current : ({ ...current, active: addressId() }));
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
   const [message, setMessage] = useState<string | ApiError>('');
   const connection = useBackendConnection();
   const [busy, setBusy] = useState(false);
@@ -63,7 +77,8 @@ function AssistantWorkspace() {
   const activeMutation = useRef(false);
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
-  const entry = history.runs.find((run) => run.id === history.active);
+  const entry = history.runs.find((run) => run.id === history.active) ?? (history.active
+    ? { id: history.active, kind: 'conversation', prompt: '' } : undefined);
   const legacy = useRun(entry?.kind !== 'conversation' ? history.active : null);
   const assistant = useConversation(entry?.kind === 'conversation' ? history.active : null);
   const conversation = assistant.conversation;
@@ -142,14 +157,22 @@ function AssistantWorkspace() {
   }, [history, historyKey]);
 
   useEffect(() => {
-    if (!user || !connection.available) return;
-    const controller = new AbortController();
-    void listConversations(controller.signal).then((runs) => {
-      if (!controller.signal.aborted) setHistory((current) => ({ ...current,
-        runs: [...current.runs, ...runs.filter((item) => !current.runs.some((saved) => saved.id === item.id))].slice(0, 20),
-      }));
-    }).catch(() => { /* Existing chats remain available; readiness handles connection errors. */ });
-    return () => controller.abort();
+    if (!connection.available) return;
+    let controller: AbortController;
+    function refresh() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void listConversations(signal).then(runs => {
+        if (signal.aborted) return;
+        if (addressId() && !runs.some(row => row.id === addressId())) assistant.reload();
+        setHistory(current => ({ ...current, runs: [...runs,
+          ...current.runs.filter(row => row.kind !== 'conversation' && !runs.some(item => item.id === row.id))] }));
+      }).catch(() => { /* Keep the current list on connection errors. */ });
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { controller.abort(); window.removeEventListener('focus', refresh); };
   }, [user?.id, connection.available]);
 
   useEffect(() => {
@@ -173,6 +196,7 @@ function AssistantWorkspace() {
     if (!conversation) return;
     try {
       await deleteConversation(conversation.conversation_id);
+      try { localStorage.removeItem('magi.events.' + conversation.conversation_id); } catch { /* Optional. */ }
       selectRun(null);
       setHistory(current => ({ ...current, runs: current.runs.filter(item => item.id !== conversation.conversation_id) }));
     } catch (problem) {
@@ -185,7 +209,9 @@ function AssistantWorkspace() {
   }
 
   function selectRun(id: string | null) {
-    showConversation();
+    const saved = history.runs.find(row => row.id === id);
+    window.history.pushState(null, '', id && saved?.kind === 'conversation' ? '/c/' + id : '/');
+    window.dispatchEvent(new Event('hashchange'));
     setSkipped(false);
     if (!id) {
       clearSurvey();
@@ -232,7 +258,7 @@ function AssistantWorkspace() {
     if (result.proposal) navigate({ ...destination, panel: 'workspace', output: 'architecture' });
   }
 
-  async function send(text: string) {
+  async function send(text: string, answers?: FormAnswer[], context = attachments) {
     if (!connection.available || activeMutation.current) return;
     if (conversation?.card && !conversation.card.cloudformation) choose(false);
     if (/^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
@@ -242,30 +268,33 @@ function AssistantWorkspace() {
       return;
     }
     const scope = draftKey;
-    const sent: Draft = { text, attachments: [...attachments] };
+    const sent: Draft = { text, attachments: [...context] };
     setOutgoing({ scope, before: turns.length, draft: sent });
-    setDrafts(current => ({ ...current, [scope]: emptyDraft }));
+    if (context === attachments) setDrafts(current => ({ ...current, [scope]: emptyDraft }));
     let succeeded = false;
     try {
       if (conversation) {
-        const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, attachments]);
-        const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
+        const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, context, answers]);
+        const result = await submit(signature, (key) => sendConversationMessage(conversation, text, context, key, answers));
         if (result) {
           succeeded = true;
+          setHistory(current => ({ ...current, runs: [...current.runs].sort((a, b) =>
+            Number(b.id === result.conversation_id) - Number(a.id === result.conversation_id)) }));
           assistant.accept(result); reviewProposal(result);
           assistant.reload();
         }
         return;
       }
-      const result = await submit(JSON.stringify([text, snapshot?.run_id, attachments]),
-        (key) => createConversation(text, attachments, key, snapshot?.run_id));
+      const result = await submit(JSON.stringify([text, snapshot?.run_id, context, answers]),
+        (key) => createConversation(text, context, key, snapshot?.run_id, answers));
       if (!result) return;
       succeeded = true;
       clearSurvey();
+      window.history.replaceState(null, '', '/c/' + result.conversation_id);
       setHistory((current) => ({
         active: result.conversation_id,
         runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? surveySummary(text), status: result.run?.status ?? 'READY', kind: 'conversation' as const },
-          ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
+          ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)],
       }));
       assistant.accept(result); reviewProposal(result);
     } finally {
@@ -291,6 +320,11 @@ function AssistantWorkspace() {
 
   function askResource(reference: ContextRef, question: string) {
     if (busy || processing || !followUp) return;
+    if (conversation?.suggestions?.some(row => row.label === question)) {
+      void send(question, undefined, [reference]);
+      setMobilePanel('conversation');
+      return;
+    }
     // Each suggested question must resolve against its own selected resource.
     updateDraft(() => ({ text: question, attachments: [reference] }));
     setFocusVersion((version) => version + 1);
@@ -331,6 +365,7 @@ function AssistantWorkspace() {
           onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>)}
         {!serviceGate && !connection.available && <ServiceState variant="banner" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt} onRetry={connection.retry} />}
+        <SuggestionContext.Provider value={busy || processing || error || questionId || survey?.next ? null : conversation}>
         <main className="workspace" data-panel={hasResult ? mobilePanel : 'conversation'} data-output={destination.output ?? 'architecture'} hidden={serviceGate}>
           {hasResult && <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
@@ -373,6 +408,7 @@ function AssistantWorkspace() {
                 storageKey={draftKey} send={send} />}
               {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
                 send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
+              <Suggestions group="chat" send={label => void send(label, undefined, [])} />
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
@@ -394,7 +430,9 @@ function AssistantWorkspace() {
               <p>{translate(errorMessage(new ApiError(503, conversation.engine_error.code, '')), conversation.brief?.language ?? language)}</p>
               <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>
             </div>}
-            {error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
+            {error && loadProblem instanceof ApiError && [404, 422].includes(loadProblem.status)
+              ? <p role="alert">{language === 'vi' ? 'Không tìm thấy đoạn chat này' : 'Chat not found'} <button onClick={() => selectRun(null)}>{t('New chat')}</button></p>
+              : error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
             {!onboarding && <Composer key={draftKey} onSend={send}
               waiting={!!questionId} followUp={followUp} busy={busy} processing={processing || !!error}
               unavailable={!connection.available} text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
@@ -419,7 +457,7 @@ function AssistantWorkspace() {
             /></OutputFormat.Provider>
           </section>}
           </div>
-        </main>
+        </main></SuggestionContext.Provider>
       </div>
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
       <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>

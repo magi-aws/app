@@ -51,6 +51,10 @@ class AssistantTests(unittest.TestCase):
                         continue
                     run = state['run']
                     if expected == 'website_need':
+                        if text == 'I need a website for my bakery':
+                            self.assertIsNone(run)
+                            self.assertEqual(['visitors', 'region'], state['intake']['steps']['survey']['missing'])
+                            continue
                         self.assertIsNone(run)
                         self.assertEqual(expected, state['messages'][-1]['question']['id'])
                         continue

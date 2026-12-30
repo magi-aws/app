@@ -1,6 +1,8 @@
 """Everyday answers enrich the same sourced record as free-form messages."""
 import re
 
+from . import packs
+from .workloads import static_hosting
 from .brief import regions_in
 from .text import normal
 
@@ -12,8 +14,9 @@ START = {
     'idea': ('Mới có ý tưởng thôi', 'Just an idea so far'),
 }
 REGIONS = {
-    'ap-southeast-1': 'viet nam|vietnam|dong nam a|southeast asia',
+    'ap-southeast-1': 'da nang|ha noi|sai gon|ho chi minh|viet nam|vietnam|dong nam a|southeast asia',
     'ap-northeast-1': 'nhat(?: ban)?|japan',
+    'us-east-1': 'my|hoa ky|usa|united states|america',
     'eu-central-1': 'chau au|europe',
 }
 RECOVERY = {
@@ -40,7 +43,8 @@ def start(text):
 def details(text):
     clean = normal(text)
     data = {}
-    if region := find(REGIONS, clean) or next(iter(regions_in(text)), None):
+    place = clean if 'Mỹ' in text or clean == 'my' or ' o my' in clean else re.sub(r'\bmy\b', '', clean)
+    if region := find(REGIONS, place) or next(iter(regions_in(text)), None):
         data['region'] = region
     if clean in ('noi khac', 'somewhere else'):
         data['region'] = 'other'
@@ -60,7 +64,8 @@ def details(text):
 def collect(state, record, previous):
     text = state['text']
     clean = normal(text)
-    first = start(text)
+    first = opening(state)
+    form = state['context'].get('form', {})
     old = previous.get('survey')
     if state['context'].get('run') or state['context'].get('attachments'):
         return
@@ -68,11 +73,19 @@ def collect(state, record, previous):
         return
     if clean in ('bo qua, de minh go', "skip, i'll type"):
         return
-    answers = {} if record['turn']['kind'] == 'asks_question' else details(text.partition(' · ')[2] if first else text)
+    answers = {} if record['turn']['kind'] == 'asks_question' else details(text.partition(' · ')[2] if first and ' · ' in text else text)
+    if form:
+        answers = {}
+        for field, (ids, custom, default) in form.items():
+            if custom:
+                answers.update(details(custom))
+            elif field not in ('start', 'visitors'):
+                answers[field] = 'shared' if ids[0] == 'link' else ids[0]
     data = dict(old or {})
     history = list(data.get('history', []))
     if first:
-        data = dict(goal=first)
+        pack, _, noun = packs.identify(text)
+        data = dict(goal=first, pack=pack, noun=noun if not form else '', legacy=bool(start(text) and not form))
         history = []
     elif record['turn']['kind'] in ('asks_question', 'confirms', 'small_talk'):
         record.update(survey=data, missing=data.get('missing', []))
@@ -85,13 +98,16 @@ def collect(state, record, previous):
     defaults = dict(data.get('chosen', {}))
     for field in answers:
         defaults.pop(field, None)
-    for part in text.split(' · '):
+    for field, (ids, _, default) in form.items():
+        if default:
+            defaults[field] = ids[0]
+    for part in ([] if form else text.split(' · ')):
         if re.search(r'\(MAGI (?:chọn|default)\)$', part):
             for field in details(part):
                 defaults[field] = part.split(' (MAGI')[0]
     data.update(answers, history=history, chosen=defaults, defaults=list(defaults.values()))
     if 'access' in answers:
-        data['link'] = 'link' in clean
+        data['link'] = 'link' in form['access'][0] if form.get('access') else 'link' in clean
     record['survey'] = data
     record['understood'] = True
     if first == 'idea' and ' · ' not in text:
@@ -112,16 +128,25 @@ def collect(state, record, previous):
     else:
         record.pop('survey')
         return
-    locations = set(regions_in(text)) | {key for key, pattern in REGIONS.items() if find({key: pattern}, clean)}
-    for field, options in [('traffic', TRAFFIC), ('recovery', RECOVERY)]:
-        values = {find(options, normal(part)) for part in text.split(' · ')} - {None}
-        if len(values) > 1:
-            data.pop(field, None)
-    if len(locations) > 1:
-        data.pop('region', None)
-    if re.search(r'\b(private|rieng tu|only me|just me|chi minh toi)\b', clean) and re.search(r'\b(public|shared|cong khai|link|dong nghiep|colleagues)\b', clean):
-        data.pop('access', None)
+    # Only the file template can act on a recovery choice. Keep old forms resumable.
+    if not data.get('legacy', True) and choice in ('dynamic', 'web_server'):
+        fields.remove('recovery')
+    if not form:
+        locations = set(regions_in(text)) | {key for key, pattern in REGIONS.items() if find({key: pattern}, clean) and (key != 'us-east-1' or answers.get('region') == key and 'my' in clean)}
+        for field, options in [('traffic', TRAFFIC), ('recovery', RECOVERY)]:
+            values = {find(options, normal(part)) for part in text.split(' · ')} - {None}
+            if len(values) > 1:
+                data.pop(field, None)
+        if len(locations) > 1:
+            data.pop('region', None)
+        if re.search(r'\b(private|rieng tu|only me|just me|chi minh toi)\b', clean) and re.search(r'\b(public|shared|cong khai|link|dong nghiep|colleagues)\b', clean):
+            data.pop('access', None)
     missing = [field for field in fields if field not in data]
+    ranked = packs.questions(missing, state['messages'], data.get('pack', 'neutral'),
+                             vi=state['brief']['language'] == 'vi', noun=data.get('noun'), files=data['goal'] == 'files')
+    data['questions'] = ranked
+    data['scores'] = {row['field']: row['parts'] for row in ranked}
+    missing = [row['field'] for row in ranked]
     data.update(missing=missing, next=next(iter(missing), None), fields=fields)
     record['missing'] = missing
     if missing:
@@ -153,3 +178,17 @@ def request(record):
     if size == 'unknown':
         size = 't3.micro'
     return f'Create a website server. Application: self-installed software. {region} {size}'
+
+
+def opening(state):
+    text = state['text']
+    form = state['context'].get('form', {})
+    if form:
+        return form['start'][0][0] if 'start' in form else None
+    if start(text):
+        return start(text)
+    clean = normal(text)
+    if static_hosting(text) or re.search(r'\b(?:s3|ec2|vpc|wordpress|docker|tren may chu|giup minh mot may chu rieng|server for|kho tep)\b', clean):
+        return None
+    if not state['previous_brief'].get('intake') and not state['context'].get('run') and '?' not in text:
+        return packs.identify(text)[1]
