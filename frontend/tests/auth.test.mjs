@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, startBrowserFixture, openSettings } from './support/browser-fixture.mjs';
 let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
@@ -96,9 +96,8 @@ test('registration, validation, forgot password, login, session headers and logo
     await authorized;
     await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
-    assert.equal(await page.locator('.sidebar-account .sidebar-nav-label').textContent(), user.email);
-    await page.locator('[popovertarget=settings]').click();
-    await page.getByRole('button', { name: 'Account', exact: true }).filter({ visible: true }).click();
+    assert.equal(await page.locator('.sidebar-account').last().locator('.sidebar-nav-label').textContent(), user.email);
+    await openSettings(page);
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByRole('heading', { name: 'Sign in to your account' }).waitFor();
     assert.equal(await page.locator('.layout').count(), 0);

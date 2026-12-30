@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { translate, useI18n, type Translate } from '../../lib/i18n';
-import type { ChatMessage, ContextRef, Status } from '../../lib/api';
+import type { ChatMessage, ContextRef, Status, Thinking } from '../../lib/api';
 import { attachmentLabel, messageCopy } from '../../lib/copy';
 import { Icon } from '../../components/Icon';
 import { BrandMark } from '../../components/BrandMark';
@@ -103,6 +103,7 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
+        {assistant && message.thinking && <Thought value={message.thinking} reply={reply} />}
         {assistant && message.overview?.map(line => <p key={line}>{line}</p>)}
         {answers ? <dl className="message-body answered">{answers.map((row, index) => <div key={index}>
           {row.question && <dt>{row.question}</dt>}<dd>{row.answer}</dd></div>)}</dl>
@@ -125,3 +126,19 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
   );
 }
 
+
+function Thought({ value, reply }: { value: Thinking; reply: Translate }) {
+  return <details className="thought">
+    <summary>{reply('How I chose')}<Icon name="chevron" size={14} /></summary>
+    <dl>
+      <div><dt>{reply('Goal')}</dt><dd>{value.goal}</dd></div>
+      {value.known.length > 0 && <div><dt>{reply('Known')}</dt><dd><ul>{value.known.map(row =>
+        <li key={row.text}>{row.text}{row.assumed && <em>{reply('Assumed')}</em>}</li>)}</ul></dd></div>}
+      {value.needs.length > 0 && <div><dt>{reply('Needs')}</dt><dd><ul>{value.needs.map(row =>
+        <li key={row.name}><strong>{row.name}</strong> {row.why}</li>)}</ul></dd></div>}
+      {value.options.length > 0 && <div><dt>{reply(value.options.length > 1 ? 'Compared' : 'Chosen')}</dt><dd><ul>{value.options.map(row =>
+        <li key={row.name}><strong>{row.name}</strong> {row.why}</li>)}</ul></dd></div>}
+      {value.missing.length > 0 && <div><dt>{reply('Missing')}</dt><dd>{value.missing.join(', ')}</dd></div>}
+    </dl>
+  </details>;
+}

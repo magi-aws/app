@@ -14,10 +14,10 @@ export function statusLabel(status?: Status) {
   return 'In progress';
 }
 
-export function Sidebar({ history, busy, open, onClose, onSelect, account, onAccount, collapsed, onCollapse, onSearch, onRename, onDelete }: {
+export function Sidebar({ history, busy, open, onClose, onSelect, account, onAccount, onGuide, collapsed, onCollapse, onSearch, onRename, onDelete }: {
   history: History; busy: boolean; open: boolean; onClose: () => void;
   onSelect: (id: string | null) => void;
-  account?: string; onAccount: () => void;
+  account?: string; onAccount: () => void; onGuide: () => void;
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
   onRename: (id: string, title: string) => Promise<void>; onDelete: (id: string) => void;
 }) {
@@ -76,8 +76,9 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, onAcc
       onFocus={() => { if (collapsed && innerWidth > 1050) setPeeking(true); }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) setPeeking(false); }}
       role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}>
-      <div className="brand"><span className="brand-mark"><BrandMark size={34} /></span>
-        <strong className="brand-copy">MAGI</strong>
+      <div className="brand">{account
+        ? <a className="brand-home" href="/home" title={t("Home page")} aria-label={t("Home page")}><span className="brand-mark"><BrandMark size={34} /></span><strong className="brand-copy">MAGI</strong></a>
+        : <><span className="brand-mark"><BrandMark size={34} /></span><strong className="brand-copy">MAGI</strong></>}
         <button type="button" className="icon-button sidebar-collapse" aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
           title={t("Toggle sidebar (t s)")} onClick={onCollapse}><Icon name="sidebar" size={18} /></button>
         <button type="button" className="icon-button sidebar-close" aria-label={t("Close navigation")} onClick={onClose}><Icon name="close" /></button>
@@ -114,8 +115,12 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, onAcc
             </div>)}
         </section>)}
       </nav>
-      {account && <div className="sidebar-bottom"><button type="button" className="sidebar-account" title={account} aria-label={t("Account")} onClick={onAccount}>
-        <span className="profile-initial" aria-hidden="true">{account[0].toUpperCase()}</span><span className="sidebar-nav-label">{account}</span></button></div>}
+      <div className="sidebar-bottom">
+        <button type="button" className="sidebar-account" title={t("How to use")} aria-label={t("How to use")} onClick={onGuide}>
+          <Icon name="help" size={18} /><span className="sidebar-nav-label">{t("How to use")}</span></button>
+        <button type="button" className="sidebar-account" title={account ?? t("Settings")} aria-label={t(account ? "Account" : "Settings")} onClick={onAccount}>
+          {account ? <span className="profile-initial" aria-hidden="true">{account[0].toUpperCase()}</span> : <Icon name="settings" size={18} />}
+          <span className="sidebar-nav-label">{account ?? t("Settings")}</span></button></div>
       <div ref={menu} popover="auto" className="chat-menu" role="group" aria-label={t("Chat options")}>
         <button type="button" onClick={() => { menu.current?.hidePopover(); setEditing(menuFor?.id ?? null); }}><Icon name="pencil" size={16} />{t("Rename")}</button>
         <button type="button" className="danger" onClick={() => { menu.current?.hidePopover(); if (menuFor) onDelete(menuFor.id); }}><Icon name="trash" size={16} />{t("Delete")}</button>

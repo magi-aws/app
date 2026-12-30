@@ -1,3 +1,4 @@
+import { openSettings } from './support/browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
@@ -45,7 +46,8 @@ test('collapsed sidebar persists and peeks on hover or keyboard focus without mo
     await page.mouse.move(1000, 100);
     await waitCollapsed(page, true);
     const sidebar = page.getByRole('complementary', { name: 'Recent chats' });
-    assert.equal(await sidebar.locator(".sidebar-account").count(), 0);
+    assert.deepEqual(await sidebar.locator(".sidebar-account").evaluateAll(rows => rows.map(row => row.ariaLabel || row.title)), ['How to use', 'Settings']);
+    assert.equal(await sidebar.locator(".sidebar-account .sidebar-nav-label").first().isVisible(), false);
     assert.equal(await sidebar.locator(".brand-copy").textContent(), "MAGI");
     await page.waitForFunction(() => !document.querySelector('.sidebar').classList.contains('is-peeking'));
     assert.ok((await sidebar.boundingBox()).width < 90);
@@ -145,9 +147,9 @@ test('the start page shows no empty result tabs', async () => {
     assert.ok((await composer.boundingBox()).height > initial);
     await composer.clear();
     assert.equal((await composer.boundingBox()).height, initial);
-    const settings = page.getByRole('button', { name: 'Settings' });
+    const settings = page.getByRole('button', { name: 'Chat options', exact: true });
     await settings.press('Enter');
-    await page.getByRole('button', { name: 'Open quick guide' }).waitFor();
+    await page.getByRole('button', { name: 'Conversation context' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await settings.evaluate(button => button === document.activeElement), true);
   } finally { await page.close(); }
@@ -252,15 +254,15 @@ test('chat divider remembers its size and collapsing preserves the draft', async
     assert.equal(await chat.isVisible(), false);
     await toggle.click();
     assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
-    await page.locator('[popovertarget=settings]').click();
+    await openSettings(page);
     const appearance = page.getByRole('group', { name: 'Appearance' });
     await appearance.getByRole('button', { pressed: true }).press('d');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     await page.keyboard.press('Home');
     assert.equal(await appearance.getByRole('button', { name: 'System theme' }).evaluate(el => el === document.activeElement), true);
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#settings').isVisible(), false);
+    await page.getByRole('button', { name: 'Back to chat' }).click();
+    assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   } finally { await page.close(); }
 });

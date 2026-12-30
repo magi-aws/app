@@ -5,10 +5,9 @@ import { AppQuestions } from '../features/assistant/AppQuestions';
 import { DesignCard, StartSurvey, answeredQuestions } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
-import { ThemePicker } from './theme';
 import { Composer, Turn, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
-import { ChatLanguage, LanguagePicker, translate, useI18n } from '../lib/i18n';
+import { ChatLanguage, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountPage } from '../features/auth/AccountPage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -42,11 +41,13 @@ function AssistantWorkspace() {
     const active = legacyLink || runs.some(row => row.id === saved.active) ? saved.active : null;
     return { active: addressId() ?? active, runs };
   });
+  // The address the settings page was opened from: going back there keeps what was on screen.
+  const beforeAccount = useRef<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(location.pathname === '/account');
   useEffect(() => {
     const restore = () => {
       setAccountOpen(location.pathname === '/account');
-      setHistory(current => location.hash || location.pathname === '/account' ? current : ({ ...current, active: addressId() }));
+      setHistory(current => location.hash || location.pathname === '/account' || location.pathname === beforeAccount.current ? current : ({ ...current, active: addressId() }));
     };
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
@@ -245,11 +246,21 @@ function AssistantWorkspace() {
   function openAccount() {
     settings.current?.hidePopover();
     setNavigationOpen(false);
-    if (location.pathname !== '/account') window.history.pushState(null, '', '/account');
+    if (location.pathname !== '/account') {
+      beforeAccount.current = location.pathname;
+      window.history.pushState(null, '', '/account');
+    }
     setAccountOpen(true);
   }
 
+  function closeAccount() {
+    if (beforeAccount.current === null) return selectRun(history.active);
+    window.history.pushState(null, '', beforeAccount.current);
+    setAccountOpen(false);
+  }
+
   function selectRun(id: string | null) {
+    beforeAccount.current = null;
     setAccountOpen(false);
     const saved = history.runs.find(row => row.id === id);
     window.history.pushState(null, '', id && saved?.kind === 'conversation' ? '/c/' + id : '/');
@@ -395,16 +406,16 @@ function AssistantWorkspace() {
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        account={user?.email} onAccount={openAccount}
+        account={user?.email} onAccount={openAccount} onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
         onRename={renameChat} onDelete={askToDelete} />
 
-      {accountOpen && user && <div className="shell">
+      {accountOpen && <div className="shell">
         <button type="button" className="icon-button menu-toggle account-menu-toggle" aria-label={t("Open navigation")} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
-        <AccountPage chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={() => selectRun(history.active)} onMemory={() => openMemory('account')}
+        <AccountPage chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={closeAccount} onMemory={() => openMemory('account')}
           onDeleted={ids => setHistory(current => ({ active: current.active && ids.includes(current.active) ? null : current.active, runs: current.runs.filter(run => !ids.includes(run.id)) }))} /></div>}
-      <div className="shell" hidden={accountOpen && !!user}>
+      <div className="shell" hidden={accountOpen}>
         <header className="topbar">
           <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label={t("Open navigation")}
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
@@ -413,13 +424,10 @@ function AssistantWorkspace() {
           <div className="topbar-actions">
             {(!connection.available || error || loadingConversation || running || status === 'FAILED' || conversation?.engine_error) && <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
               {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error || conversation?.engine_error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>}
-            <button className="icon-button" popoverTarget="settings" aria-label={t("Settings")} title={t("Settings")}><Icon name="settings" /></button>
+            <button className="icon-button" popoverTarget="settings" aria-label={t("Chat options")} title={t("Chat options")}><Icon name="more" /></button>
             <div popover="auto" id="settings" className="action-menu" ref={settings}>
-              <LanguagePicker inline /><ThemePicker inline />
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
-              <button className="button secondary" onClick={() => { settings.current?.hidePopover(); guide.current?.showModal(); }}>{t("Open quick guide")}</button>
               {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); askToDelete(conversation.conversation_id); }}>{t("Delete conversation")}</button>}
-              {user && <button className="button secondary" onClick={openAccount}>{t("Account")}</button>}
             </div>
           </div>
         </header>
@@ -553,11 +561,5 @@ export default function App() {
 
 function PlanningStatus() {
   const { language } = useI18n();
-  const [comparing, setComparing] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setComparing(true), 1600);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return language === 'vi' ? comparing ? 'Đang so hai phương án…' : 'Đang đọc yêu cầu…'
-    : comparing ? 'Comparing designs…' : 'Reading your request…';
+  return language === 'vi' ? 'Đang đọc yêu cầu…' : 'Reading your request…';
 }

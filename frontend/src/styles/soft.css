@@ -23,13 +23,13 @@
 .badge { padding: var(--xs) var(--sm); font-weight: 600; }
 .primary:not(:disabled) { box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 26%, transparent); }
 :root[data-theme='dark'] .primary {
-  --primary: #f1f1f4;
+  --primary: #ececec;
   --primary-hover: #ffffff;
-  --primary-pressed: #f1f1f4;
+  --primary-pressed: #d9d9d9;
   box-shadow: none;
 }
 :root[data-theme='dark'] :is(.user-turn .turn-content, .recent-run[aria-current], .new-run, .new-run:hover) {
-  background: #24242c;
+  background: #333333;
   color: var(--ink);
   border-color: transparent;
 }
@@ -161,7 +161,7 @@
 .preference { display: flex; gap: var(--xs); margin: 0 0 var(--sm); padding: 0; border: 0; min-width: 0; }
 .preference legend { padding: var(--xs); font-size: var(--caption); color: var(--muted); }
 .preference .button { padding-inline: var(--sm); flex: 1 0 auto; width: auto; }
-.preference .button[aria-pressed=true] { color: var(--primary-hover); background: var(--accent-soft); border-color: currentColor; }
+.preference .button[aria-pressed=true] { color: var(--ink); background: var(--accent-soft); border-color: var(--line-strong); font-weight: 600; }
 
 @media (min-width: 1024px) and (pointer: fine) {
   .button, .icon-button, .sidebar-search, .sidebar-collapse, .auth-links .text-button,
@@ -190,3 +190,27 @@
   .action-menu, .guide-content { padding: var(--lg); }
   .quick-search-option { min-height: var(--button); padding-block: var(--xs); margin-bottom: var(--xs); }
 }
+
+/* The settings page holds every preference in one narrow column. */
+.account-page > section { padding: 0 0 8px; border: 0; border-radius: 0; background: none; }
+.account-page h2 { padding-bottom: 12px; border-bottom: 1px solid var(--line-strong); font-size: 15px; }
+.account-page .preference { margin: 0; padding: 2px; gap: 2px; border-radius: 10px; background: var(--surface-muted); }
+.account-page .preference legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.account-page .preference .button { min-height: 32px; padding-inline: 14px; border-color: transparent; border-radius: 8px; background: transparent; box-shadow: none; }
+.account-page .preference .button[aria-pressed=true] { background: var(--surface); border-color: var(--line-strong); }
+.sidebar-account > svg { flex: none; width: 28px; }
+
+/* What the answer was based on, closed until someone asks. */
+.thought { margin-bottom: 6px; font-size: 13px; }
+.thought summary { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; border-radius: 6px; color: var(--muted); cursor: pointer; list-style: none; }
+.thought summary::-webkit-details-marker { display: none; }
+.thought summary:hover { color: var(--ink); }
+.thought summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.thought[open] summary svg { transform: rotate(90deg); }
+.thought dl { display: grid; gap: 8px; margin: 6px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.thought dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
+.thought dt { color: var(--muted); }
+.thought dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.thought ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.thought strong { font-weight: 600; }
+.thought em { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--muted); font-size: 12px; font-style: normal; }

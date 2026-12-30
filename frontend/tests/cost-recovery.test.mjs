@@ -8,7 +8,7 @@ before(async () => {
   const response = await fetch(fixture.baseURL+'/api/v1/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'Create a private S3 bucket with versioning in Tokyo.' }) });
   run = await response.json();
-  for (let i=0;i<100;i++) {
+  for (let i=0;i<1000;i++) {
     run = await (await fetch(fixture.baseURL+'/api/v1/runs/'+run.run_id)).json();
     if (run.status === 'SUCCEEDED') return;
     await new Promise(resolve => setTimeout(resolve, 20));

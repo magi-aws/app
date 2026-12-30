@@ -51,9 +51,9 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
         const style = getComputedStyle(element);
         return [style.backgroundColor, style.color, style.boxShadow];
       };
-      assert.deepEqual(await button('Tạo code').evaluate(colors), ['rgb(241, 241, 244)', 'rgb(11, 11, 15)', 'none']);
+      assert.deepEqual(await button('Tạo code').evaluate(colors), ['rgb(236, 236, 236)', 'rgb(27, 27, 27)', 'none']);
       for (const selector of ['.user-turn .turn-content', '.new-run', '.recent-run[aria-current]']) {
-        assert.deepEqual((await page.locator(selector).first().evaluate(colors)).slice(0, 2), ['rgb(36, 36, 44)', 'rgb(241, 241, 244)']);
+        assert.deepEqual((await page.locator(selector).first().evaluate(colors)).slice(0, 2), ['rgb(51, 51, 51)', 'rgb(236, 236, 236)']);
       }
     }
     await shot('summary');

@@ -1,3 +1,4 @@
+import { openSettings } from './support/browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
@@ -54,8 +55,9 @@ test('long messages remain editable and a new design is named immediately', asyn
   await page.locator('.design-card').waitFor();
   assert.match(await page.locator('h1').innerText(), /S3.*Tokyo/);
   assert.ok(await page.getByText(/Private S3 bucket/).count() >= 2);
-  await page.locator('[popovertarget=settings]').click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
+  await page.locator('.account-back').click();
   await page.locator('.suggestions').getByText('Is it safe?').waitFor();
   assert.doesNotMatch(await page.locator('.suggestions').innerText(), /tháng|an toàn/);
 });
@@ -72,7 +74,8 @@ test('a load balancer design keeps its name after code generation', async t => {
   await idea.press('Enter');
   const card = page.locator('.design-card');
   await card.waitFor();
-  assert.match(await card.innerText(), /Terraform only/);
+  assert.doesNotMatch(await card.innerText(), /Terraform only/);
+  assert.equal(await card.getByRole('button', { name: 'CloudFormation', exact: true }).isEnabled(), true);
   assert.doesNotMatch(await card.innerText(), /HTTP 80 →/);
   await card.locator('summary').click();
   assert.match(await card.innerText(), /HTTP 80 →/);

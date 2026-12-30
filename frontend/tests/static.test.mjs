@@ -20,7 +20,7 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await page.getByText('Nhật Bản', { exact: true }).click();
   await button('Gửi câu trả lời').click();
   await page.getByRole('heading', { name: 'Amazon CloudFront + Amazon S3 · Tokyo' }).waitFor();
-  assert.ok(await button('CloudFormation').isDisabled().catch(() => page.locator('.design-format button').nth(1).isDisabled()));
+  assert.ok(await button('CloudFormation').isEnabled());
   await shot('card');
   await button('Tạo code').click();
   await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });

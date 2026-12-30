@@ -48,6 +48,14 @@ test('LLMOps respects a withdrawn choice after reload and asks before changing R
   await input.fill('Mình cần LLMOps');
   await input.press('Enter');
   await page.getByText(/Bạn dùng model có sẵn hay/).waitFor();
+  const thought = page.locator('.thought').first();
+  assert.equal(await thought.locator('dl').isVisible(), false);
+  await thought.getByText('Cách mình chọn').click();
+  const rows = await thought.locator('dl').innerText();
+  assert.match(rows, /Hiểu là\s+Đánh giá model/);
+  assert.match(rows, /Region: N\. Virginia\s*Tạm chọn/);
+  assert.match(rows, /So phương án[\s\S]*Amazon Bedrock[\s\S]*Amazon SageMaker AI/);
+  assert.match(rows, /Còn thiếu\s+Nguồn model/);
   const composer = page.locator('#message');
   await composer.fill('Bạn chọn giúp mình');
   await composer.press('Enter');

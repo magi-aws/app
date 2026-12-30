@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { AuthContext } from './AuthProvider';
 
 /** What a visitor sees before signing in. The admin app has none and keeps the plain card. */
-export type Welcome = ComponentType<{ expired: boolean; signIn: () => void; signUp: () => void; google: (() => void) | null }>;
+export type Welcome = ComponentType<{ expired: boolean; signIn: () => void; signUp: () => void; google: (() => void) | null; enter?: () => void }>;
 
 export type CognitoConfig = { provider: 'cognito'; issuer: string; domain: string; client_id: string; scope: string; google?: boolean };
 
@@ -82,6 +82,11 @@ export function Cognito({ auth, children, welcome: Welcome }: { auth: ReturnType
     };
   }, [auth]);
   if (user === undefined) return <WorkspaceLoading chrome />;
+  // The home page stays open to people who are signed in. Everything there leads back to their chats.
+  if (user && Welcome && window.location.pathname === '/home') {
+    const enter = () => window.location.assign('/');
+    return <Suspense fallback={<WorkspaceLoading chrome />}><Welcome expired={false} signIn={enter} signUp={enter} google={null} enter={enter} /></Suspense>;
+  }
   if (user) return <AuthContext.Provider value={{ client: null, user: { id: user.profile.sub,
     email: user.profile.email ?? user.profile.sub }, signOut: auth.signOut,
     changePassword: () => auth.visit('forgotPassword') }}>{children}</AuthContext.Provider>;

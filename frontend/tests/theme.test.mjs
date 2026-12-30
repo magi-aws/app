@@ -1,3 +1,4 @@
+import { openSettings } from './support/browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { startBrowserFixture } from './support/browser-fixture.mjs';
@@ -10,7 +11,7 @@ test('appearance follows the system, persists an override and switches back to a
   try {
     await page.goto(fixture.baseURL);
     const picker = page.getByRole('group', { name: 'Appearance', exact: true });
-    await page.locator('[popovertarget=settings]').click();
+    await openSettings(page);
     await picker.waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'system');
@@ -18,7 +19,7 @@ test('appearance follows the system, persists an override and switches back to a
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()), '#0866ff');
     await page.reload();
-    await page.locator('[popovertarget=settings]').click();
+    await page.locator('.account-page').waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'light');
     await picker.getByRole('button', { name: 'System theme' }).click();

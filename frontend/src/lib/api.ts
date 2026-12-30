@@ -70,10 +70,15 @@ export interface ContextRef {
   id: string;
 }
 
+export interface Thinking {
+  goal: string; known: { text: string; assumed: boolean }[]; needs: { name: string; why: string }[];
+  missing: string[]; options: { name: string; why: string; chosen: boolean }[];
+}
+
 export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[];
   answers?: { field: string; question: string; ids: string[]; labels?: string[]; custom: string }[] } | (
   { role: 'assistant'; language?: 'en' | 'vi';
-    overview?: string[]; why?: { need: string; label: string; reason: string; rejected: string[] } } & (
+    thinking?: Thinking; overview?: string[]; why?: { need: string; label: string; reason: string; rejected: string[] } } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
     | { kind: 'result'; choices?: string; region: string | null; workloads: string[]; passed: number; required: number }

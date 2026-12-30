@@ -303,8 +303,7 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
     assert.equal(await composer.evaluate((element) => element === document.activeElement), true);
     assert.equal(await page.getByRole('log', { name: 'Conversation' }).locator('.chat-turn').count(), 0);
-    await page.locator('[popovertarget=settings]').click();
-    await page.getByRole('button', { name: 'Open quick guide', exact: true }).click();
+    await page.getByRole('button', { name: 'How to use', exact: true }).click();
     await page.getByRole('dialog', { name: 'How to use this app' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('dialog').count(), 0);

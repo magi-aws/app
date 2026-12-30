@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { pick, startBrowserFixture } from './support/browser-fixture.mjs';
 
@@ -63,14 +64,17 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
       assert.equal(await page.locator('.landing').evaluate(el => el.scrollWidth), width);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
-    for (const [name, services] of [['Company website', 'CloudFront'], ['Private file storage', 'S3'], ['Online shop', 'RDS']]) {
+    for (const [name, services, zone] of [['LLMOps pipeline', 'SageMaker', 'us-east-1'], ['Online shop in 3 Availability Zones', 'RDS', 'ap-southeast-1c']]) {
       await page.getByRole('button', { name }).click();
       const diagram = page.getByRole('img', { name: new RegExp('Architecture diagram.*' + services) });
-      await diagram.waitFor();
-      assert.ok(await diagram.evaluate(async image => { await image.decode(); return image.naturalWidth; }) > 0);
+      await diagram.getByText(zone).waitFor();
+      assert.ok((await diagram.boundingBox()).width > 1200, 'The architecture runs edge to edge');
     }
-    await page.getByRole('button', { name: 'Terraform code' }).click();
-    await page.getByText('resource "aws_db_instance" "database"').waitFor();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download Terraform' }).click()]);
+    assert.equal(file.suggestedFilename(), 'shop.tf');
+    assert.match(await readFile(await file.path(), 'utf8'), /multi_az +\= true/);
+    await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+    await page.getByText('resource "aws_db_instance" "orders"').waitFor();
     assert.deepEqual([...new Set(calls)], ['/api/v1/auth/config']);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('.survey .delegate').click();
@@ -118,7 +122,12 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
       await page.locator('.account-page').waitFor();
       await page.screenshot({ path: process.env.MAGI_SHOTS + '/account-' + name + '.png' });
     }
-    await page.reload();
+    await page.getByRole('link', { name: 'Home page' }).click();
+    await page.getByRole('img', { name: /Architecture diagram/ }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/home');
+    await page.getByRole('button', { name: 'Open my chats' }).click();
+    await page.getByRole('button', { name: 'Account', exact: true }).click();
+    await account.waitFor();
     await account.getByRole('button', { name: 'Delete all chats' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete all chats' }).click();
     await account.getByText('All your chats were deleted.').waitFor();
@@ -128,8 +137,6 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     assert.equal(loggedOut, true);
     if (process.env.MAGI_SHOTS) await page.screenshot({ path: process.env.MAGI_SHOTS + '/signin.png' });
     const idea = page.getByRole('textbox', { name: 'What do you want to build on AWS?' });
-    await page.getByRole('button', { name: 'Company website' }).click();
-    assert.match(await idea.inputValue(), /website about my company/);
     await idea.fill('A private S3 bucket in Sydney');
     await idea.press('Enter');
     await page.waitForFunction(() => document.body.textContent === 'signup');

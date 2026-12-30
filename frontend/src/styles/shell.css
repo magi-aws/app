@@ -167,3 +167,5 @@
 /* Keep navigation labels on one line and status text clear of the help button. */
 .connection-status { margin-inline: var(--xs) var(--sm); }
 .brand strong { letter-spacing: -.01em; }
+
+.brand-home { display: flex; align-items: center; gap: inherit; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius); }

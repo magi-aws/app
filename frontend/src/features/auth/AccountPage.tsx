@@ -15,7 +15,6 @@ export function AccountPage({ chats, onBack, onMemory, onDeleted }: {
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState(false);
   const confirm = useRef<HTMLDialogElement>(null);
-  if (!user) return null;
   async function removeAll() {
     setDeleting(true); setNotice('');
     const removed: string[] = [];
@@ -28,24 +27,24 @@ export function AccountPage({ chats, onBack, onMemory, onDeleted }: {
   }
   return <main className="account-page" aria-labelledby="account-title">
     <button type="button" className="account-back" onClick={onBack}><Icon name="arrow" size={16} />{t('Back to chat')}</button>
-    <header><span className="profile-initial" aria-hidden="true">{(user.email ?? '?')[0].toUpperCase()}</span>
-      <div><h1 id="account-title">{t('Your account')}</h1><p>{user.email}</p></div></header>
+    <header>{user && <span className="profile-initial" aria-hidden="true">{(user.email ?? '?')[0].toUpperCase()}</span>}
+      <div><h1 id="account-title">{t(user ? 'Your account' : 'Settings')}</h1>{user && <p>{user.email}</p>}</div></header>
     {(notice || failed) && <p className="account-notice" role={failed ? 'alert' : 'status'}>{t(failed ? 'That did not work. Please try again.' : notice)}</p>}
-    <section><h2>{t('Sign-in')}</h2>
-      {changePassword && <div className="account-row"><div><strong>{t('Password')}</strong><p>{t('We email you a code, then you choose a new password.')}</p></div>
-        <button type="button" className="button secondary" onClick={() => void changePassword().catch(() => setNotice('That did not work. Please try again.'))}>{t('Change password')}</button></div>}
-    </section>
+    {changePassword && <section><h2>{t('Sign-in')}</h2>
+      <div className="account-row"><div><strong>{t('Password')}</strong><p>{t('We email you a code, then you choose a new password.')}</p></div>
+        <button type="button" className="button secondary" onClick={() => void changePassword().catch(() => setNotice('That did not work. Please try again.'))}>{t('Change password')}</button></div>
+    </section>}
     <section><h2>{t('Appearance')}</h2>
-      <div className="account-row"><div><strong>{t('Interface language')}</strong></div><LanguagePicker /></div>
-      <div className="account-row"><div><strong>{t('Theme')}</strong></div><ThemePicker /></div>
+      <div className="account-row"><div><strong>{t('Interface language')}</strong></div><LanguagePicker inline /></div>
+      <div className="account-row"><div><strong>{t('Theme')}</strong></div><ThemePicker inline /></div>
     </section>
-    <section><h2>{t('Your data')}</h2>
+    {user && <section><h2>{t('Your data')}</h2>
       <div className="account-row"><div><strong>{t('Saved memory')}</strong><p>{t('Used in every chat, such as the reply language or your project.')}</p></div>
         <button type="button" className="button secondary" onClick={onMemory}>{t('View and edit')}</button></div>
       <div className="account-row"><div><strong>{t('Chats')}</strong><p>{t('{{count}} saved. Other people cannot open them.', { count: chats.length })}</p></div>
         <button type="button" className="button account-danger" disabled={!chats.length || deleting} onClick={() => confirm.current?.showModal()}>{t(deleting ? 'Deleting…' : 'Delete all chats')}</button></div>
-    </section>
-    <button type="button" className="button secondary account-leave" disabled={busy} onClick={() => void leave()}>{t(busy ? 'Signing out…' : 'Sign out')}</button>
+    </section>}
+    {user && <button type="button" className="button secondary account-leave" disabled={busy} onClick={() => void leave()}>{t(busy ? 'Signing out…' : 'Sign out')}</button>}
     <dialog className="memory-dialog account-confirm" ref={confirm} aria-label={t('Delete all chats')}>
       <h2>{t('Delete all {{count}} chats?', { count: chats.length })}</h2>
       <p>{t('Their code, diagrams and prices are deleted too. This cannot be undone. Backups keep a copy for up to 7 days.')}</p>

@@ -1,3 +1,4 @@
+import { openSettings } from './support/browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -324,9 +325,9 @@ test('desktop density leaves room for the diagram and inspector', async t => {
     assert.equal((await box(selector)).height, 32, selector);
   }
   assert.equal((await box('.send-button')).width, 32);
-  await page.locator('[popovertarget=settings]').click();
+  await openSettings(page);
   assert.equal((await box('.preference button')).height, 32);
-  await page.keyboard.press('Escape');
+  await page.locator('.account-back').click();
 
   await page.locator('#message').fill('Create a private S3 bucket in Tokyo.');
   await page.locator('.send-button').click();

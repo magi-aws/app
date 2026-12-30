@@ -56,7 +56,7 @@ test('isolated viewer, escaped messages, competing tabs and confirmed deletion',
     assert.equal(await winner.locator('.user-turn img, .user-turn a, .user-turn [onload]').count(), 0);
     assert.deepEqual(external, []);
     for (const confirm of [false, true]) {
-      await winner.getByRole('button', { name: 'Settings', exact: true }).click();
+      await winner.getByRole('button', { name: 'Chat options', exact: true }).click();
       await winner.getByRole('button', { name: 'Delete conversation' }).click();
       await winner.getByRole('dialog', { name: 'Delete conversation' }).getByRole('button', { name: confirm ? 'Delete conversation' : 'Cancel' }).click();
       if (!confirm) assert.equal(await winner.locator('.recent-run').count(), 1);

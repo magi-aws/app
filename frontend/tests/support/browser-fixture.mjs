@@ -93,7 +93,18 @@ export async function pick(control, value) {
 
 export async function pickPreference(control, value) {
   const page = control.page();
-  await page.locator('[popovertarget=settings]').click();
+  await openSettings(page);
   await control.locator('button[value="' + value + '"]').click();
-  await page.keyboard.press('Escape');
+  await page.locator('.account-back').click();
+}
+
+/** Preferences live on the account page, reached from the bottom of the sidebar. */
+export async function openSettings(page) {
+  const button = page.locator('.sidebar-account').last();
+  // After a reload neither exists yet, so wait before deciding which one this screen has.
+  await page.locator('.menu-toggle, .sidebar-account').filter({ visible: true }).first().waitFor();
+  const menu = page.locator('.menu-toggle').filter({ visible: true }).first();
+  if (await menu.count()) await menu.click();
+  await button.click();
+  await page.locator('.account-page').waitFor();
 }

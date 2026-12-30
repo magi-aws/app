@@ -1,3 +1,4 @@
+import { openSettings } from './support/browser-fixture.mjs';
 import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -76,7 +77,7 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
     assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.reload();
-    await page.locator('[popovertarget=settings]').click();
+    await openSettings(page);
     await page.getByRole('group', { name: 'Ngôn ngữ giao diện' }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }

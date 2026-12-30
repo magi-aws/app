@@ -1,0 +1,186 @@
+terraform {
+  required_version = ">= 1.6.0, < 2.0.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "= 6.36.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+data "aws_caller_identity" "current" {
+}
+
+resource "aws_s3_bucket" "data" {
+  bucket_prefix = "tune-"
+  force_destroy = false
+}
+
+resource "aws_s3_bucket_public_access_block" "data" {
+  bucket                  = aws_s3_bucket.data.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
+  bucket = aws_s3_bucket.data.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "function" {
+  name              = "/aws/lambda/tune"
+  retention_in_days = 14
+}
+
+resource "aws_ecr_repository" "jobs" {
+  name                 = "tune"
+  image_tag_mutability = "IMMUTABLE"
+}
+
+resource "aws_sagemaker_model_package_group" "models" {
+  model_package_group_name = "tune-models"
+}
+
+resource "aws_iam_role" "pipeline" {
+  name               = "tune-pipeline"
+  assume_role_policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"sagemaker.amazonaws.com\"}}]}"
+}
+
+resource "aws_iam_role" "import" {
+  name               = "tune-import"
+  assume_role_policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"bedrock.amazonaws.com\"},\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"${data.aws_caller_identity.current.account_id}\"}}}]}"
+}
+
+resource "aws_iam_role" "function" {
+  name               = "tune-function"
+  assume_role_policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"lambda.amazonaws.com\"}}]}"
+}
+
+resource "aws_iam_role" "timer" {
+  name               = "tune-timer"
+  assume_role_policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"scheduler.amazonaws.com\"},\"Condition\":{\"StringEquals\":{\"aws:SourceAccount\":\"${data.aws_caller_identity.current.account_id}\"}}}]}"
+}
+
+resource "aws_iam_role_policy" "pipeline" {
+  role   = aws_iam_role.pipeline.name
+  policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"iam:PassRole\"],\"Resource\":\"${aws_iam_role.pipeline.arn}\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"sagemaker.amazonaws.com\"}}},{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:CreateTrainingJob\",\"sagemaker:DescribeTrainingJob\",\"sagemaker:StopTrainingJob\"],\"Resource\":\"arn:aws:sagemaker:us-east-1:${data.aws_caller_identity.current.account_id}:training-job/pipelines-*\"},{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:CreateProcessingJob\",\"sagemaker:DescribeProcessingJob\",\"sagemaker:StopProcessingJob\"],\"Resource\":\"arn:aws:sagemaker:us-east-1:${data.aws_caller_identity.current.account_id}:processing-job/pipelines-*\"},{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:CreateModelPackage\",\"sagemaker:DescribeModelPackage\"],\"Resource\":[\"${aws_sagemaker_model_package_group.models.arn}\",\"arn:aws:sagemaker:us-east-1:${data.aws_caller_identity.current.account_id}:model-package/${aws_sagemaker_model_package_group.models.model_package_group_name}/*\"]},{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:DescribeModelPackageGroup\"],\"Resource\":\"${aws_sagemaker_model_package_group.models.arn}\"},{\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:GetBucketLocation\"],\"Resource\":\"${aws_s3_bucket.data.arn}\"},{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":[\"${aws_s3_bucket.data.arn}/data/*\",\"${aws_s3_bucket.data.arn}/scripts/*\",\"${aws_s3_bucket.data.arn}/processed/*\",\"${aws_s3_bucket.data.arn}/artifacts/*\"]},{\"Effect\":\"Allow\",\"Action\":[\"s3:PutObject\"],\"Resource\":[\"${aws_s3_bucket.data.arn}/processed/*\",\"${aws_s3_bucket.data.arn}/artifacts/*\",\"${aws_s3_bucket.data.arn}/approved/*\"]},{\"Effect\":\"Allow\",\"Action\":[\"ecr:GetAuthorizationToken\"],\"Resource\":\"*\"},{\"Effect\":\"Allow\",\"Action\":[\"ecr:BatchGetImage\",\"ecr:GetDownloadUrlForLayer\",\"ecr:BatchCheckLayerAvailability\"],\"Resource\":\"${aws_ecr_repository.jobs.arn}\"},{\"Effect\":\"Allow\",\"Action\":[\"logs:CreateLogGroup\",\"logs:CreateLogStream\",\"logs:PutLogEvents\"],\"Resource\":[\"arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/sagemaker/TrainingJobs:*\",\"arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/sagemaker/ProcessingJobs:*\"]}]}"
+}
+
+resource "aws_iam_role_policy" "import" {
+  role   = aws_iam_role.import.name
+  policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:GetBucketLocation\"],\"Resource\":\"${aws_s3_bucket.data.arn}\"},{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\"],\"Resource\":\"${aws_s3_bucket.data.arn}/approved/*\"}]}"
+}
+
+resource "aws_iam_role_policy" "function" {
+  role   = aws_iam_role.function.name
+  policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"logs:CreateLogStream\",\"logs:PutLogEvents\"],\"Resource\":\"${aws_cloudwatch_log_group.function.arn}:log-stream:*\"},{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:DescribeModelPackage\"],\"Resource\":\"arn:aws:sagemaker:us-east-1:${data.aws_caller_identity.current.account_id}:model-package/${aws_sagemaker_model_package_group.models.model_package_group_name}/*\"},{\"Effect\":\"Allow\",\"Action\":[\"iam:PassRole\"],\"Resource\":\"${aws_iam_role.import.arn}\",\"Condition\":{\"StringEquals\":{\"iam:PassedToService\":\"bedrock.amazonaws.com\"}}},{\"Effect\":\"Allow\",\"Action\":[\"bedrock:CreateModelImportJob\"],\"Resource\":\"*\",\"Condition\":{\"StringEquals\":{\"aws:RequestTag/Pipeline\":\"${aws_sagemaker_model_package_group.models.model_package_group_name}\"}}}]}"
+}
+
+resource "aws_iam_role_policy" "timer" {
+  role   = aws_iam_role.timer.name
+  policy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"sagemaker:StartPipelineExecution\"],\"Resource\":\"${aws_sagemaker_pipeline.training.arn}\"}]}"
+}
+
+resource "aws_s3_object" "processing" {
+  bucket = aws_s3_bucket.data.id
+  key    = "scripts/processing.py"
+  source = "processing.py"
+}
+
+resource "aws_s3_object" "train" {
+  bucket = aws_s3_bucket.data.id
+  key    = "scripts/train.py"
+  source = "train.py"
+}
+
+resource "aws_s3_object" "evaluation" {
+  bucket = aws_s3_bucket.data.id
+  key    = "scripts/evaluation.py"
+  source = "evaluation.py"
+}
+
+resource "aws_s3_object" "code" {
+  bucket         = aws_s3_bucket.data.id
+  key            = "lambda/dc38aba5b7ab41fe21ed95b69e06408abe531b9dd08088bb28d215bb3f7a7c59.zip"
+  content_base64 = "UEsDBBQAAAAAAAAAIQDo7b4u3AMAANwDAAAKAAAAaGFuZGxlci5weSIiIlN0YXJ0IGEgQmVkcm9jayBpbXBvcnQgb25seSBmb3IgYSBzdGlsbC1hcHByb3ZlZCB2ZXJzaW9uIG9mIHRoaXMgZ3JvdXAuIiIiCmltcG9ydCBvcwppbXBvcnQgYm90bzMKCgpkZWYgaGFuZGxlcihldmVudCwgY29udGV4dCk6CiAgICBhcm4gPSBldmVudFsnZGV0YWlsJ11bJ01vZGVsUGFja2FnZUFybiddCiAgICBwYWNrYWdlID0gYm90bzMuY2xpZW50KCdzYWdlbWFrZXInKS5kZXNjcmliZV9tb2RlbF9wYWNrYWdlKE1vZGVsUGFja2FnZU5hbWU9YXJuKQogICAgaWYgcGFja2FnZVsnTW9kZWxBcHByb3ZhbFN0YXR1cyddICE9ICdBcHByb3ZlZCcgb3IgcGFja2FnZVsnTW9kZWxQYWNrYWdlR3JvdXBOYW1lJ10gIT0gb3MuZW52aXJvblsnR1JPVVAnXToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCdBcHByb3ZhbCByZXF1aXJlZCcpCiAgICB1cmkgPSBwYWNrYWdlWydDdXN0b21lck1ldGFkYXRhUHJvcGVydGllcyddWydCZWRyb2NrU291cmNlJ10KICAgIGlmIG5vdCB1cmkuc3RhcnRzd2l0aCgnczM6Ly8nICsgb3MuZW52aXJvblsnQlVDS0VUJ10gKyAnL2FwcHJvdmVkLycpOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoJ0ludmFsaWQgbW9kZWwgbG9jYXRpb24nKQogICAgbmFtZSA9IG9zLmVudmlyb25bJ0dST1VQJ10gKyAnLScgKyBzdHIocGFja2FnZVsnTW9kZWxQYWNrYWdlVmVyc2lvbiddKQogICAgcmV0dXJuIGJvdG8zLmNsaWVudCgnYmVkcm9jaycpLmNyZWF0ZV9tb2RlbF9pbXBvcnRfam9iKAogICAgICAgIGpvYk5hbWU9bmFtZSwgaW1wb3J0ZWRNb2RlbE5hbWU9bmFtZSwgY2xpZW50UmVxdWVzdFRva2VuPW5hbWUsCiAgICAgICAgcm9sZUFybj1vcy5lbnZpcm9uWydJTVBPUlRfUk9MRSddLCBtb2RlbERhdGFTb3VyY2U9eydzM0RhdGFTb3VyY2UnOiB7J3MzVXJpJzogdXJpfX0sCiAgICAgICAgam9iVGFncz1beydrZXknOiAnUGlwZWxpbmUnLCAndmFsdWUnOiBvcy5lbnZpcm9uWydHUk9VUCddfV0pWydqb2JBcm4nXQpQSwECFAMUAAAAAAAAACEA6O2+LtwDAADcAwAACgAAAAAAAAAAAAAAgAEAAAAAaGFuZGxlci5weVBLBQYAAAAAAQABADgAAAAEBAAAAAA="
+}
+
+resource "aws_sagemaker_pipeline" "training" {
+  pipeline_name         = "tune"
+  pipeline_display_name = "tune"
+  role_arn              = aws_iam_role.pipeline.arn
+  pipeline_definition   = "{\"Version\":\"2020-12-01\",\"Parameters\":[],\"Steps\":[{\"Name\":\"Processing\",\"Type\":\"Processing\",\"Arguments\":{\"RoleArn\":\"${aws_iam_role.pipeline.arn}\",\"AppSpecification\":{\"ImageUri\":\"${aws_ecr_repository.jobs.repository_url}:v1\",\"ContainerEntrypoint\":[\"python3\",\"/opt/ml/processing/code/processing.py\"]},\"ProcessingResources\":{\"ClusterConfig\":{\"InstanceCount\":1,\"InstanceType\":\"ml.m5.xlarge\",\"VolumeSizeInGB\":100}},\"ProcessingInputs\":[{\"InputName\":\"code\",\"S3Input\":{\"S3Uri\":\"s3://${aws_s3_bucket.data.id}/scripts/processing.py\",\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\",\"LocalPath\":\"/opt/ml/processing/code\",\"S3InputMode\":\"File\"}},{\"InputName\":\"input\",\"S3Input\":{\"S3Uri\":\"s3://${aws_s3_bucket.data.id}/data/\",\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\",\"LocalPath\":\"/opt/ml/processing/input\",\"S3InputMode\":\"File\"}}],\"ProcessingOutputConfig\":{\"Outputs\":[{\"OutputName\":\"output\",\"S3Output\":{\"S3Uri\":{\"Std:Join\":{\"On\":\"/\",\"Values\":[\"s3://${aws_s3_bucket.data.id}/processed\",{\"Get\":\"Execution.PipelineExecutionId\"}]}},\"LocalPath\":\"/opt/ml/processing/output\",\"S3UploadMode\":\"EndOfJob\"}}]}}},{\"Name\":\"Training\",\"Type\":\"Training\",\"DependsOn\":[\"Processing\"],\"Arguments\":{\"RoleArn\":\"${aws_iam_role.pipeline.arn}\",\"AlgorithmSpecification\":{\"TrainingImage\":\"${aws_ecr_repository.jobs.repository_url}:v1\",\"TrainingInputMode\":\"File\",\"ContainerEntrypoint\":[\"python3\",\"/opt/ml/input/data/code/train.py\"]},\"InputDataConfig\":[{\"ChannelName\":\"train\",\"DataSource\":{\"S3DataSource\":{\"S3Uri\":{\"Std:Join\":{\"On\":\"/\",\"Values\":[\"s3://${aws_s3_bucket.data.id}/processed\",{\"Get\":\"Execution.PipelineExecutionId\"}]}},\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\"}}},{\"ChannelName\":\"code\",\"DataSource\":{\"S3DataSource\":{\"S3Uri\":\"s3://${aws_s3_bucket.data.id}/scripts/train.py\",\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\"}}}],\"OutputDataConfig\":{\"S3OutputPath\":\"s3://${aws_s3_bucket.data.id}/artifacts/\"},\"ResourceConfig\":{\"InstanceCount\":1,\"InstanceType\":\"ml.g5.xlarge\",\"VolumeSizeInGB\":100},\"StoppingCondition\":{\"MaxRuntimeInSeconds\":3600}}},{\"Name\":\"Evaluation\",\"Type\":\"Processing\",\"Arguments\":{\"RoleArn\":\"${aws_iam_role.pipeline.arn}\",\"AppSpecification\":{\"ImageUri\":\"${aws_ecr_repository.jobs.repository_url}:v1\",\"ContainerEntrypoint\":[\"python3\",\"/opt/ml/processing/code/evaluation.py\"]},\"ProcessingResources\":{\"ClusterConfig\":{\"InstanceCount\":1,\"InstanceType\":\"ml.m5.xlarge\",\"VolumeSizeInGB\":100}},\"ProcessingInputs\":[{\"InputName\":\"code\",\"S3Input\":{\"S3Uri\":\"s3://${aws_s3_bucket.data.id}/scripts/evaluation.py\",\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\",\"LocalPath\":\"/opt/ml/processing/code\",\"S3InputMode\":\"File\"}},{\"InputName\":\"input\",\"S3Input\":{\"S3Uri\":{\"Get\":\"Steps.Training.ModelArtifacts.S3ModelArtifacts\"},\"S3DataType\":\"S3Prefix\",\"S3DataDistributionType\":\"FullyReplicated\",\"LocalPath\":\"/opt/ml/processing/input\",\"S3InputMode\":\"File\"}}],\"ProcessingOutputConfig\":{\"Outputs\":[{\"OutputName\":\"output\",\"S3Output\":{\"S3Uri\":{\"Std:Join\":{\"On\":\"/\",\"Values\":[\"s3://${aws_s3_bucket.data.id}/approved\",{\"Get\":\"Execution.PipelineExecutionId\"}]}},\"LocalPath\":\"/opt/ml/processing/output\",\"S3UploadMode\":\"EndOfJob\"}}]}}},{\"Name\":\"Register\",\"Type\":\"RegisterModel\",\"DependsOn\":[\"Evaluation\"],\"Arguments\":{\"ModelPackageGroupName\":\"${aws_sagemaker_model_package_group.models.model_package_group_name}\",\"ModelApprovalStatus\":\"PendingManualApproval\",\"CustomerMetadataProperties\":{\"BedrockSource\":{\"Std:Join\":{\"On\":\"/\",\"Values\":[\"s3://${aws_s3_bucket.data.id}/approved\",{\"Get\":\"Execution.PipelineExecutionId\"}]}}},\"InferenceSpecification\":{\"Containers\":[{\"Image\":\"${aws_ecr_repository.jobs.repository_url}:v1\",\"ModelDataUrl\":{\"Get\":\"Steps.Training.ModelArtifacts.S3ModelArtifacts\"}}],\"SupportedContentTypes\":[\"application/json\"],\"SupportedResponseMIMETypes\":[\"application/json\"]}}}]}"
+}
+
+resource "aws_cloudwatch_event_rule" "approved" {
+  name          = "tune-approved"
+  event_pattern = "{\"source\":[\"aws.sagemaker\"],\"detail-type\":[\"SageMaker Model Package State Change\"],\"detail\":{\"ModelPackageGroupName\":[\"${aws_sagemaker_model_package_group.models.model_package_group_name}\"],\"ModelApprovalStatus\":[\"Approved\"],\"ModelPackageStatus\":[\"Completed\"]}}"
+}
+
+resource "aws_cloudwatch_event_target" "deploy" {
+  rule = aws_cloudwatch_event_rule.approved.name
+  arn  = aws_lambda_function.task.arn
+}
+
+resource "aws_lambda_permission" "approved" {
+  action        = "lambda:InvokeFunction"
+  principal     = "events.amazonaws.com"
+  function_name = aws_lambda_function.task.function_name
+  source_arn    = aws_cloudwatch_event_rule.approved.arn
+}
+
+resource "aws_scheduler_schedule" "daily" {
+  name                = "tune"
+  schedule_expression = "rate(1 day)"
+  state               = "DISABLED"
+  flexible_time_window {
+    mode = "OFF"
+  }
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:sagemaker:startPipelineExecution"
+    input    = "{\"PipelineName\":\"${aws_sagemaker_pipeline.training.pipeline_name}\"}"
+    role_arn = aws_iam_role.timer.arn
+  }
+}
+
+resource "aws_lambda_function" "task" {
+  function_name = "tune"
+  role          = aws_iam_role.function.arn
+  s3_bucket     = aws_s3_bucket.data.id
+  s3_key        = aws_s3_object.code.key
+  runtime       = "python3.12"
+  handler       = "handler.handler"
+  timeout       = 120
+  environment {
+    variables = {
+      BUCKET      = aws_s3_bucket.data.id
+      GROUP       = aws_sagemaker_model_package_group.models.model_package_group_name
+      IMPORT_ROLE = aws_iam_role.import.arn
+    }
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "errors" {
+  alarm_name          = "tune-errors"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  statistic           = "Sum"
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  dimensions = {
+    FunctionName = aws_lambda_function.task.function_name
+  }
+}
