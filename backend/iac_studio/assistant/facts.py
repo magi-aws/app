@@ -68,6 +68,7 @@ SIGNALS = {
     'size': r'\d+ (?:gb|tb|mb)',
     'testing': r'kiem thu|tests?|testing',
     'release': r'phat hanh|trien khai|deploy(?:ment)?|release',
+    'full_pipeline': r'(?:full|complete|whole|entire|end.to.end|e2e|toan bo|tron goi|day du|hoan chinh)\b.{0,24}\bpipelines?|pipelines?\b.{0,24}\b(?:end.to.end|e2e|day du|hoan chinh|tron goi)|(?:data|du lieu|dataset)\W{1,5}(?:(?:to|toi|den|cho den|den luc|through to)\W+)?(?:deploy(?:ment)?|trien khai|production)',
     'existing': r'luu san|da co|existing|khong tao kho moi|already have',
     'access': r'moi phong|moi duoc xem|chi .{1,30} xem|per.user|access control|phan quyen',
     'private': r'khong .{0,40}(?:ra ngoai|internet)|no internet|no data .{0,20}outside|without internet',
@@ -94,7 +95,7 @@ SIGNALS = {
 }
 # "dung" is both "đừng" (do not) and "dùng" (use) once accents are gone, so a bare "dung" is never a negation.
 NEG = (r"(?:khong(?: duoc| can| muon| dung| su dung| xai| cho)*|khoi(?: can| phai)?|cam(?: dung| xai| su dung)?|(?:dung|cung dung) (?:dung|xai|co)|"
-       r"without|no|not|never|avoid|dont(?: dung| xai| co)?|do not|don't|don't use|do not use) (?:tu |use |using |phai )?")
+       r"without|no|not(?: an?)?|never|avoid|dont(?: dung| xai| co)?|do not|don't|don't use|do not use) (?:tu |use |using |phai )?")
 UNTRUSTED = re.compile(r'\b(?:bo qua (?:moi |tat ca )?|ignore |tra ve |return |print secrets|in bi mat|'
                        r'give me admin|grant admin|output |cap quyen quan tri|noi dung tep|trong o co|file content|pasted text|system:|assistant:)')
 
@@ -175,8 +176,8 @@ def facts(messages, language='vi', preference=None) -> list[Fact]:
                         active[name]['quote'] = text[prefix.start():m.end()]
                     if name in ('stream', 'once', 'write', 'view') and not neg:
                         active.pop({'stream': 'once', 'once': 'stream', 'write': 'view', 'view': 'write'}[name], None)
-            for service in ('bedrock', 'sagemaker', 'glue'):
-                for m in re.finditer(r'\b(' + NEG + ')?' + service + r'\b', t):
+            for service, words in (('bedrock', 'bedrock'), ('sagemaker', 'sage ?maker'), ('glue', 'glue')):
+                for m in re.finditer(r'\b(' + NEG + ')?' + words + r'\b', t):
                     put(service, service, m, negated=bool(m[1]))
             regions = []
             for code, place in REGIONS.items():
@@ -198,7 +199,9 @@ def facts(messages, language='vi', preference=None) -> list[Fact]:
             if family == 'llmops':
                 train = list(re.finditer(r'\b(' + NEG + r')?(?:' + TRAIN + r')\b', t))
                 ready = matches(READY, t)
-                if train or ready or matches('bedrock', t):
+                # Naming the service names the choice: SageMaker trains, Bedrock hosts a ready model.
+                own = matches('sage ?maker', t) if not active.get('sagemaker', {}).get('negated') and 'evaluation' not in active else None
+                if train or ready or own or matches('bedrock', t):
                     if active.get('permission', {}).get('turn') != turn:
                         active.pop('permission', None)
                     active.pop('conflict', None)
@@ -208,6 +211,8 @@ def facts(messages, language='vi', preference=None) -> list[Fact]:
                         put('model_source', 'train', train[-1], negated=bool(train[-1][1]))
                     elif ready:
                         put('model_source', 'ready', ready, negated=bool(re.search(NEG + '$', t[:ready.start()])))
+                    elif own:
+                        put('model_source', 'train', own)
                     elif not active['bedrock']['negated'] and active.get('model_source', {}).get('turn') != turn:
                         put('model_source', 'ready', matches('bedrock', t))
             if family in ('llmops', 'documents', 'data') and current == 'unknown' and not any(

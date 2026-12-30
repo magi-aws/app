@@ -76,6 +76,8 @@ TABLES = {
         ('ready', 'available', 'ready', None),
         ('!permission', 'withdrawn', None, 'model_source'),
         ('unrelated', 'unrelated', None, 'model_source'),
+        ('full_pipeline !sagemaker', 'source', None, 'model_source'),
+        ('full_pipeline', 'full', 'fine_tune', None),
         ('', 'source', None, 'model_source'),
     ],
     'cicd': [('testing !release', 'tests', None, None)],
@@ -169,6 +171,8 @@ def rules(messages, language, prior=None, pending=False, preference=None):
 
 
 COPY = {
+    'full': ('Pipeline đi đủ các bước: chuẩn bị data, train, đánh giá, duyệt rồi deploy.\nNếu không cần train, nhắn “dùng model có sẵn”.',
+             'The pipeline covers every step: prepare data, train, evaluate, approve and deploy.\nIf you don’t need training, say “use a ready model”.'),
     'tests': ('CodeBuild có thể chạy kiểm thử khi đẩy mã. Mình chưa tạo được luồng này.',
               'CodeBuild can run tests on each push. I can’t generate this workflow yet.'),
     'partial': ('Mình chưa hiểu phần bổ sung. Bạn muốn đổi điều gì trong yêu cầu trên?',
@@ -227,6 +231,17 @@ COPY = {
     'mining': ('Mình không hỗ trợ đào tiền ảo vì phí thuê máy AWS liên tục thường vượt thu nhập đào.',
                'I don’t support mining because continuous AWS compute costs often exceed mining revenue.'),
 }
+
+
+def packaged_reply(choice, vi, changing=False):
+    """What a finished LLMOps package can still become."""
+    other = (('Muốn đổi sang tự train trên Amazon SageMaker AI thì nhắn “dùng SageMaker”.',
+              'To train your own on Amazon SageMaker AI instead, say “use SageMaker”.') if choice == 'ready' else
+             ('Muốn đổi sang model có sẵn trên Amazon Bedrock thì nhắn “dùng Bedrock”.',
+              'To use a ready model on Amazon Bedrock instead, say “use Bedrock”.'))[int(not vi)]
+    first = (('Mình chưa sửa được phần đó trong thiết kế LLMOps.', 'I can’t make that change to the LLMOps design yet.') if changing else
+             ('Code đã sẵn sàng, bạn tải về được rồi.', 'The code is ready to download.'))[int(not vi)]
+    return first + '\n' + other
 
 
 def explain(plan, vi):

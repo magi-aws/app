@@ -30,6 +30,7 @@ GUIDE = {
     'permission': 'delegated: you choose for me. unknown: they are unsure. negated: they will choose themselves',
     'non_language': 'the model is not a language model', 'evaluation': 'only evaluate a model', 'guest': 'buy without an account',
     'schedule': 'runs at fixed times', 'size': 'an amount of data', 'testing': 'automated tests', 'release': 'deploy new versions',
+    'full_pipeline': 'every step from data to deployment',
     'existing': 'they already have the bucket, files, VPC or system', 'access': 'only some people may read some content',
     'private': 'must not touch the internet', 'stream': 'handle data within seconds', 'once': 'happens a single time',
     'public': 'anyone on the internet can reach the storage or server', 'view': 'visitors only read; nothing is saved',

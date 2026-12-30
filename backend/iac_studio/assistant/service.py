@@ -326,6 +326,10 @@ class AssistantService:
                 plan['family'] in {*request_plan.ADVICE, 'llmops'} or
                 plan['reason'] in ('two', 'personal', 'mining', 'refuse', 'outside', 'greeting', 'public') or
                 first_question and not topics.identify(body['text']))
+            packaged = (((run or {}).get('requirements') or {}).get('spec') or {}).get('llmops')
+            packaged = packaged if packaged and run['status'] == 'SUCCEEDED' and not (form or attachments or confirming) else None
+            # A finished package can still change to the other one.
+            special = special or bool(packaged and plan['family'] == 'llmops' and plan['chosen'] not in (None, packaged))
             # Resolve known questions before intake or component edit proposals.
             topic = topics.identify(body['text']) if not form else None
             if topic and not previous_brief and app_plan.describes(body['text']) and not app_plan.technical(body['text']):
@@ -354,9 +358,12 @@ class AssistantService:
                 response = ('Chi phí gọi model và huấn luyện phụ thuộc mức sử dụng. Bảng chi phí chỉ tính S3 và CloudWatch Logs.'
                             if vi else 'Model inference and training cost depends on usage. The estimate covers only S3 and CloudWatch Logs.')
             if draft.get('spec', {}).get('llmops') and re.fullmatch(
-                    r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
+                    r'(?:ok(?:ay|e|ê|i)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                 response = ('Bấm Tạo code để nhận gói Terraform.' if vi else
                             'Press Create the code to get the Terraform package.')
+            elif packaged and not (draft or response or special) and re.fullmatch(
+                    r'(?:ok(?:ay|e|ê|i)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
+                response = request_plan.packaged_reply(packaged, vi)
             if special and not (llmops and response and topic != 'outside'):
                 changes['draft'], replies = request_plan.respond(self.tools.engine, plan, brief)
                 route.update(action='prepare' if plan['family'] == 'llmops' else 'advise', planned=True)
@@ -427,7 +434,9 @@ class AssistantService:
                 }:
                     from .routing import Decision
 
-                    if any(label in brief.get('unsupported', []) for label in ('CloudFormation output', 'Static website hosting')):
+                    if packaged and plan['family'] == 'llmops':
+                        reply = request_plan.packaged_reply(packaged, vi, changing=True)
+                    elif any(label in brief.get('unsupported', []) for label in ('CloudFormation output', 'Static website hosting')):
                         reply = planning_reply(brief, body['text'])
                     elif understanding:
                         reply = (
@@ -468,7 +477,7 @@ class AssistantService:
                     changes['draft'], replies = network
                     route.update(action='prepare')
                     summary = None
-                elif draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
+                elif draft.get('design') and re.fullmatch(r'(?:ok(?:ay|e|ê|i)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                     changes['draft'] = draft
                     record['missing'] = []
                     replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'

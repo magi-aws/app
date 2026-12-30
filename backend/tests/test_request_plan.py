@@ -47,7 +47,22 @@ class RequestPlanTests(unittest.TestCase):
                     plan = rules([dict(role='user', text=text)], language(text))
                     self.assertEqual(plan['family'], family)
                     self.assertEqual(plan['facts'][0]['quote'], text)
-                    self.assertEqual(plan['question'], 'model_source' if text in (CASES['llmops'][0], CASES['llmops'][2]) else None)
+                    self.assertEqual(plan['question'], None)
+
+    def test_full_pipeline_includes_training(self):
+        def plan(*texts):
+            return rules([dict(role='user', text=text) for text in texts], 'en')
+        for text in ('MLOPS full pipeline data → deploy', 'MLOps full pipeline from data to deploy', 'mlops từ data tới deploy',
+                     'full mlops pipeline', 'LLMOps pipeline đầy đủ', 'Build an end-to-end LLMOps pipeline'):
+            with self.subTest(text):
+                self.assertEqual(('llmops.full', 'fine_tune', None), tuple(plan(text)[k] for k in ('rule_id', 'chosen', 'question')))
+        for texts in (['LLMOps full pipeline nhưng khỏi train'], ['LLMOps full pipeline with a ready model'],
+                      ['MLOps full pipeline', 'dùng model có sẵn']):
+            self.assertEqual('ready', plan(*texts)['chosen'], texts)
+        self.assertEqual('fine_tune', plan('LLMOps', 'Use a ready model on Amazon Bedrock', 'i want to change to usge sage maker')['chosen'])
+        self.assertEqual('ready', plan('LLMOps full pipeline', 'đổi qua Bedrock đi')['chosen'])
+        for text in ('LLMOps', 'LLMOps, not a full pipeline', 'LLMOps full pipeline without SageMaker'):
+            self.assertEqual('model_source', plan(text)['question'], text)
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

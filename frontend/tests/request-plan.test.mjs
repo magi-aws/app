@@ -27,7 +27,7 @@ test('LLMOps choice generates the confirmed package and explains its limits', as
   page.setDefaultTimeout(15000);
   await page.goto(fixture.baseURL);
   const input = page.locator('.survey input').first();
-  await input.fill('toi muon tao ha tang 1 pipeline end to end de lam llmops');
+  await input.fill('Mình cần LLMOps');
   await input.press('Enter');
   await page.getByText('Dùng model có sẵn trên Amazon Bedrock').click();
   await page.getByText(/Chỉ có Terraform/).waitFor();
@@ -74,4 +74,33 @@ test('LLMOps respects a withdrawn choice after reload and asks before changing R
   await idea.press('Enter');
   await tokyo.getByText(/only available in N. Virginia/).waitFor({ timeout: 12000 });
   assert.equal(await tokyo.locator('.design-card').count(), 0);
+});
+
+test('a full MLOps pipeline trains and deploys, and a finished design can switch model source', async t => {
+  const fixture = await startBrowserFixture();
+  t.after(() => fixture.close());
+  const page = await fixture.browser.newPage({ locale: 'en' });
+  page.setDefaultTimeout(20000);
+  await page.goto(fixture.baseURL);
+  const input = page.locator('.survey input').first();
+  await input.fill('MLOPS full pipeline data → deploy');
+  await input.press('Enter');
+  await page.getByText(/prepare data, train, evaluate, approve and deploy/).waitFor();
+  const composer = page.locator('#message');
+  const create = page.getByRole('button', { name: 'Create the code' });
+  const code = page.locator('.source code');
+  const send = async text => { await composer.fill(text); await composer.press('Enter'); };
+  const build = async has => {
+    await create.click();
+    await page.getByRole('button', { name: 'Source code', exact: true }).click();
+    await code.filter({ hasText: has }).waitFor();
+  };
+  await build('aws_sagemaker_pipeline');
+  await send('use Bedrock');
+  await build('aws_bedrock_foundation_model');
+  await send('oke');
+  await page.getByText(/say “use SageMaker”/).waitFor();
+  await send('i want to change to usge sage maker');
+  await build('aws_sagemaker_pipeline');
+  assert.equal(await page.getByText(/keeping the original goal|Undecided/).count(), 0);
 });
