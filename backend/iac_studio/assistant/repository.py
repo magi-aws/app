@@ -58,7 +58,8 @@ class ConversationRepository:
             raise RequestError(404, 'CONVERSATION_NOT_FOUND', 'Conversation is unavailable.')
         return json.loads(row[0])
 
-    def _save(self, db, state, *, touch=True):
+    def _save(self, db, state, *, touch=False):
+        # Only new messages count as activity. Opening or syncing a chat must not move it up the list.
         actor = current_actor.get()
         if touch:
             state['updated_at'] = datetime.now(timezone.utc).isoformat()
@@ -86,8 +87,7 @@ class ConversationRepository:
             db.execute('BEGIN IMMEDIATE')
             state = self._read(db, identifier)
             state['title'] = title
-            # A new name is not new activity, so the chat keeps its place in the list.
-            self._save(db, state, touch=False)
+            self._save(db, state)
 
     def active_candidates(self):
         with closing(self.connect()) as db:
@@ -258,7 +258,7 @@ class ConversationRepository:
             state['messages'].append({'role': 'user', 'text': body['text'], 'context': body.get('context', []),
                                       **forms.answered(body.get('answers'), state.get('draft') or {})})
             state['version'] += 1
-            self._save(db, state)
+            self._save(db, state, touch=True)
             db.execute('INSERT INTO assistant_commands VALUES(?,?,?,?,NULL)', (scope, key, request_hash, identifier))
             return state, token
 
@@ -274,7 +274,7 @@ class ConversationRepository:
             state['messages'].extend(messages)
             state['routes'].append(route)
             state['version'] += 1
-            self._save(db, state)
+            self._save(db, state, touch=True)
             db.execute('UPDATE assistant_commands SET response=? WHERE scope=? AND key=?',
                        (json.dumps(state, ensure_ascii=False), 'message:' + identifier, key))
             return state
@@ -350,5 +350,5 @@ class ConversationRepository:
             if cache_changed:
                 state['last_run'] = run
             if changed or cache_changed:
-                self._save(db, state)
+                self._save(db, state, touch=changed and bool(appended))
             return state

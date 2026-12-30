@@ -68,6 +68,8 @@ class CopyTests(unittest.TestCase):
         self.assertEqual('Trang quán cà phê', rows[ids[1]]['title'])
         self.assertEqual(ids[0], repo.list_owned()[0]['id'])
         self.assertTrue(rows[ids[1]]['updated_at'])
+        repo.record_version(ids[2], 'a' * 40)
+        self.assertEqual(ids[0], repo.list_owned()[0]['id'])
 
     def test_chips(self):
         from iac_studio.assistant import topics
