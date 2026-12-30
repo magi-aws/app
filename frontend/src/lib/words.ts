@@ -23,7 +23,7 @@ export function placeName(region: string, language: Language) {
 }
 
 export const resourceLabels: Record<string, string> = {
-  vpc: 'Amazon VPC', subnet: 'Subnet', ec2: 'Amazon EC2', s3: 'Amazon S3',
+  vpc: 'Amazon VPC', subnet: 'Subnet', ec2: 'Amazon EC2', s3: 'Amazon S3', cloudfront: 'Amazon CloudFront',
   dynamodb_table: 'Amazon DynamoDB', eip: 'Elastic IP', nat_gateway: 'NAT gateway', route: 'Route',
   route_table_association: 'Route table association', security_group_rule: 'Security group rule',
   iam_role: 'IAM role', iam_policy: 'IAM policy', iam_role_policy: 'Inline role policy',

@@ -26,7 +26,15 @@ test('a read-only website goes from onboarding to diagram, code, checks and sett
   await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
   await button('Đưa trang của mình lên thế nào?').waitFor();
   await shot('diagram');
-  await button('Mã nguồn').click();
+  await page.getByText('Chọn thành phần').first().click();
+  assert.equal(await page.getByText('visitor · visitor').count(), 0);
+  await page.getByText('Amazon CloudFront · app').last().click();
+  await page.getByText('Nén file cho nhẹ').waitFor();
+  await shot('inspect');
+  for (const name of ['Trang đang bật', 'Tự chuyển khách sang HTTPS', 'Nén file cho nhẹ']) {
+    assert.equal(await page.locator('.resource-fields div').filter({ hasText: name }).locator('dd').first().innerText(), 'Đã bật');
+  }
+  await button('Mã nguồn').first().click();
   await page.locator('.source:visible').filter({ hasText: 'aws_cloudfront_origin_access_control' }).waitFor();
   await shot('code');
   await button('Kiểm tra').click();

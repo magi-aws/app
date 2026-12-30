@@ -30,7 +30,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   const [details, setDetails] = useState(false);
   const exports = useDiagramExport(frame);
   const [error, setError] = useState(false);
-  const selected = graph?.nodes.find((node) => node.id === selection && node.type !== 'internet');
+  const selected = graph?.nodes.find((node) => node.id === selection && !['internet', 'visitor'].includes(node.type));
   function closeInspector() {
     setSelection('');
     frame.current?.closest('.board')?.querySelector<HTMLButtonElement>('.picker')?.focus();
@@ -100,7 +100,7 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
       <div className="board">
       <div className="canvas-tools" aria-label={t("Architecture controls")}>
         {graph?.nodes.length ? <Picker label={t("Select resource")} value={selected?.id ?? ''} onChange={setSelection}
-          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => node.type !== 'internet').map((node): [string, string] => [node.id, `${t(resourceLabels[node.type] ?? node.type)} · ${node.id.split('.').slice(1).join('.') || node.id}`])]} /> : null}
+          options={[[ '', t("Select resource") ], ...graph.nodes.filter(node => !['internet', 'visitor'].includes(node.type)).map((node): [string, string] => [node.id, `${t(resourceLabels[node.type] ?? node.type)} · ${node.id.split('.').slice(1).join('.') || node.id}`])]} /> : null}
         <AddComponent editor={editor} select={setSelection} />
         {editor.schema?.undo && !editor.preview && !editor.busy && !editor.count && <button onClick={() => editor.submit('preview', true)}>{t('Undo')}</button>}
         <div className="zoom-controls">

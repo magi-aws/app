@@ -12,6 +12,7 @@ import { LoadingState, ServiceState } from '../../components/ServiceState';
 const hints: Record<string, string> = {
   ec2: 'Amazon EC2 is a rented computer. You pay while it runs.',
   s3: 'Amazon S3 is online file storage. Only authorized people or software can open private files.',
+  cloudfront: 'Amazon CloudFront keeps copies of your pages near visitors so they load faster.',
   vpc: 'A VPC is your private AWS network, like an office network.',
   subnet: 'A subnet divides a network into smaller address ranges.',
   security_group: 'A security group lists who can connect to the server.',
@@ -22,6 +23,10 @@ const hints: Record<string, string> = {
 
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function first(value: unknown) {
+  return object(Array.isArray(value) ? value[0] : value);
 }
 
 function format(value: unknown): string {
@@ -45,6 +50,9 @@ function properties(detail: ResourceDetails): [string, unknown][] {
     case 'security_group': return [['Description', config.description]];
     case 'route_table': return detail.blueprint ? [['Connected network (VPC)', config.vpc_id]] : [['Added network paths (routes)', Array.isArray(config.route) ? config.route.length : 'None declared']];
     case 'internet_gateway': return [['Connected network (VPC)', config.vpc_id]];
+    case 'cloudfront': return [['Default page', config.default_root_object], ['Site is on', config.enabled],
+      ['Send HTTP visitors to HTTPS', first(config.default_cache_behavior).viewer_protocol_policy === 'redirect-to-https'],
+      ['Compress files', first(config.default_cache_behavior).compress]];
     case 's3': return [
       config.bucket === undefined ? ['Storage name prefix (bucket prefix)', config.bucket_prefix] : ['Storage name (bucket name)', config.bucket],
       ['Block public access', detail.bucket_settings?.public_access_blocked],
@@ -165,7 +173,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         {!node.blueprint && <Controls editor={editor} node={node.id} />}
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
-          <div><dt>{t(detail.parent === 'region' ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
+          <div><dt>{t(['region', 'cloud'].includes(detail.parent) ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'cloud' ? t('Worldwide, not in one Region') : detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
           {!!object(detail.configuration.tags).Name && <div><dt>{t("Name tag")}</dt><dd>{String(object(detail.configuration.tags).Name)}</dd></div>}
           {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
             field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
