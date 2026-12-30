@@ -240,12 +240,9 @@ def explain(plan, vi):
     item = {'shop': ('cửa hàng','the shop')[i], 'documents':'LLMOps', 'private_s3':'S3'}.get(family,'EC2')
     if reason in ('greeting','outside','personal','refuse','mining'):
         return COPY[reason][i]
-    subject = by_name.get('request', {}).get('quote', '')
-    if reason == 'no_training':
-        subject = by_name['model_source']['quote']
-    lines = [f'“{subject}”'] if subject else []
+    lines = []
     if place and (family != 'llmops' or region['state'] == 'said'):
-        lines.append(('Tạm chọn ' if vi else 'Assuming ') + place if region['state'] == 'assumed' else place)
+        lines.append(('Tạm chọn ' if vi else 'Assuming ') + place if region['state'] == 'assumed' else 'Region: ' + place)
     if 'partial' in by_name:
         lines.append('“' + by_name['partial']['quote'] + '”')
     if 'schedule' in by_name and family == 'llmops':

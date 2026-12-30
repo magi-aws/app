@@ -142,6 +142,20 @@ class FactTests(unittest.TestCase):
             f['quote'] = 'Bedrock'
         self.assertEqual('fine_tune', decide(evidence)['chosen'])
 
+    def test_shown_thinking_comes_from_the_record(self):
+        from iac_studio.assistant.thinking import view
+        plan = decide(facts(messages('LLMOps nhưng đừng xài Bedrock <img src=x>')))
+        shown = view(plan, True)
+        self.assertIn(dict(text='“đừng xài Bedrock”', assumed=False), shown['known'])
+        self.assertFalse(shown['options'])
+        ready = view(decide(facts(messages('LLMOps dùng model có sẵn'))), True)
+        self.assertEqual([True], [o['chosen'] for o in ready['options']])
+        self.assertIn(dict(text='Region: N. Virginia', assumed=True), ready['known'])
+        self.assertIn('Amazon S3', [n['name'] for n in ready['needs']])
+        undecided = view(decide(facts(messages('LLMOps'))), True)
+        self.assertFalse([n for n in undecided['needs'] if 'SageMaker' in n['name']])
+        self.assertIsNone(view(decide(facts(messages('Chào bạn!'))), True))
+
     def test_everyday_refusals(self):
         for text, rule in (
             ('LLMOps nhưng đừng xài Bedrock', 'llmops.excluded'), ('LLMOps không xài Bedrock', 'llmops.excluded'),

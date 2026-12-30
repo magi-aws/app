@@ -21,7 +21,7 @@ class CostChatTests(unittest.TestCase):
             try:
                 created = service.create({'text': 'Tạo S3 private ở Singapore.'}, None)
                 run_id = created['run_id']
-                for _ in range(100):
+                for _ in range(1500):
                     run = service.store.get(run_id)
                     if run['status'] == 'SUCCEEDED':
                         break

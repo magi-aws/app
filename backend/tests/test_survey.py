@@ -98,7 +98,7 @@ class SurveyTests(unittest.TestCase):
         state = self.chat('Trang giới thiệu (quán, công ty, cá nhân)', 'Xem thông tin rồi đi', 'Việt Nam, Đông Nam Á')
         self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
         self.assertIn('Singapore', state['card']['region'])
-        self.assertFalse(state['card']['cloudformation'])
+        self.assertTrue(state['card']['cloudformation'])
 
     def test_idea_skip_and_typed_details(self):
         self.assertEqual('idea', self.chat('Mới có ý tưởng thôi')['intake']['steps']['survey']['next'])

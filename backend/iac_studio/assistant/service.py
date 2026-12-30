@@ -15,7 +15,7 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from . import app_plan, design, forms, topics, plan_model, request_plan
+from . import app_plan, design, forms, topics, plan_model, request_plan, thinking
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
 from .text import normal
@@ -359,7 +359,7 @@ class AssistantService:
                             'Press Create the code to get the Terraform package.')
             if special and not (llmops and response and topic != 'outside'):
                 changes['draft'], replies = request_plan.respond(self.tools.engine, plan, brief)
-                route.update(action='prepare' if plan['family'] == 'llmops' else 'advise')
+                route.update(action='prepare' if plan['family'] == 'llmops' else 'advise', planned=True)
             elif response:
                 if previous:
                     brief['intake'] = previous
@@ -462,7 +462,7 @@ class AssistantService:
                         body['text'], form, previous.get('readiness', {}).get('question'),
                         opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT'))):
                     changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'], plan)
-                    route.update(action='prepare')
+                    route.update(action='prepare', planned=True)
                     summary = None
                 elif network:
                     changes['draft'], replies = network
@@ -634,6 +634,9 @@ class AssistantService:
                     },
                 }
             ]
+        if replies and route.pop('planned', False) and replies[0].get('kind') != 'error':
+            if shown := thinking.view(changes['plan'], brief['language'] == 'vi'):
+                replies[0]['thinking'] = shown
         for reply in replies:
             reply["language"] = brief["language"]
             if summary:

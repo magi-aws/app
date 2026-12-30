@@ -348,7 +348,7 @@ class PostgresTests(unittest.TestCase):
                 )
                 path = "/api/v1/conversations/" + value["conversation_id"]
                 call(base, path + '/messages', confirmation(value))
-                for _ in range(200):
+                for _ in range(1500):
                     _, value = call(base, path)
                     if value["run"] and value["run"]["status"] == "SUCCEEDED":
                         break

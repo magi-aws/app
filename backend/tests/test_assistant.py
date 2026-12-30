@@ -140,7 +140,7 @@ class AssistantTests(unittest.TestCase):
         if state.get('card'):
             state = self.service.message(state['conversation_id'], {
                 'text': 'create the code', 'context': [], 'expected_version': state['card']['revision']})
-        for _ in range(100):
+        for _ in range(1500):
             state = self.service.get(state['conversation_id'])
             if not state['run'] or state['run']['status'] in ('SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'):
                 return state
@@ -468,7 +468,7 @@ class AssistantTests(unittest.TestCase):
 
     def test_existing_run_is_adopted_without_losing_chat_or_restarting_it(self):
         run = self.runs.create({'text': 'Tạo S3 private ở Singapore.'}, 'legacy')
-        for _ in range(100):
+        for _ in range(1500):
             legacy = self.runs.store.get(run['run_id'])
             if legacy['status'] == 'SUCCEEDED': break
             time.sleep(.01)

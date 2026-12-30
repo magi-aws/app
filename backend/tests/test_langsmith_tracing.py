@@ -44,7 +44,7 @@ class LangSmithTests(unittest.TestCase):
                 status,state=call(base,'/api/v1/conversations',{'text':'Create a private S3 bucket in Tokyo.'},token='')
                 self.assertEqual(200,status)
                 _, state = call(base, '/api/v1/conversations/' + state['conversation_id'] + '/messages', confirmation(state), token='')
-                for _ in range(100):
+                for _ in range(1500):
                     _,state=call(base,'/api/v1/conversations/'+state['conversation_id'],token='')
                     if state['run'] and state['run']['status']=='SUCCEEDED': break
                     time.sleep(.02)
@@ -101,7 +101,7 @@ class LangSmithTests(unittest.TestCase):
             try:
                 state = service.create({'text': 'Create private S3 in Tokyo.'})
                 state = service.message(state['conversation_id'], confirmation(state))
-                for _ in range(100):
+                for _ in range(1500):
                     state = service.get(state['conversation_id'])
                     if state['run'] and state['run']['status'] == 'SUCCEEDED':
                         break

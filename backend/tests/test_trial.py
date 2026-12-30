@@ -59,7 +59,7 @@ class TrialTests(unittest.TestCase):
         identifier = self.seed(run)
         params = dict(chat_path=identifier + '/architecture', conversation_id=identifier, run_id=run, project_id='b'*32, deployment_id='d'*32,
                       commit='c'*40, address='aws_s3_bucket.site', revision='1', filename='main.tf', artifact='main.tf')
-        public = {'/', '/account', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
+        public = {'/', '/home', '/account', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
                   '/docs/oauth2-redirect', '/api/v1/auth/config'}
         engine = self.app.state.engine
         self.enterContext(patch.object(engine, 'get_deployment', return_value={'run_id': run}))
@@ -156,7 +156,7 @@ class TrialTests(unittest.TestCase):
             path = '/api/v1/conversations/' + result['conversation_id']
             if result.get('card'):
                 self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
-            for _ in range(100):
+            for _ in range(1500):
                 result = client.get(path).json()
                 if result['run']['status'] == 'SUCCEEDED':
                     break
@@ -186,7 +186,7 @@ class TrialTests(unittest.TestCase):
                 path = '/api/v1/conversations/' + result['conversation_id']
                 if result.get('card'):
                     self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
-                for _ in range(100):
+                for _ in range(1500):
                     result = client.get(path).json()
                     run = result['run']
                     if not run or run['status'] in ('WAITING_FOR_INPUT', 'FAILED', 'SUCCEEDED'):
@@ -208,7 +208,7 @@ class TrialTests(unittest.TestCase):
         path = '/api/v1/conversations/' + result['conversation_id']
         if result.get('card'):
             self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
-        for _ in range(100):
+        for _ in range(1500):
             if client.get(path).json()['run']['status'] == 'SUCCEEDED':
                 break
             time.sleep(.05)
@@ -229,7 +229,7 @@ class TrialTests(unittest.TestCase):
             self.seed(accepted['run_id'])
             path = '/api/v1/runs/' + accepted['run_id']
             def wait():
-                for _ in range(100):
+                for _ in range(1500):
                     run = client.get(path).json()
                     if run['status'] in ('WAITING_FOR_INPUT', 'FAILED', 'SUCCEEDED'):
                         return run

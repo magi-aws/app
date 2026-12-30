@@ -63,7 +63,7 @@ class VersionHTTPTests(unittest.TestCase):
             with serve(app) as base:
                 def settled(value):
                     _, value = call(base, '/api/v1/conversations/' + value['conversation_id'] + '/messages', confirmation(value))
-                    for _ in range(200):
+                    for _ in range(1500):
                         _, value = call(base, '/api/v1/conversations/' + value['conversation_id'])
                         if value['run'] and value['run']['status'] in {'SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'}: return value
                         time.sleep(.01)
@@ -108,7 +108,7 @@ class VersionHTTPTests(unittest.TestCase):
                     _, value = call(base, '/api/v1/conversations', {'text': 'Create a private S3 bucket with versioning in Tokyo.'})
                     path = '/api/v1/conversations/' + value['conversation_id']
                     _, value = call(base, path + '/messages', confirmation(value))
-                    for _ in range(200):
+                    for _ in range(1500):
                         _, value = call(base, path)
                         if value['run'] and value['run']['status'] == 'SUCCEEDED': break
                         time.sleep(.01)

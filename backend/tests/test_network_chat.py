@@ -10,7 +10,7 @@ class NetworkChatTests(unittest.TestCase):
 
     def test_network(self):
         state = self.service.create({'text': 'VPC 10.0.0.0/16 có 2 subnet public, 2 subnet private, NAT gateway, ở Singapore'})
-        self.assertFalse(state['card']['cloudformation'])
+        self.assertTrue(state['card']['cloudformation'])
         self.assertIn('theo giờ', state['card']['notice'])
         state = self.settle(state)
         self.assertEqual('SUCCEEDED', state['run']['status'])

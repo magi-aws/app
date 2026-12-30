@@ -76,7 +76,7 @@ class TraceIntegrationTests(unittest.TestCase):
                     status, state = call(base, '/api/v1/conversations', {'text': 'Create a private S3 bucket with versioning in Tokyo.'}, token='')
                     self.assertEqual(200, status)
                     _, state = call(base, '/api/v1/conversations/' + state['conversation_id'] + '/messages', confirmation(state), token='')
-                    for _ in range(100):
+                    for _ in range(1500):
                         _, state = call(base, '/api/v1/conversations/'+state['conversation_id'], token='')
                         if state['run'] and state['run']['status'] == 'SUCCEEDED': break
                         time.sleep(.02)

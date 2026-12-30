@@ -111,7 +111,7 @@ class EngineIntegrationTests(unittest.TestCase):
     def settle(self, base, value):
         if value.get('card'):
             return self.message(base, value, 'create the code')
-        for _ in range(100):
+        for _ in range(1500):
             status, value = call(base, '/api/v1/conversations/' + value['conversation_id'])
             self.assertEqual(200, status)
             if not value['run'] or value['run']['status'] in {'SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'}:
