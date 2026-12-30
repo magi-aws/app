@@ -137,7 +137,7 @@ test('visitor need has no default and read-only hosting reaches the ready card',
   await page.goto(fixture.baseURL);
   await page.locator('.survey .delegate').click();
   const input = page.locator('textarea').first();
-  await input.fill('I need a company website in Singapore');
+  await input.fill('I need a website in Singapore');
   await input.press('Enter');
   const options = page.getByLabel('Suggested answers');
   await options.waitFor();
@@ -145,4 +145,17 @@ test('visitor need has no default and read-only hosting reaches the ready card',
   await options.getByRole('button', { name: 'Only read' }).click();
   await page.getByRole('heading', { name: /Amazon CloudFront \+ Amazon S3/ }).waitFor();
   assert.equal(await page.locator('.result').count(), 0);
+});
+
+test('a company website offers an editable read-only design immediately', async t => {
+  const page = await fixture.browser.newPage({ viewport: { width: 820, height: 900 } });
+  t.after(() => page.close());
+  await page.goto(fixture.baseURL);
+  await page.locator('.survey .delegate').click();
+  await page.fill('#message', 'I need a company website in Singapore');
+  await page.press('#message', 'Enter');
+  await page.getByRole('heading', { name: /Amazon CloudFront \+ Amazon S3/ }).waitFor();
+  assert.equal(await page.getByLabel('Suggested answers').count(), 0);
+  await page.locator('.design-card .delegate').first().click();
+  assert.ok(await page.locator('input[name=needs]').first().isChecked());
 });

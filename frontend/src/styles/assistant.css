@@ -209,3 +209,5 @@
   .app-questions.survey-form .survey-options, .app-questions.survey-form fieldset:only-of-type .survey-options { grid-template-columns: 1fr; }
 }
 .design-card p { white-space: pre-line; }
+.app-edit summary { cursor: pointer; color: var(--primary); margin: var(--sm) 0; }
+.app-questions .survey-options small { display: block; }

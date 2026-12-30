@@ -45,7 +45,12 @@ class AssistantTests(unittest.TestCase):
         for expected, sentences in cases.items():
             for text in sentences:
                 with self.subTest(text=text):
-                    state = self.settle(self.service.create({'text': text}))
+                    state = self.service.create({'text': text})
+                    if text in ('I need a company website in Tokyo', 'We need a blog'):
+                        self.assertIn('Amazon CloudFront', state['card']['services'])
+                        self.assertIsNone(state['run'])
+                        continue
+                    state = self.settle(state)
                     if not expected:
                         self.assertIsNone(state['run'])
                         continue
@@ -56,7 +61,10 @@ class AssistantTests(unittest.TestCase):
                             self.assertEqual(['visitors', 'region'], state['intake']['steps']['survey']['missing'])
                             continue
                         self.assertIsNone(run)
-                        self.assertEqual(expected, state['messages'][-1]['question']['id'])
+                        if text in ('Giúp mình làm web bán hàng', 'Mình cần website cho cửa hàng'):
+                            self.assertEqual(['uptime'], state['intake']['steps']['missing'])
+                        else:
+                            self.assertEqual(expected, state['messages'][-1]['question']['id'])
                         continue
                     self.assertIsNone(run)
                     question = state['intake']['readiness']['question']['id']
@@ -82,7 +90,11 @@ class AssistantTests(unittest.TestCase):
             for kind in ['API', 'WordPress + database', 'production database', 'Node.js app']:
                 state = self.service.create({'text': prefix + kind})
                 self.assertIsNone(state['run'], kind)
-                self.assertIn(kind.split()[0], state['messages'][-1]['text'])
+                if kind == 'API':
+                    self.assertEqual('api', state['intake']['steps']['app']['kind'])
+                    self.assertEqual(['login', 'uptime'], state['intake']['steps']['missing'])
+                else:
+                    self.assertIn(kind.split()[0], state['messages'][-1]['text'])
 
     def test_recover_customer_records(self):
         for text in ['Chỗ lưu hồ sơ khách hàng, chỉ nhân viên xem được, lỡ xóa thì phải lấy lại được',
@@ -393,13 +405,18 @@ class AssistantTests(unittest.TestCase):
                      'Make a blog', 'Tôi muốn lưu tệp cho website',
                      'I want to store files', 'Create storage to store files for my blog'):
             with self.subTest(text=text):
-                state = self.settle(self.service.create({'text': text}))
+                state = self.service.create({'text': text})
+                if text in ('Tạo blog', 'Make a blog'):
+                    self.assertIn('Amazon CloudFront', state['card']['services'])
+                    self.assertIsNone(state['run'])
+                    continue
+                state = self.settle(state)
                 question = state['messages'][-1]['question']['id']
                 if 'tệp' in text or 'files' in text:
                     self.assertEqual('region', state['intake']['readiness']['question']['id'])
                     self.assertEqual('region', question)
                 else:
-                    self.assertEqual('website_need', question)
+                    self.assertEqual('website_need' if text == 'Làm website' else 'app', question)
                     self.assertIsNone(state['run'])
 
     def test_ambiguous_addition_is_clarified_before_a_model_can_replace_the_run(self):

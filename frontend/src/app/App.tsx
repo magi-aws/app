@@ -275,11 +275,8 @@ function AssistantWorkspace() {
   }
 
   const [proposal, setProposal] = useState<import('../lib/api').ConversationSnapshot['proposal']>();
-  function savedQuestion(turn: ChatMessage, next?: ChatMessage): ChatMessage {
-    if (turn.role !== 'assistant' || turn.kind !== 'question' || !turn.question.fields ||
-        next?.role !== 'user' || !next.answers) return turn;
-    const ids = new Set(next.answers.map(row => row.field));
-    return { ...turn, question: { ...turn.question, fields: turn.question.fields.filter(q => ids.has(q.id)) } };
+  function answered(turn: ChatMessage, next?: ChatMessage) {
+    return turn.role === 'assistant' && turn.kind === 'question' && turn.question.fields && next?.role === 'user' && next.answers;
   }
 
   function reviewProposal(result: import('../lib/api').ConversationSnapshot) {
@@ -429,8 +426,9 @@ function AssistantWorkspace() {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
-              {turns.map((turn, index) => form && index === activeQuestionIndex ? null : <Turn key={index}
-                message={savedQuestion(turn, turns[index + 1])} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
+              {turns.map((turn, index) => (form && index === activeQuestionIndex)
+                || answered(turn, turns[index + 1]) ? null : <Turn key={index}
+                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}

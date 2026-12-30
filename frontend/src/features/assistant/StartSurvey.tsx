@@ -1,3 +1,4 @@
+import { AppQuestions } from './AppQuestions';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { getUserMemory, type FormAnswer, type ChatMessage, type ConversationSnapshot, type Question, type Survey } from '../../lib/api';
@@ -65,7 +66,7 @@ export function answeredQuestions(turn: ChatMessage, before: ChatMessage[], vi: 
     for (const row of turn.answers) {
       const options = questions[row.field as keyof typeof questions]?.[vi ? 2 : 3] as readonly string[] | undefined;
       add(row.question || asked(row.field, vi), row.custom || row.ids.map((id, i) =>
-        options?.[ids[row.field]?.indexOf(id)] ?? row.labels?.[i] ?? id).join(', '));
+        (row.question ? row.labels?.[i] : undefined) ?? options?.[ids[row.field]?.indexOf(id)] ?? row.labels?.[i] ?? id).join(', '));
     }
     return rows;
   }
@@ -267,6 +268,10 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
   const vi = language === 'vi';
   const defaults = [...(survey?.defaults ?? []), ...(card.defaults ?? [])];
   const [editing, setEditing] = useState(false);
+  if (editing && card.editor) return <>
+    <AppQuestions fields={card.editor} send={send} storageKey={storageKey + '.edit.' + card.revision} />
+    <button className="delegate" onClick={() => setEditing(false)}>{vi ? 'Quay lại' : 'Back'}</button>
+  </>;
   if (editing && survey?.fields) return <StartSurvey survey={{ ...survey, missing: survey.fields }} storageKey={storageKey + '.edit.' + card.revision}
     send={send} skip={() => setEditing(false)} />;
   return <section className="design-card" aria-labelledby="design-title">
@@ -274,6 +279,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
     {card.settings.some(item => /Public HTTP|HTTP công khai/.test(item)) && <p>{card.settings[1]}</p>}
     {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'MAGI chọn Singapore.' : 'MAGI chose Singapore.'}</p>}
     {card.notice && <p>{card.notice}</p>}
+    {card.editor && <button className="delegate" onClick={() => setEditing(true)}>{vi ? 'Sửa' : 'Edit'}</button>}
     <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>
     <div className="survey-actions">
       <div className="design-format">

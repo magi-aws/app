@@ -92,7 +92,7 @@ class ConversationTests(unittest.TestCase):
 
     def test_inference_needs_confirmation(self):
         state = self.service.create(dict(text='An app for my shop'))
-        self.assertNotIn('needs', state['intake']['steps']['app'])
+        self.assertNotIn('needs', state['intake']['steps']['app']['explicit'])
         fields = state['intake']['readiness']['question']['fields']
         self.assertTrue(next(f for f in fields if f['id']=='needs')['inferred'])
         self.assertIsNone(state['card'])
@@ -106,7 +106,7 @@ class ConversationTests(unittest.TestCase):
             return self.service.get(state['conversation_id'])
         fields = state['intake']['readiness']['question']['fields']
         self.assertEqual(['uploads'], next(f for f in fields if f['id']=='needs')['selected'])
-        self.assertEqual({'visitors','region'}, {f['id'] for f in fields if f.get('confirmed')})
+        self.assertEqual({'visitors','region','needs'}, {f['id'] for f in fields if f.get('confirmed') and not f['inferred']})
         state = answer(state, needs=['uploads','data','jobs'], uptime=['must'], code=['source'])
         self.assertIsNone(state['card'])
         plans = state['intake']['readiness']['question']['fields'][0]['options']
@@ -127,3 +127,49 @@ class ConversationTests(unittest.TestCase):
         self.assertIn('ACM', reply['messages'][-1]['text'])
         self.assertEqual('https',reply['routes'][-1]['clicked'])
         self.assertNotIn('https', [r['id'] for r in reply['suggestions']])
+
+    def test_every_kind_reaches_a_card(self):
+        for kind, phrase, expected in [
+            ('forum', 'diễn đàn', 'accounts data uploads'), ('shop', 'bán hàng', 'accounts data'),
+            ('booking', 'phòng khám cần hệ thống đặt lịch', 'data'), ('booking', 'tiệm nail đặt lịch', 'data'),
+            ('booking', 'khach san dat phong', 'data'), ('page', 'quán cà phê', 'pages'),
+            ('blog', 'portfolio', 'pages'), ('news', 'tin tức', 'pages'), ('school', 'trường học', 'accounts data uploads'),
+            ('staff', 'công cụ nội bộ', 'accounts data'), ('sharing', 'file sharing', 'accounts uploads'),
+            ('video', 'video', 'uploads jobs'), ('chat', 'chat', 'accounts data'), ('sender', 'email reminders', 'data jobs'),
+            ('events', 'bán vé', 'data'), ('members', 'paid membership', 'accounts data'), ('api', 'backend', 'data'),
+            ('forum+chat', 'forum and chat', 'accounts data uploads'), ('forum', 'dien dan chi doc', 'pages'),
+            ('shop', 'shop không cần tài khoản', 'data'), ('shop', 'shop ngưng là mất khách', 'accounts data'),
+            ('booking', 'salon không được sập', 'data'),
+        ]:
+            for prefix in ('', 'web '):
+                with self.subTest(text=prefix + phrase):
+                    state = self.service.create(dict(text=prefix + phrase))
+                    steps = state['intake']['steps']
+                    self.assertEqual(kind, steps['app']['kind'])
+                    self.assertEqual(expected.split(), steps['app']['needs'])
+                    if steps['app']['uptime'] == 'must' or 'sập' in phrase or 'ngưng' in phrase:
+                        self.assertEqual('must', steps['app']['uptime'])
+                        self.assertEqual(['plan'], steps['missing'])
+                    for _ in range(2):
+                        if state['card']:
+                            break
+                        fields = state['intake']['readiness']['question']['fields']
+                        pending = [q for q in fields if not q.get('confirmed')]
+                        self.assertLessEqual(len(pending), 2)
+                        answers = dict(uptime='ok', login='no', plan='0')
+                        rows = [dict(field=q['id'], ids=[answers[q['id']]], custom='', chosen_by_magi=False) for q in pending]
+                        self.service.message(state['conversation_id'], dict(text='Continue', context=[], answers=rows,
+                                             expected_version=state['version']))
+                        state = self.service.get(state['conversation_id'])
+                    self.assertIsNone(state['run'])
+                    self.assertEqual(1, state['card']['notice'].count('MAGI'))
+                    self.assertTrue(state['card']['editor'])
+
+    def test_unknown_accepts_free_text(self):
+        state = self.service.create(dict(text='mình có cái app viết xong rồi muốn đưa lên mạng'))
+        q, = state['intake']['readiness']['question']['fields']
+        self.assertEqual('kind', q['id'])
+        self.assertEqual(4, len(q['options']))
+        state = self.service.message(state['conversation_id'], dict(text='trang giới thiệu quán cà phê', context=[],
+                                     expected_version=state['version']))
+        self.assertIn('Amazon CloudFront', state['card']['services'])

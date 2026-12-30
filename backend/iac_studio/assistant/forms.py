@@ -17,7 +17,7 @@ def validate(rows, draft):
     error = RequestError(400, 'INVALID_CHAT', 'Invalid form answer.')
     if not isinstance(rows, list) or not 1 <= len(rows) <= 12:
         raise error
-    catalog = {f['id']: f['options'] for f in draft.get('question', {}).get('fields', [])}
+    catalog = {f['id']: f['options'] for f in draft.get('editor') or draft.get('question', {}).get('fields', [])}
     result = {}
     for row in rows:
         if not isinstance(row, dict) or set(row) != {'field', 'ids', 'custom', 'chosen_by_magi'}:
@@ -30,7 +30,7 @@ def validate(rows, draft):
                 or bool(ids) == bool(custom.strip()) or len(ids) > {'priorities': 9, 'visitors': 5, 'needs': 5}.get(key, 1)
                 or any(not isinstance(i, str) or i not in allowed for i in ids) or len(set(ids)) != len(ids)):
             raise error
-        if 'app' in draft and (custom or default or len(ids) > 1 and set(ids) & {'pages','unknown'}):
+        if ('app' in draft or 'planner' in draft) and (custom or default or len(ids) > 1 and set(ids) & {'pages','unknown'}):
             raise error
         if custom and key == 'start':
             raise error
@@ -45,7 +45,7 @@ def answered(rows, draft):
     """Keep each form question beside its answer, so a saved chat reads on its own."""
     if not isinstance(rows, list):
         return {}
-    fields = {f['id']: f for f in (draft.get('question') or {}).get('fields', [])}
+    fields = {f['id']: f for f in draft.get('editor') or (draft.get('question') or {}).get('fields', [])}
     result = []
     for row in rows:
         field = fields.get(row['field'], {})

@@ -51,7 +51,7 @@ def card(draft, version, vi):
     return dict(revision=version, services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
                 defaults=[a['value'] for a in draft.get('answers', []) if a.get('default')],
-                cloudformation=draft['cloudformation'], notice=draft.get('notice'))
+                cloudformation=draft['cloudformation'], notice=draft.get('notice'), editor=draft.get('editor'))
 
 
 def revise(draft, text):
