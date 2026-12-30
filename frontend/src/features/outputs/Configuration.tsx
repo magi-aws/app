@@ -126,7 +126,7 @@ export function Controls({ editor, node }: { editor: Editor; node: string }) {
     if (field.node !== node && field.node !== '*') return null;
     const value = changes[key] ?? field.value;
     const label = t(field.label);
-    return <div key={key}>
+    return <div key={key} className={key === 'instance_type' || key === 'disk_size' ? 'short-field' : undefined}>
       <div>{label}</div>
       {field.options ? <Picker label={label} value={String(value)} options={field.options.map(v => [v, String(display(v, key))])}
         onChange={v => change(key, v, node)} /> : typeof value === 'boolean'

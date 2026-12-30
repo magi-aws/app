@@ -1,14 +1,14 @@
 .memory-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--corner); color: var(--ink); background: var(--surface); box-shadow: 0 20px 70px #0003; }
 .memory-dialog::backdrop { background: var(--backdrop); }
-.memory-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 24px 16px; }
+.memory-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: var(--xxl) var(--xxl) var(--lg); }
 .memory-dialog h2 { font-size: var(--body); font-weight: 600; letter-spacing: -.025em; }
 .memory-dialog header p, .memory-content > p { font-size: var(--caption); line-height: 1.7; color: var(--muted); }
 .memory-dialog header p { margin-top: 8px; }
-.memory-tabs { display: flex; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.memory-tabs { display: flex; gap: var(--xxl); padding: 0 var(--xxl); border-bottom: 1px solid var(--line); }
 .memory-tabs button { padding: 12px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: var(--control); }
 .memory-tabs button[aria-current='true'] { border-color: var(--primary); color: var(--primary); }
-.memory-content { padding: 24px 24px 24px; }
-.conversation-session { display: grid; gap: 8px; margin-bottom: 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--caption); }
+.memory-content { padding: var(--xxl); }
+.conversation-session { display: grid; gap: 8px; margin-bottom: var(--xl); padding: var(--lg); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--caption); }
 .conversation-session > span { color: var(--muted); }
 .conversation-session code { overflow-wrap: anywhere; user-select: all; }
 .conversation-session button { justify-self: start; }

@@ -51,7 +51,7 @@ test('collapsed sidebar persists and peeks on hover or keyboard focus without mo
     const shellX = (await page.locator('.shell').boundingBox()).x;
     await sidebar.hover({ position: { x: 30, y: 95 } });
     await page.waitForFunction(() => document.querySelector('.sidebar').classList.contains('is-peeking'));
-    assert.ok((await sidebar.boundingBox()).width > 230);
+    assert.equal((await sidebar.boundingBox()).width, 208);
     assert.equal((await page.locator('.shell').boundingBox()).x, shellX);
     await page.mouse.move(1000, 100);
     await page.waitForFunction(() => !document.querySelector('.sidebar').classList.contains('is-peeking'));

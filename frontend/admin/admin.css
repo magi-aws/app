@@ -4,7 +4,7 @@
 :root { --console: #0f1f3d; --console-ink: #dfe7f7; --console-muted: #93a3c4; --console-hover: #1b2f57; --console-active: #27437c; }
 :root[data-theme='dark'] { --console: #0b1220; }
 #root { height: 100dvh; }
-.admin { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100%; background: var(--page); }
+.admin { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: 100%; background: var(--page); }
 .admin-sidebar { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 14px; overflow-y: auto; background: var(--console); color: var(--console-ink); }
 .admin-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 8px; }
 .admin-brand .brand-cloud { fill: #fff; }
@@ -21,7 +21,7 @@
 .admin-identity { display: flex; align-items: center; gap: 9px; min-width: 0; margin-top: auto; padding: 12px; border-top: 1px solid var(--console-hover); color: var(--console-muted); font-size: var(--control); }
 .admin-identity span { overflow: hidden; text-overflow: ellipsis; }
 .admin-shell { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.admin-topbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 52px; padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.admin-topbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: var(--bar); padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .admin-topbar .picker { border-color: transparent; background: transparent; }
 .operations-heading h1 { margin-top: 0; }
 .operations-stats { gap: 14px; border: 0; background: none; overflow: visible; }
@@ -38,4 +38,21 @@
   .operations-page { padding-inline: 16px; }
   .operations-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-topbar { padding: 0 12px; }
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .admin-sidebar, .operations-page, .operations-stats > article, .service-card, .connection-form { padding: var(--lg); }
+  .activity-row { padding: var(--sm) var(--lg); font-size: var(--control); }
+  .admin-sidebar nav, .admin-sidebar, .operations-heading, .operations-stats { gap: var(--sm); }
+  .admin-sidebar nav button, .activity-toolbar select, .telemetry-screen select, .connection-form input, .activity-search {
+    min-height: var(--button);
+    padding-block: var(--xs);
+    font-size: var(--control);
+    border-radius: var(--radius);
+  }
+  .log-level { font-size: var(--caption); }
+  .admin-topbar { padding-inline: var(--lg); }
+  .admin-sidebar nav button + button { margin-top: var(--xs); }
+  .operations-heading h1, .operations-stats strong { font-size: var(--display); }
+  .operations-heading, .operations-stats, .system-health { margin-bottom: var(--lg); }
 }

@@ -84,7 +84,7 @@
   color: var(--primary-hover);
   box-shadow: 0 1px 3px #1b2b4a24;
 }
-.resource-inspector > .tabs { flex-shrink: 0; min-height: var(--button); margin: 0; max-width: 100%; }
+.resource-inspector > .tabs { flex-shrink: 0; min-height: max(var(--button), var(--compact) + 2 * var(--xs)); margin: 0; max-width: 100%; }
 .result-download { top: var(--sm); right: var(--sm); }
 
 .canvas-tools button { border-radius: var(--pill); }
@@ -150,3 +150,31 @@
 .preference legend { padding: var(--xs); font-size: var(--caption); color: var(--muted); }
 .preference .button { padding-inline: var(--sm); flex: 1 0 auto; width: auto; }
 .preference .button[aria-pressed=true] { color: var(--primary-hover); background: var(--accent-soft); border-color: currentColor; }
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .button, .icon-button, .sidebar-search, .sidebar-collapse, .auth-links .text-button,
+  .edit-fields :is(input:not([type=checkbox]), .picker), .cost-field > :is(input, select),
+  .output-format select, .code-version-controls select, .code-file-picker select,
+  .auth-card input:not([type=checkbox]), .memory-form input:not([type=checkbox]), .memory-form select, .quick-search-input input {
+    min-height: var(--button);
+    padding-block: var(--xs);
+    font-size: var(--control);
+    border-radius: var(--radius);
+  }
+  .icon-button { padding-inline: var(--xs); }
+  .edit-fields label, .memory-toggle, .auth-show { display: flex; align-items: center; min-height: var(--button); }
+  .picker-menu [role=option] + [role=option] { margin-top: var(--xs); }
+  .recent { margin-top: var(--lg); }
+  .recent-copy > span, .starter-prompt, .resource-inspector-head .button, .resource-questions > button, .resource-block .button { font-size: var(--control); }
+  .starter-prompt, .question-options .button, .recent-run { border-radius: var(--radius); }
+  .question-options .button { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: var(--sm); }
+  .starter-icon { width: auto; height: auto; border-radius: var(--radius); }
+  .assistant .chat-log, .topbar, .memory-tabs, .cost-fields { gap: var(--sm); }
+  .message-body, .user-turn .message-body, .prompt-form textarea, .chat-empty > p { line-height: 1.5; }
+  .context-chip button { min-width: var(--button); min-height: var(--button); }
+  .canvas-tools, .code-view-switch { gap: var(--xs); }
+  .canvas-tools > .picker:first-child { flex-basis: auto; max-width: 100%; }
+  .memory-tabs button { padding-block: var(--xs); min-height: var(--button); }
+  .action-menu, .guide-content, .auth-card { padding: var(--lg); }
+  .quick-search-option { min-height: var(--button); padding-block: var(--xs); margin-bottom: var(--xs); }
+}

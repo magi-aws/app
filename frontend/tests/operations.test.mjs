@@ -86,9 +86,9 @@ test('larger chat type is readable, and the admin app lists the activity without
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
     await composer.fill('My unfinished message');
-    assert.ok(await composer.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)) >= 16);
-    assert.ok(await page.locator('.assistant-turn .message-body').evaluate((element) => parseFloat(getComputedStyle(element).fontSize)) >= 16);
-    assert.ok((await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()).height >= 44);
+    assert.equal(await composer.evaluate(element => getComputedStyle(element).fontSize), '14px');
+    assert.equal(await page.locator('.assistant-turn .message-body').evaluate(element => getComputedStyle(element).fontSize), '14px');
+    assert.equal((await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()).height, 32);
     await page.screenshot({ path: join(output, 'desktop-chat.png') });
     const admin = await fixture.browser.newPage();
     try {
@@ -186,7 +186,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       await composer.fill('My unfinished message');
       const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox();
       assert.ok(send.y >= 0 && send.y + send.height <= height, `${width}×${height}: Send stays on screen`);
-      assert.ok(send.height >= 44, `${width}×${height}: Send touch target`);
+      assert.equal(send.height, width >= 1024 ? 32 : 44, `${width}×${height}: Send target`);
       await noOverflow(page);
       assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
       await page.screenshot({ path: join(output, `${width}-${height}-welcome.png`) });
@@ -298,4 +298,60 @@ test('admin navigation supports keyboard activation, Back and reload', async () 
     await page.reload();
     await page.getByRole('heading', { name: 'Metrics', exact: true }).waitFor();
   } finally { await page.close(); }
+});
+
+test('desktop density leaves room for the diagram and inspector', async t => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  t.after(() => page.close());
+  await page.goto(fixture.baseURL);
+  await page.locator('.chat-empty h2').waitFor();
+  const style = (selector, property) => page.locator(selector).first().evaluate((element, key) => getComputedStyle(element)[key], property);
+  const box = selector => page.locator(selector).first().boundingBox();
+  assert.equal(await style('body', 'fontSize'), '14px');
+  assert.equal(await style('.chat-empty h2', 'fontSize'), '20px');
+  assert.equal(await style('.new-run', 'fontSize'), '13px');
+  assert.equal(await style('.sidebar-label', 'fontSize'), '12px');
+  assert.equal(await style('.new-run', 'borderRadius'), '8px');
+  assert.equal((await box('.sidebar')).width, 208);
+  assert.equal((await box('.topbar')).height, 44);
+  for (const selector of ['.new-run', '.sidebar-search', '.starter-prompt', '.prompt-form textarea', '.send-button']) {
+    assert.equal((await box(selector)).height, 32, selector);
+  }
+  assert.equal((await box('.send-button')).width, 32);
+  await page.locator('[popovertarget=settings]').click();
+  assert.equal((await box('.preference button')).height, 32);
+  await page.keyboard.press('Escape');
+
+  await page.locator('#message').fill('Create a private S3 bucket in Tokyo.');
+  await page.locator('.send-button').click();
+  const bucket = page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true });
+  await bucket.waitFor();
+  await page.locator('.assistant-turn .message-body').first().waitFor();
+  assert.equal(await style('.assistant-turn .message-body', 'lineHeight'), '21px');
+  assert.ok((await box('.drawio-frame')).width >= 860);
+  assert.equal(await style('.result', 'borderRadius'), '12px');
+  await bucket.click();
+  await page.locator('.edit-fields .picker').first().waitFor();
+  assert.equal(await style('.resource-inspector', 'padding'), '12px');
+  assert.equal(await style('.edit-fields', 'gap'), '8px');
+  assert.equal(await style('.edit-fields > div', 'gap'), '4px');
+  for (const selector of ['.result > .tabs button', '.canvas-tools .picker', '.edit-fields .picker', '.edit-fields input:not([type=checkbox])']) {
+    assert.equal((await box(selector)).height, 32, selector);
+  }
+  await page.setViewportSize({ width: 1152, height: 768 });
+  const tabs = await box('.resource-inspector > .tabs');
+  assert.ok((await box('.edit-fields')).y >= tabs.y + tabs.height + 4);
+});
+
+test('a wide touch screen keeps 44px targets', async t => {
+  const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+  t.after(() => page.close());
+  await page.goto(fixture.baseURL);
+  await page.locator('.chat-empty h2').waitFor();
+  assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
+  assert.equal(await page.locator('#message').evaluate(element => getComputedStyle(element).fontSize), '16px');
+  for (const selector of ['.new-run', '.sidebar-search', '.starter-prompt', '[popovertarget=settings]', '.send-button']) {
+    const { width, height } = await page.locator(selector).first().boundingBox();
+    assert.ok(width >= 44 && height >= 44, selector);
+  }
 });

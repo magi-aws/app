@@ -94,6 +94,7 @@ html, body { color: var(--ink); background: var(--page); }
   --pill: 24px;
   --touch: var(--button);
   --bar: 52px;
+  --sidebar-width: 236px;
   --menu: 280px;
   --dock: 304px;
   --chat-min: 280px;
@@ -103,4 +104,23 @@ html, body { color: var(--ink); background: var(--page); }
   --measure: 70ch;
   --motion: 150ms ease;
   --paper: radial-gradient(var(--line-strong) .8px, transparent 1px) center / 18px 18px var(--page);
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  :root {
+    --control: .8125rem;
+    --body: .875rem;
+    --display: 1.25rem;
+    --md: var(--sm);
+    --lg: 12px;
+    --xl: var(--lg);
+    --xxl: var(--lg);
+    --corner: 12px;
+    --pill: var(--radius);
+    --button: var(--compact);
+    --bar: 44px;
+    --sidebar-width: 208px;
+    --welcome: 640px;
+    --measure: 60ch;
+  }
 }
