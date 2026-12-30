@@ -82,7 +82,7 @@ class CopyTests(unittest.TestCase):
                 state = self.service.create(dict(text=opening))
                 if expected == 'https':
                     state = self.message(state, 'WordPress · Tokyo · t3.small · Prepare server')
-                self.assertEqual(['cost', 'safe'], [row['id'] for row in state['suggestions']])
+                self.assertEqual(['cost', 'safe'], [row['id'] for row in state['suggestions']][:2])
                 state = AssistantTests.settle(self, state)
                 seen = set()
                 while True:
@@ -91,15 +91,62 @@ class CopyTests(unittest.TestCase):
                     if not chips:
                         break
                     row = chips[0]
-                    self.assertEqual(row['id'], topics.identify(row['label']))
+                    if row['id'] not in topics.ACTIONS:
+                        self.assertEqual(row['id'], topics.identify(row['label']))
                     if not seen:
                         self.assertEqual(expected, row['id'])
                     self.assertNotIn(row['id'], seen)
                     seen.add(row['id'])
                     state = self.message(state, row['label'])
-                    self.assertEqual(row['id'], state['routes'][-1].get('topic'))
+                    if row['id'] != 'keep_old':
+                        self.assertEqual('cost' if row['id'] in topics.ACTIONS else row['id'],
+                                         state['routes'][-1].get('topic'))
                     self.assertEqual('assistant', state['messages'][-1]['role'])
                 self.assertIn(expected, seen)
+
+    def test_answers_lead_to_the_next_question(self):
+        from test_assistant import AssistantTests
+        state = AssistantTests.settle(self, self.service.create(dict(text='Tạo S3 riêng tư ở Singapore, không bật versioning')))
+        first = lambda: [r['id'] for r in state['suggestions'] if r['group'] == 'chat'][0]
+        state = self.message(state, 'Lỡ xoá file thì sao?')
+        self.assertEqual('keep_old', first())
+        self.assertIn('không lấy lại được', state['messages'][-1]['text'])
+        state = self.message(state, 'Ai xem được file của mình?')
+        self.assertEqual('share', first())
+        state = self.message(state, 'Bật giữ bản cũ')
+        self.assertNotIn('keep_old', [r['id'] for r in state['suggestions']])
+        self.assertNotIn('ap-southeast-1', state['messages'][-1]['text'])
+
+    def test_cost_uses_real_prices_and_understands_an_amount(self):
+        from unittest.mock import patch
+        from test_assistant import AssistantTests
+        state = AssistantTests.settle(self, self.service.create(dict(text='Tạo S3 riêng tư ở Singapore')))
+        asked = []
+        def price(run, changes, key):
+            asked.append(changes)
+            gb = changes.get('s3_storage_gb', 100)
+            return dict(monthly_subtotal=str(gb * .025), usage=dict(s3_storage_gb=gb, monthly_hours=730), has_s3=True)
+        with patch.object(self.service.tools, 'price', price):
+            state = self.message(state, 'Mỗi tháng tốn khoảng bao nhiêu?')
+            self.assertIn('2,50 USD mỗi tháng nếu bạn lưu 100 GB ở Singapore', state['messages'][-1]['text'])
+            self.assertEqual('cost_more', state['suggestions'][0]['id'])
+            state = self.message(state, '50 GB')
+            self.assertIn('1,25 USD', state['messages'][-1]['text'])
+            state = self.message(state, 'Nếu lưu 500 GB thì bao nhiêu tiền?')
+            self.assertIn('12,50 USD', state['messages'][-1]['text'])
+        self.assertEqual([{}, dict(s3_storage_gb=50), dict(s3_storage_gb=500)], asked)
+        # Without a price the reply explains how charging works and never invents a number.
+        state = self.message(state, 'Mỗi tháng tốn bao nhiêu tiền?')
+        self.assertNotIn('USD', state['messages'][-1]['text'])
+
+    def test_amounts_do_not_capture_edits(self):
+        from iac_studio.assistant import topics
+        self.assertEqual({'monthly_hours': 240}, topics.amounts('Chỉ bật máy 8 tiếng mỗi ngày'))
+        self.assertEqual({'s3_storage_gb': 1024}, topics.amounts('1 TB'))
+        for text, previous, expected in [('100 GB', 'cost', True), ('100 GB', 'loss', False),
+                                         ('đổi ổ đĩa thành 40 GB', 'cost', False),
+                                         ('Create a server with 40 GB disk', 'cost', False)]:
+            self.assertEqual(expected, topics.cost_asked(text, previous), text)
 
     def test_paths(self):
         from q1c_openings import OPENINGS

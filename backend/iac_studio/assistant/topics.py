@@ -2,6 +2,7 @@
 import re
 from .text import normal
 from . import weights as w
+from .brief import REGIONS
 
 TOPICS = {
     'loss': ('Lỡ xoá file thì sao?', 'What if I delete a file?', 'lo xoa|xoa nham|recover my|delete a file|lay lai file'),
@@ -18,6 +19,10 @@ TOPICS = {
     'domain': ('Gắn tên miền riêng được không?', 'Can I use my own domain?', 'ten mien rieng|my own domain|custom domain'),
     'role': ('Role này được làm gì?', 'What can this role do?', 'role nay|this role do'),
     'disk': ('Tắt máy có mất dữ liệu không?', 'Does stopping erase the disk?', 'tat may co mat|erase the disk'),
+    'share': ('Muốn gửi file cho người khác thì sao?', 'How do I share one file?', 'gui file cho nguoi|share one file|share a file'),
+    'update': ('Vậy cài phần mềm lên máy thế nào?', 'How do I install software on it?', 'cai phan mem len may|install software on it'),
+    'run': ('Chạy code này trên AWS thế nào?', 'How do I run this code on AWS?', 'chay code nay|run this code'),
+    'undo': ('Không dùng nữa thì xoá sao?', 'How do I remove it later?', 'khong dung nua thi xoa|remove it later'),
     'next': ('Giờ mình làm gì tiếp?', 'What do I do next?', 'roi sao nua|lam gi tiep|what next|what do i do next'),
     'cost': ('Mỗi tháng tốn khoảng bao nhiêu?', 'How much per month?', 'ton khoang|ton nhieu|ton bao nhieu|ton tien|bao nhieu tien|how much|does it cost'),
     'safe': ('Có an toàn không?', 'Is it safe?', 'an toan khong|bi hack|is it safe|be hacked'),
@@ -25,6 +30,23 @@ TOPICS = {
     'compare': ('Khác nhau thế nào?', 'How do they differ?', 'khac nhau|difference between|how do they differ'),
     'keep': ('Thôi giữ như cũ', 'Keep it as is', 'giu nhu cu|keep it as is'),
     'cancel': ('Thôi không cần nữa', 'Cancel', 'thoi khong can nua|cancel'),
+}
+# What people usually ask after each topic. An answered topic is never offered again.
+FOLLOWS = {
+    'loss': ('keep_old', 'access'), 'access': ('share', 'loss'), 'share': ('loss', 'next'),
+    'cost': ('cost_more', 'cost_part', 'undo'), 'next': ('run', 'cost'), 'run': ('undo', 'address', 'upload'),
+    'login': ('internet', 'update'), 'internet': ('update', 'login'), 'update': ('cost', 'next'),
+    'network': ('add', 'cost'), 'add': ('cost', 'run'), 'undo': ('cost', 'run'),
+    'address': ('domain', 'https'), 'upload': ('address', 'domain'), 'domain': ('https', 'run'),
+    'https': ('domain', 'address'), 'backup': ('disk', 'cost'), 'disk': ('backup', 'cost'),
+    's3': ('access', 'loss', 'cost'), 'ec2': ('login', 'cost'), 'versioning': ('loss', 'keep_old'),
+    'vpc': ('network', 'add'), 'cloudfront': ('address', 'domain'), 'terraform': ('run', 'undo'),
+}
+# Buttons that act instead of asking. The text goes through the same edit and cost paths as a typed message.
+ACTIONS = {
+    'keep_old': ('Bật giữ bản cũ', 'Enable versioning'),
+    'cost_more': ('Nếu lưu 500 GB thì bao nhiêu tiền?', 'How much for 500 GB?'),
+    'cost_part': ('Chỉ bật máy 8 tiếng mỗi ngày thì bao nhiêu tiền?', 'How much for 8 hours a day?'),
 }
 # Plain-language meanings, written from the AWS pages listed in iac_agent/knowledge/pages.py.
 GLOSSARY = {
@@ -159,7 +181,7 @@ def answers(state, run, vi):
         result[key] = vietnamese if vi else english
     put('keep', 'Ok, mình giữ nguyên như cũ nhé.', 'I’ll keep the current settings.')
     put('cancel', 'Ok, mình dừng ở đây. Khi nào cần, bạn mở đoạn chat mới là được.', 'I’ve stopped. Start a new chat to begin again.')
-    region = spec.get('region', '')
+    region = REGIONS.get(spec.get('region'), spec.get('region', ''))
     size = spec.get('instance_type')
     if draft.get('question'):
         question = draft['question']
@@ -167,7 +189,18 @@ def answers(state, run, vi):
         if options:
             result['compare'] = ' '.join(o['label'] + ' — ' + o.get('description', '') for o in options[:3])
     if spec:
-        put('next', f'Bạn xem qua sơ đồ ở {region}, chỗ nào chưa ưng thì sửa, rồi tải code về. MAGI chưa tạo gì trên AWS nên bạn chưa mất đồng nào.', f'Review the diagram for {region}, make any changes, then download the code. MAGI has created nothing on AWS, so there is no charge yet.')
+        put('next', 'Bạn xem lại sơ đồ, muốn đổi chỗ nào thì bấm vào chỗ đó. Ưng rồi thì tải code về và chạy trên AWS. Chưa chạy thì chưa tốn đồng nào.', 'Check the diagram and select any part you want to change. When it looks right, download the code and run it on AWS. Nothing is charged before that.')
+    files = (run or {}).get('files', {}) if not draft else {}
+    if files.get('main.tf'):
+        cfn = files.get('template.yaml')
+        put('run', 'Với Terraform: cài Terraform, đăng nhập tài khoản AWS trên máy bạn, mở thư mục code rồi chạy lần lượt `terraform init`, `terraform plan`, `terraform apply`. Lệnh plan chỉ cho xem trước, tới apply AWS mới tạo và bắt đầu tính tiền.'
+            + (' Với CloudFormation: mở trang CloudFormation trên AWS, chọn Create stack rồi tải file template.yaml lên.' if cfn else ''),
+            'Terraform: install it, sign in to your AWS account, open the code folder, then run `terraform init`, `terraform plan` and `terraform apply`. Plan is only a preview; apply creates resources and starts charges.'
+            + (' CloudFormation: open CloudFormation in AWS, choose Create stack and upload template.yaml.' if cfn else ''))
+        put('undo', ('Trong thư mục code, chạy `terraform destroy` là AWS xoá hết những gì code này đã tạo.' + (' Nếu dùng CloudFormation thì xoá stack.' if cfn else '')
+            + (' Kho còn file thì AWS không cho xoá, bạn tải file cần giữ về rồi dọn kho trước.' if spec.get('s3') or spec.get('default_page') else ' Dữ liệu trên máy cũng mất theo, bạn nhớ sao lưu trước.' if size else '')),
+            ('Run `terraform destroy` in the code folder to remove everything this code created.' + (' With CloudFormation, delete the stack.' if cfn else '')
+            + (' AWS will not delete a bucket that still has files, so save what you need and empty it first.' if spec.get('s3') or spec.get('default_page') else ' Data on the server is removed too, so back it up first.' if size else '')))
     if draft.get('design'):
         put('compare', 'Terraform dùng được với nhiều nhà cung cấp. CloudFormation là công cụ riêng của AWS.', 'Terraform works across providers. CloudFormation is specific to AWS.')
     survey = record.get('survey', {})
@@ -178,15 +211,16 @@ def answers(state, run, vi):
     if spec.get('s3') or survey.get('goal') == 'files' or 's3' in normal(draft.get('text', '')):
         place = f' ở {region}' if region else ''
         location = f' in {region}' if region else ''
-        put('cost', f'Bạn trả theo dung lượng lưu và số lần lấy file{place}, không có phí cố định mỗi tháng. Bạn định lưu bao nhiêu GB?', f'You pay for storage and requests{location}, with no fixed monthly fee. How many GB will you store?')
+        put('cost', f'Bạn trả theo dung lượng lưu và số lần lấy file{place}, không có phí cố định. Tạo code xong mình tính ra số tiền cụ thể cho bạn.', f'You pay for storage and requests{location}, with no fixed monthly fee. I can give you a figure once the code is ready.')
         if draft or not run or 's3.private' in passed:
-            put('access', 'Người lạ không xem được. Chỉ tài khoản AWS bạn cấp quyền mới mở được file.', 'Public access is blocked. Only AWS accounts you authorize can open files.')
+            put('access', 'Chỉ tài khoản AWS của bạn và những người bạn cấp quyền. Người lạ có đường link cũng không mở được.', 'Only your AWS account and people you authorize. A stranger with the link still cannot open a file.')
+            put('share', 'Bạn tạo một link tạm cho đúng file đó (AWS gọi là presigned URL) rồi gửi đi. Link tự hết hạn, nên không phải mở cả kho cho người ngoài.', 'Create a temporary link for that one file (AWS calls it a presigned URL). It expires by itself, so the bucket stays private.')
             put('safe', 'Kho đang khoá với người lạ và file được mã hoá khi lưu. Phần còn lại là bạn chỉ nên cấp quyền cho đúng người.', 'Public access is blocked and stored files are encrypted. Grant access only to people who need it.')
         versioning = spec.get('versioning') if draft or 's3.versioning' in passed else None
         if versioning is True:
-            put('loss', 'Lấy lại được, vì kho đang giữ các bản cũ.', 'You can recover files because the bucket keeps previous versions.')
+            put('loss', 'Lấy lại được. Khi bạn xoá, S3 chỉ ẩn file và vẫn giữ bản cũ, nên bạn khôi phục được. Các bản cũ cũng tính tiền lưu.', 'You can recover it. S3 only hides a deleted file and keeps the older version, which also counts as storage.')
         elif versioning is False:
-            put('loss', 'Hiện xoá là mất luôn. Bạn có thể bật giữ bản cũ để lấy lại được, đổi lại tốn thêm chỗ lưu.', 'Deleted files are lost. Turn on versioning for recovery at the cost of extra storage.')
+            put('loss', 'Hiện giờ xoá là mất luôn, không lấy lại được. Nếu file quan trọng, bạn nên bật giữ bản cũ, đổi lại tốn thêm chỗ lưu.', 'Deleted files are lost. Turn on versioning for recovery at the cost of extra storage.')
         put('why', 'Bạn cần chỗ cất file riêng tư, nên mình chọn S3 và khoá sẵn với người lạ.', 'I chose S3 with public access blocked for private files.')
     if page := spec.get('default_page'):
         put('cost', 'Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Không có máy chủ chạy suốt ngày. Chưa có báo giá chính xác.', 'You pay for visits, data sent to visitors and file storage. There is no always-on server and no verified estimate yet.')
@@ -214,15 +248,16 @@ def answers(state, run, vi):
                 put('disk', f'Tắt máy thì dữ liệu trên ổ {disk} GB vẫn còn. Nhưng xoá máy thì khác, bạn nên sao lưu trước.', f'Stopping keeps the {disk} GB disk. Back up before deleting the server.')
             put('why', 'Trang của bạn cần cài phần mềm riêng, nên mình chọn EC2 để bạn toàn quyền cài đặt.', 'EC2 lets you install your own web software.')
         elif spec.get('ec2') and (draft or not run or 'ec2.isolated' in passed):
-            put('internet', f'Máy {size} không nối với Internet, cả vào lẫn ra.', f'The {size} server has no Internet connection in either direction.')
-            put('login', f'Không có đường đăng nhập từ Internet vào máy {size}.', f'There is no Internet login route to the {size} server.')
+            put('internet', 'Không. Máy không ra Internet được và bên ngoài cũng không vào được. Như vậy kín hơn, nhưng máy không tự tải phần mềm hay bản cập nhật.', 'No. It cannot reach the Internet and nothing outside can reach it. That is safer, but it cannot download software or updates by itself.')
+            put('login', 'Thiết kế này chưa có đường vào, vì máy không nối Internet. Cách nên dùng là Session Manager: bạn vào máy qua trang AWS, không phải mở cổng nào. Muốn vậy cần thêm một kết nối riêng tới AWS và một IAM role.', 'This design has no way in yet, because the server is not on the Internet. The usual choice is Session Manager: you connect through AWS without opening a port. It needs a private connection to AWS and an IAM role.')
+            put('update', 'Có hai cách. Thêm NAT gateway để máy tự tải được mà người ngoài vẫn không vào được, nhưng tốn phí theo giờ. Hoặc chọn bản cài máy (AMI) đã có sẵn phần mềm bạn cần.', 'Two ways: add a NAT gateway so the server can download while outsiders stay out, at an hourly fee, or start from a machine image (AMI) that already has the software.')
             result.update(safe=result['internet'], connections=result['internet'], why=result['internet'])
     if cidr := spec.get('vpc_cidr') or ('10.42.0.0/16' if 'web.network' in passed else None):
-        put('network', f'Dải {cidr} dành cho các máy trong mạng riêng của bạn trên AWS.', f'{cidr} is the address range for machines in your private AWS network.')
+        put('network', f'Đây là mạng riêng của bạn trên AWS, giống mạng nội bộ trong văn phòng. Máy chủ hay database đặt trong đó sẽ tách khỏi mạng của người khác. {cidr} là dải địa chỉ cấp cho các máy bên trong.', f'It is your own network on AWS, like an office network. Servers and databases inside it are kept apart from everyone else. {cidr} is the address range for machines inside.')
         if not size:
-            put('add', f'Mạng này chưa có máy nào. Bạn mở đoạn chat mới và nhắn mình tạo mạng {cidr} kèm máy EC2 nhé.', f'Ask for a new design with network {cidr} and EC2. This network has no server yet.')
+            put('add', f'Mạng này còn trống. Bạn mở đoạn chat mới rồi nhắn “Tạo VPC {cidr} kèm máy EC2 t3.micro”, mình sẽ làm bộ mới có sẵn máy chủ.', f'This network is empty. Open a new chat and send “Create VPC {cidr} with a t3.micro EC2 server” for a design that includes one.')
             result.update(safe=result['network'], why=result['network'])
-            put('cost', f'Mạng riêng {cidr} không có phí cố định. Thêm máy sẽ tính tiền riêng.', f'The private network {cidr} has no fixed fee. Servers cost extra.')
+            put('cost', 'Mạng riêng thì miễn phí. Khi bạn đặt máy chủ hay database vào thì mới tính tiền phần đó.', 'The network itself is free. You pay for servers or databases you put inside it.')
     if size and spec.get('s3'):
         put('cost', f'Bạn trả theo giờ máy {size} bật, tiền ổ đĩa và dung lượng cùng số lần đọc file ở {region}.',
             f'You pay for {size} running hours and disk space plus file storage and requests in {region}.')
@@ -250,15 +285,23 @@ def suggest(state, run, vi):
         seen.update(('https', 'internet'))
     said = {m.get('text') for m in messages if m['role'] == 'assistant'}
     last = next((normal(m.get('text', '')) for m in reversed(messages) if m['role'] == 'user'), '')
+    asked = next((m['text'] for m in reversed(messages) if m['role'] == 'user'), '')
+    current = 'cost' if amounts(asked) else identify(asked)
+    follows = FOLLOWS.get(current, ())
+    pressed = {normal(m['text']) for m in messages if m['role'] == 'user'}
     risks = {'loss': spec.get('versioning') is False and not spec.get('default_page'), 'https': True, 'login': True}
-    groups = {'chat': ['cost', 'safe'] if ready else
-              ['upload', 'address', 'domain', 'next', 'cost', 'loss'] if spec.get('default_page') else
-              ['loss', 'access', 'next', 'cost'] if spec.get('s3') else
-              ['https', 'address', 'backup', 'next', 'cost'] if 'delivery' in spec else
-              ['login', 'internet', 'next', 'cost'] if spec.get('ec2') else ['network', 'add']}
+    groups = {'chat': ['cost', 'safe', 'why'] if ready else
+              ['upload', 'address', 'domain', 'next', 'cost', 'loss', 'run', 'undo'] if spec.get('default_page') else
+              ['loss', 'access', 'next', 'cost', 'share', 'run', 'undo'] if spec.get('s3') else
+              ['https', 'address', 'backup', 'next', 'cost', 'disk', 'run', 'undo'] if 'delivery' in spec else
+              ['login', 'internet', 'next', 'cost', 'update', 'run', 'undo'] if spec.get('ec2') else ['network', 'add', 'next', 'cost', 'run', 'undo']}
     if not ready:
-        groups.update(s3=['loss', 'access', 'cost'], security_group=['connections'], iam_role=['role'],
-                      ebs=['disk'], ec2=['https', 'login', 'address', 'disk', 'backup', 'cost'], vpc=['network'])
+        if spec.get('s3'):
+            groups.update(s3=['loss', 'access', 'share', 'cost'])
+        if spec.get('instance_type'):
+            groups.update(security_group=['connections'], iam_role=['role'], ebs=['disk'],
+                          ec2=['https', 'login', 'address', 'disk', 'backup', 'cost'])
+        groups.update(vpc=['network'])
     if spec.get('default_page') and not ready:
         groups.update(cloudfront=['address', 'https', 'domain'], s3=['upload', 'loss'])
     rows = []
@@ -271,11 +314,65 @@ def suggest(state, run, vi):
             label = TOPICS[key][int(not vi)]
             if ready and key == 'cost' and vi:
                 label = 'Tốn khoảng bao nhiêu mỗi tháng?'
-            parts = dict(risk=w.RISK if risks.get(key) else 0, step=w.STEP + int(key in ('next', 'address')),
+            parts = dict(risk=w.RISK if risks.get(key) else 0, step=w.STEP + int(key in ('next', 'address', 'network')),
                          component=w.COMPONENT if group != 'chat' else 0,
+                         follow=w.FOLLOW - follows.index(key) if key in follows else 0,
                          recent=w.RECENT if any(word in last for word in TOPICS[key][2].split('|')) else 0,
                          seen=-w.SEEN if key in seen or replies[key] in said else 0)
             if sum(parts.values()) >= w.MINIMUM:
                 rows.append(dict(id=key, group=group, label=label, parts=parts))
+    if not ready:
+        offers = {'keep_old': spec.get('versioning') is False and not spec.get('default_page') and 'loss' in seen,
+                  'cost_more': bool(spec.get('s3')) and not (spec.get('instance_type') or spec.get('default_page')) and current == 'cost',
+                  'cost_part': bool(spec.get('instance_type')) and current == 'cost'}
+        for key, offered in offers.items():
+            label = ACTIONS[key][int(not vi)]
+            if offered and normal(label) not in pressed:
+                rows.append(dict(id=key, group='chat', label=label, parts=dict(
+                    step=w.STEP, follow=w.FOLLOW - follows.index(key) if key in follows else 0)))
     ranked = sorted(rows, key=lambda row: -sum(row['parts'].values()))
     return [row for group in groups for row in [x for x in ranked if x['group'] == group][:3]]
+
+
+def amounts(text):
+    """Monthly usage a person typed: stored GB and server hours. Only explicit numbers with a unit count."""
+    clean = normal(text).strip()
+    found = {}
+    if hit := re.search(r'(?<![\w.,])(\d{1,7}(?:[.,]\d{1,2})?)\s*(gb|gib|tb|tib)\b', clean):
+        number = float(hit[1].replace(',', '.')) * (1024 if hit[2].startswith('t') else 1)
+        found['s3_storage_gb'] = int(number) if number == int(number) else number
+    if hit := re.search(r'(?<![\w.,])(\d{1,2})\s*(?:tieng|gio|hours?|h)\s*(?:/|moi|mot|per|a|each)?\s*(?:ngay|day)\b', clean):
+        if 0 < int(hit[1]) <= 24:
+            found['monthly_hours'] = 730 if int(hit[1]) == 24 else int(hit[1]) * 30
+    return found
+
+
+def cost_asked(text, previous):
+    """A cost question, or a bare amount that answers or continues one."""
+    if identify(text) == 'cost':
+        return True
+    found, clean = amounts(text), normal(text)
+    if not found or re.search(r'\b(doi|sua|thay|tang|giam|o dia|change|set|resize|disk|tao|create|them|add)\b', clean):
+        return False
+    return bool(re.search(r'\b(tien|chi phi|cost|how much|price)\b', clean) or (previous == 'cost' and len(clean) <= 60))
+
+
+def price_reply(value, spec, vi):
+    """Turn one priced scenario into a sentence; None when AWS gave no price."""
+    amount = value.get('monthly_subtotal')
+    if amount is None:
+        return None
+    usage, place = value['usage'], REGIONS.get(spec.get('region'), spec.get('region', ''))
+    money = f'{float(amount):,.2f}'
+    money = money.replace(',', ' ').replace('.', ',') + ' USD' if vi else '$' + money
+    gb, size = f"{usage['s3_storage_gb']:g}", spec.get('instance_type')
+    if value.get('has_ec2'):
+        full = usage['monthly_hours'] >= 720
+        hours = ('bật suốt ngày đêm' if full else f"bật khoảng {usage['monthly_hours']:g} giờ mỗi tháng") if vi else (
+            'running all day' if full else f"running about {usage['monthly_hours']:g} hours a month")
+        store = (f', cộng {gb} GB trong S3' if vi else f', plus {gb} GB in S3') if value.get('has_s3') else ''
+        ip = (', địa chỉ IP công khai' if vi else ', the public IP address') if 'delivery' in spec else ''
+        return (f'Khoảng {money} mỗi tháng nếu máy {size} ở {place} {hours}, đã gồm ổ đĩa{store}. Chưa gồm thuế{ip} và dữ liệu gửi ra ngoài. Tắt máy thì vẫn tính tiền ổ đĩa.'
+                if vi else f'About {money} a month for {size} in {place} {hours}, disk included{store}. Tax{ip} and outgoing data are extra. The disk is charged even while the server is off.')
+    return (f'Khoảng {money} mỗi tháng nếu bạn lưu {gb} GB ở {place}. Lưu ít thì trả ít, không có phí cố định. Chưa gồm thuế và dữ liệu tải ra ngoài. Bạn lưu mức khác thì nhắn số GB, mình tính lại.'
+            if vi else f'About {money} a month to store {gb} GB in {place}. You pay less if you store less. Tax and downloads out of AWS are extra. Send another number of GB and I will recalculate.')

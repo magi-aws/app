@@ -71,7 +71,7 @@ def _review_change(fields, text, vi):
 
     field, target = next(iter(proposal.items()))
     old = fields[field]['value']
-    label = {'versioning': ('versioning', 'versioning'), 'region': ('Khu vực', 'Region'),
+    label = {'versioning': ('Giữ bản cũ của file:', 'Versioning'), 'region': ('Khu vực', 'Region'),
              'instance_type': ('Cỡ máy', 'Server size'), 'disk_size': ('Ổ đĩa (GiB)', 'Disk (GiB)'),
              'http_source': ('Ai vào được web', 'Who can open the site')}[field][int(not vi)]
     if old == target:
@@ -310,6 +310,17 @@ class AssistantService:
             response = None
             if topic and (draft or run or topic in topics.GLOSSARY or previous.get('steps', {}).get('survey')):
                 response = topics.answers({**state, 'brief': previous_brief}, run, vi).get(topic)
+            spec = ((run or {}).get('requirements') or {}).get('spec') or {}
+            last_topic = (state.get('routes') or [{}])[-1].get('topic')
+            if (run and run['status'] == 'SUCCEEDED' and not draft and not form and not spec.get('default_page')
+                    and (spec.get('s3') or spec.get('instance_type')) and topics.cost_asked(body['text'], last_topic)):
+                topic = 'cost'
+                try:
+                    priced = topics.price_reply(self.tools.price(run, topics.amounts(body['text']),
+                                                f"assistant:{identifier}:{token}"), spec, vi)
+                except (AgentError, RequestError) as error:
+                    priced, route['price_error'] = None, error.code
+                response = priced or topics.answers({**state, 'brief': previous_brief}, run, vi).get('cost')
             if response:
                 if previous:
                     brief['intake'] = previous

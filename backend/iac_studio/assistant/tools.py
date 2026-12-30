@@ -52,6 +52,13 @@ class AssistantTools:
             'answers': [{'question_id': question['id'], 'value': text}]}, key)
         return {'run_cursor': old_count + 1}
 
+    @observe('tool.engine.price', 'tool')
+    @limited('tool')
+    def price(self, run, changes, key):
+        """Price one monthly scenario for a finished run, starting from the saved one."""
+        usage = self.engine.get_cost(run['run_id'])['usage']
+        return self.engine.calculate_cost(run['run_id'], {'usage': {**usage, **changes}}, key)
+
     @observe('tool.engine.cost', 'tool')
     @limited('tool')
     def cost(self, state, text, key):

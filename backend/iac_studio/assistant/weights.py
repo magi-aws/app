@@ -4,6 +4,7 @@ EFFORT = .25  # Extra effort per additional selection.
 RISK = 6  # One unresolved risk outranks routine questions.
 STEP = 3  # Useful at this point in the conversation.
 COMPONENT = 4  # Matches the inspected resource.
+FOLLOW = 7  # The natural next question after the last answer.
 RECENT = 1  # Related to the last message.
 SEEN = 100  # Never repeat an answered topic.
 MINIMUM = 2  # Suppress unrelated candidates.
