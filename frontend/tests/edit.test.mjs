@@ -58,3 +58,23 @@ test('attached questions stay in chat, a requested change gets a preview', async
     assert.match(await page.locator('.edit-dialog').innerText(), /aws_s3_bucket_versioning/);
   } finally { await page.close(); }
 });
+
+test('unattached chat changes preview the accepted bucket without applying', async () => {
+  const page = await fixture.browser.newPage();
+  try {
+    page.setDefaultTimeout(12000);
+    await page.goto(fixture.baseURL);
+    const send = async text => {
+      const input = page.locator('textarea').first();
+      await input.fill(text);
+      await input.press('Enter');
+    };
+    await send('Create a private S3 bucket in Singapore.');
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor();
+    await send('Change to Tokyo');
+    const diff = page.locator('.edit-dialog pre');
+    await diff.waitFor();
+    assert.match(await diff.innerText(), /ap-northeast-1/);
+    assert.match(await diff.innerText(), /ap-southeast-1/);
+  } finally { await page.close(); }
+});

@@ -339,7 +339,7 @@ test('answer an options question without consuming the pending generation answer
     await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Bạn muốn làm rõ phần nào trước?', { exact: false }).waitFor();
+    await page.getByText('Region là nơi đặt tài nguyên AWS.', { exact: false }).waitFor();
     await page.reload();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();

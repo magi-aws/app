@@ -310,7 +310,12 @@ class ConversationRepository:
             cache_changed = run is not None and (not cached or cached.get('run_id') != run_id
                                                  or cached.get('run_version', 0) < run.get('run_version', 0))
             if changed:
-                state['messages'].extend(messages[state['run_cursor']:cursor])
+                appended = messages[state['run_cursor']:cursor]
+                record = state.get('brief', {}).get('intake', {}).get('steps')
+                if record and appended and appended[-1]['role'] == 'assistant':
+                    from .steps import engine_reply
+                    appended[-1] = engine_reply(record, appended[-1], state['messages'], state['brief']['language'] == 'vi')
+                state['messages'].extend(appended)
                 state['run_cursor'] = cursor
                 state['version'] += 1
             if cache_changed:

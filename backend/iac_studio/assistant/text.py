@@ -26,14 +26,14 @@ def language(text, previous="en"):
         r"\b(?:toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
         r"xin chao|la gi|the nao|khac nhau|giai thich|tai sao|nen chon|chi phi|bao nhieu|"
         r"khu vuc|o dau|cho biet|rieng tu|cong khai|tiep tuc|thay doi|so sanh|chuan bi|su dung|sinh|bat versioning|mot bucket|chon|ung dung|trang web|"
-        r"lam|cai|dung|duoc|nha|voi|gium|vay|roi|nhung)\b", clean
+        r"kho chua|dat lich|thanh toan|dang ky|nhan vien|gio mo cua|moi thang|chia se|may chu|lam|cai|dung|duoc|nha|voi|gium|vay|roi|nhung)\b", clean
     ):
         return "vi"
     if re.search(
         r"\b(?:create|generate|build|deploy|host|publish|i want|i need|requirements|objective|"
         r"what|which|where|why|how|who|is|are|does|please|design|explain|compare|tell me|can you|could you|"
         r"i would|i choose|i prefer|use|change|continue|inspect|read this|run|execute|"
-        r"estimate|monthly|cost|price|hello|thanks|my website|the server|it is|this is|we need|we want)\b", clean
+        r"collect|forget|remove|sharing|booking|turn that|estimate|monthly|cost|price|hello|thanks|my website|the server|it is|this is|we need|we want)\b", clean
     ):
         return "en"
     return previous

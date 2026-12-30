@@ -102,6 +102,12 @@ export function Turn({ message, onReply, pending = false }: { message: ChatMessa
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
         <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />
+        {assistant && message.why && <details className="decision">
+          <summary>{replyLanguage === 'vi' ? 'Vì sao?' : 'Why?'}</summary>
+          <strong>{message.why.label}</strong> · {message.why.need}
+          <div>{message.why.reason}</div>
+          <ul>{message.why.rejected.map(item => <li key={item}>{item}</li>)}</ul>
+        </details>}
         {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&
           <div className={`actions question-options${message.question.options.some(option => option.description) ? ' has-details' : ''}`} aria-label={t("Suggested answers")}>

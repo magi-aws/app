@@ -18,7 +18,8 @@ from .brief import planning_reply, regions_in
 from .routing import Decision
 from .understanding import reconcile
 from .text import normal
-from .choices import default_command
+from .choices import default_command, visitor_question, intake_question
+from . import steps
 
 
 PROFILES = {
@@ -143,6 +144,7 @@ class IntakeState(TypedDict, total=False):
     context: dict
     analysis: dict | None
     decision: Decision
+    steps: dict
     spec: dict
     readiness: dict
     path: list[str]
@@ -178,7 +180,17 @@ class IntakeGraph:
             brief = {**previous_brief, 'language': brief['language']}
         state = self.graph.invoke({'text': text, 'messages': messages, 'previous_brief': previous_brief,
             'brief': brief, 'context': context, 'path': []}, config={'recursion_limit': 12})
-        intake = {'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
+        record = state['steps']
+        readiness = state['readiness']
+        if state['decision'].diagnostic == 'INTAKE_NEEDS_INPUT':
+            card = intake_question(readiness, state['decision'].response, state['brief']['language'] == 'vi')
+            if card:
+                readiness['question'] = card
+        card = readiness.get('question')
+        record['gap'] = card['id'] if card else ('clarification' if readiness['blocking_questions'] else None)
+        steps.check(state)
+        steps.trace(record)
+        intake = {'steps': record, 'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
             'persistence': 'conversation-repository', 'native_checkpointer': False,
             'spec': state['spec'], 'readiness': state['readiness'], 'path': state['path']}
         if state['readiness']['branch'] == 'handoff':
@@ -237,15 +249,30 @@ class IntakeGraph:
             'capability_gaps': list(dict.fromkeys([*brief.get('unsupported', []), *assessment.get('capability_gaps', [])]))}
         if unchanged and previous:
             values = {key: deepcopy(previous.get(key, value)) for key, value in values.items()}
+        record = steps.decide(state, brief)
+        if not analysis and not state['context'].get('default_command'):
+            current = [f for f in record['facts'] if 'replaced_by' not in f and f['name'] != 'goal']
+            values['facts'] = [dict(name=f['name'], quote=f['quote'], source_turn=f['turn']) for f in current]
+            choice = record['choice']['id']
+            if choice:
+                values['profile'] = steps.CATALOG[choice][0]
+            if choice == 'web_server' and brief.get('unsupported') == ['Static website hosting']:
+                brief.update(unsupported=[], mode='supported_generation')
+                values['capability_gaps'] = []
+        if record['site'] and not analysis and not brief.get('objective'):
+            brief.update(objective=state['text'], objective_turn=len([m for m in state['messages'] if m['role']=='user']))
+            values.update(goal=brief['objective'], goal_source_turn=brief['objective_turn'])
         fingerprint = digest(values)
         revision = previous.get('revision', 0) + int(previous.get('sha256') != fingerprint)
         spec = {**values, 'revision': revision, 'sha256': fingerprint,
                 'changed_fields': [key for key in values if previous.get(key) != values[key]]}
-        return {'brief': brief, 'spec': spec, 'path': [*state['path'], 'update_spec']}
+        return {'steps': record, 'brief': brief, 'spec': spec, 'path': [*state['path'], 'update_spec']}
 
     @observe('intake.select_action', 'agent')
     def _select_action(self, state):
         context = state['context']
+        if not _source_deployment_request(state['text']) and (selected := steps.respond(state)):
+            return {'decision': selected, 'path': [*state['path'], 'select_action']}
         if context.get('default_command') and context.get('pending_question'):
             decision = Decision('answer', source='policy')
         elif context.get('default_command'):
@@ -277,13 +304,27 @@ class IntakeGraph:
         action, spec = state['decision'].action, state['spec']
         analysis = state['analysis'] or {}
         assessment = analysis.get('assessment')
-        questions = list((assessment or {}).get('blocking_questions', []))
+        questions = list((assessment or {}).get('blocking_questions', []))[:1]
         gaps = spec['capability_gaps']
         readiness = {'status': 'RESPOND', 'branch': 'respond', 'proposed_action': action,
             'blocking_questions': questions, 'capability_gaps': gaps,
             'checked_profile': spec['profile'], 'checks': []}
         source_gap = _source_deployment_request(state['text'])
-        if state['decision'].diagnostic == 'KEEP_QUESTION':
+        code = state['decision'].diagnostic
+        if code in ('VISITOR_NEED', 'CONTEXT', 'DESIGN_ONLY', 'REVIEW_EDIT'):
+            if code == 'VISITOR_NEED':
+                card = visitor_question(state['brief']['language'] == 'vi')
+                card['prompt'] = state['decision'].response
+                readiness.update(status='NEEDS_INPUT', question=card, blocking_questions=[card['prompt']])
+            elif code == 'DESIGN_ONLY':
+                readiness.update(status='CAPABILITY_GAP', design_questions=questions, blocking_questions=[],
+                                 capability_gaps=gaps or [state['steps']['choice']['label']])
+            elif code == 'CONTEXT':
+                card = state['context'].get('pending_question') or state['previous_brief'].get('intake', {}).get('readiness', {}).get('question')
+                if card:
+                    readiness.update(status='NEEDS_INPUT', question=card, blocking_questions=[card['prompt']])
+            return {'readiness': readiness, 'path': [*state['path'], 'assess']}
+        if code == 'KEEP_QUESTION':
             return {'readiness': deepcopy(state['previous_brief']['intake']['readiness']),
                     'path': [*state['path'], 'assess']}
         if source_gap:

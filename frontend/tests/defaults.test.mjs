@@ -41,7 +41,7 @@ async function result(page, text) {
 }
 
 test('choose one and then remaining website defaults by keyboard in Vietnamese', async t => {
-  const { page, options } = await chat(t, 'mình muốn làm web giới thiệu công ty', true);
+  const { page, options } = await chat(t, 'mình muốn làm web giới thiệu công ty chạy trên máy chủ', true);
   await capture(page, 'website-vi');
   await options.getByRole('button', { name: 'Chọn giúp mình' }).press('Enter');
   await options.getByRole('button', { name: /t3.micro.*Mặc định/ }).waitFor();
@@ -118,4 +118,25 @@ test('explicit and default Singapore choices generate identical main.tf', async 
     await capture(page, 'terraform-' + name);
   }
   assert.equal(files[0], files[1]);
+});
+
+test('visitor need has no default, and the design explanation opens by keyboard', async t => {
+  const page = await fixture.browser.newPage({ viewport: { width: 820, height: 900 } });
+  t.after(() => page.close());
+  page.setDefaultTimeout(10000);
+  await page.goto(fixture.baseURL);
+  const input = page.locator('textarea').first();
+  await input.fill('I need a company website in Singapore');
+  await input.press('Enter');
+  const options = page.getByLabel('Suggested answers');
+  await options.waitFor();
+  assert.equal(await options.locator('.default-badge, .delegate').count(), 0);
+  await options.getByRole('button', { name: 'Only read' }).click();
+  const turn = page.locator('.assistant-turn').nth(1);
+  const details = turn.locator('.decision');
+  await details.waitFor();
+  assert.equal(await details.getAttribute('open'), null);
+  await details.locator('summary').press('Enter');
+  assert.match(await details.innerText(), /S3 \+ CloudFront.*EC2/s);
+  assert.match(await turn.innerText(), /cannot generate/);
 });

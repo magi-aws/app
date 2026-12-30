@@ -32,12 +32,13 @@ class LangSmithTests(unittest.TestCase):
     def test_http_engine_mcp_and_worker_have_one_trace_and_thread(self):
         from iac_agent.api import create_app
         from iac_agent.service import RunService, RunStore
+        from test_engine_integration import documentation_model
         from iac_agent.workflow import Workflow
         from iac_agent.knowledge.client import McpEndpoint
         from iac_agent.knowledge.service import KnowledgeService
         endpoint = McpEndpoint('terraform','http://127.0.0.1:1')
         with tempfile.TemporaryDirectory() as directory, patch.object(endpoint,'_request',new=AsyncMock(return_value={'text':'fixture documentation'})):
-            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'),Workflow(knowledge=KnowledgeService({'terraform':endpoint}))),token='engine-test-token')
+            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'),Workflow(model=documentation_model('Create a private S3 bucket in Tokyo.'), knowledge=KnowledgeService({'terraform':endpoint}))),token='engine-test-token')
             with serve(engine) as upstream, serve(create_web_app(Path(directory)/'app.sqlite',None,engine=HttpEngine(upstream,token='engine-test-token'))) as base:
                 status,state=call(base,'/api/v1/conversations',{'text':'Create a private S3 bucket in Tokyo.'},token='')
                 self.assertEqual(200,status)

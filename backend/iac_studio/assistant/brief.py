@@ -259,6 +259,8 @@ def planning_reply(brief, text):
     translations = {"custom domain": "tên miền riêng", "sign-in": "đăng nhập",
                     "separate admin page": "trang quản trị riêng", "database": "cơ sở dữ liệu"} if vi else {}
     excluded = ", ".join(translations.get(part, part) for part in parts)
+    if not excluded:
+        return "Bạn muốn thay đổi phần nào của thiết kế?" if vi else "Which part of the design should change?"
     audience = brief.get("decisions", {}).get("audience", {}).get("value")
     if feedback(text):
         return (

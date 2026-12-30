@@ -15,9 +15,10 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from .routing import IntentRouter
-from .choices import default_command, intake_question
-from .brief import from_messages, capabilities, planning_reply
+from .routing import IntentRouter, component_proposal
+from .choices import default_command
+from .steps import previous_reply, summary as decision_summary
+from .brief import from_messages, capabilities, planning_reply, regions_in, REGIONS
 from ..tracing import observe, span, current_update, trace_id
 from ..budget import Budget, Limits
 from .requirements import build as build_requirements, with_evidence
@@ -42,6 +43,36 @@ def _error_message(error, language):
     }
     en, vi = messages.get(error.code, ("I could not complete this request.", "Mình chưa thể hoàn tất yêu cầu này."))
     return vi if language == "vi" else en
+
+
+def _review_change(fields, text, vi):
+    """Propose a diff against accepted values, never an earlier draft."""
+    locations = regions_in(text)
+    if len(locations) == 1 and locations[0] in fields.get('region', {}).get('options', []):
+        scope = next(f['node'] for f in fields.values() if f['node'] != '*' and not f.get('component'))
+        proposal = {'region': locations[0]}
+    elif 'versioning' in fields and 'versioning' in text.lower():
+        scope = fields['versioning']['node']
+        proposal = component_proposal(None, text, {'attachments': [{'id': scope}]}, fields)
+    else:
+        proposal = None
+    if not proposal:
+        return None, None, ('Chưa thể đề xuất thay đổi này cho thành phần hiện tại.' if vi else
+                            'This component cannot preview that change.')
+
+    def display(value):
+        if type(value) is bool:
+            return ('bật' if value else 'tắt') if vi else ('on' if value else 'off')
+        return REGIONS.get(value, value)
+
+    field, target = next(iter(proposal.items()))
+    old = fields[field]['value']
+    label = 'versioning' if field == 'versioning' else ('Khu vực' if vi else 'Region')
+    if old == target:
+        return None, None, f'{label} — {display(old)}.' + (' Không có thay đổi.' if vi else ' No change.')
+    diff = f'{label} {display(old)} → {display(target)}.'
+    return scope, proposal, diff + (' Xem trước trên sơ đồ, chưa áp dụng.' if vi else
+                                   ' Review on the diagram before applying.')
 
 
 class AssistantService:
@@ -248,6 +279,8 @@ class AssistantService:
         changes, replies = {"brief": brief}, []
         proposal = None
         reasons = {}
+        scope = None
+        summary = None
         prepared_receipt = None
         try:
             from .intake import IntakeGraph
@@ -257,8 +290,13 @@ class AssistantService:
             context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile}
             evaluated = self.intake_graph.run(body['text'], state['messages'], previous_brief, brief, context)
             brief, understanding, decision = evaluated['brief'], evaluated['analysis'], evaluated['decision']
+            record = brief['intake']['steps']
+            summary = decision_summary(record)
             state = {**state, 'brief': brief}
             changes.update(brief=brief)
+            if run and run['status'] == 'WAITING_FOR_INPUT' and decision.diagnostic in ('VISITOR_NEED', 'DESIGN_ONLY'):
+                # Keep the earlier run in history without offering its obsolete answer card.
+                changes.update(active_run_id=None, run_cursor=0)
             if understanding:
                 changes['understanding'] = understanding
                 route.update(understanding_source=understanding['source'], scope=understanding['scope'])
@@ -297,11 +335,15 @@ class AssistantService:
                 route["warning_code"] = decision.diagnostic
             command_key = f"assistant:{identifier}:{token}"
             if run and run["status"] == "SUCCEEDED" and len(attachments) == 1 and attachments[0]["kind"] == "resource":
-                from .routing import component_proposal
+                scope = attachments[0]["id"]
                 schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
                 proposal = component_proposal(getattr(self.router, "model", None), body["text"],
                     {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-            if proposal:
+            if decision.diagnostic == 'REVIEW_EDIT':
+                fields = self.tools.engine.edit_run(run['run_id'], {'action': 'schema'})['fields']
+                scope, proposal, reply = _review_change(fields, record['edit'] or body['text'], brief['language'] == 'vi')
+                replies = [self._reply(reply)]
+            elif proposal:
                 route.update(action="advise")
                 replies = [self._reply("Hãy xem trước thay đổi trên sơ đồ." if brief["language"] == "vi"
                                        else "Review the proposed changes on the diagram.")]
@@ -310,7 +352,9 @@ class AssistantService:
                 replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
                                        else "Please specify the new setting for this component.")]
             elif decision.action == "generate":
-                if decision.diagnostic == 'DEFAULT_INTAKE':
+                if decision.diagnostic in ('EXPLICIT_SERVER', 'DIRECT_SERVICE'):
+                    task = decision.task_request
+                elif decision.diagnostic == 'DEFAULT_INTAKE':
                     task = decision.task_request
                     card = previous_brief['intake']['readiness']['question']
                     state['default_topic'] = 'rest' if default_command(body['text']) == 'rest' else card['id']
@@ -361,11 +405,15 @@ class AssistantService:
                 replies = [self._reply(reply)]
             else:
                 replies = [self._reply(decision.response)]
+                if decision.diagnostic in ('VISITOR_NEED', 'CONTEXT') and (card := evaluated['readiness'].get('question')):
+                    prompt = decision.response
+                    if decision.diagnostic == 'CONTEXT' and not prompt.endswith('?'):
+                        prompt += ' Chọn tiếp bên dưới.' if brief['language']=='vi' else ' Continue below.'
+                    replies[0].update(kind='question', question={**card, 'prompt': prompt, 'reason': ''})
                 if decision.diagnostic == 'INTAKE_NEEDS_INPUT':
                     readiness = evaluated['readiness']
-                    card = intake_question(readiness, decision.response, brief['language'] == 'vi')
+                    card = readiness.get('question')
                     if card:
-                        readiness['question'] = card
                         replies[0].update(kind='question', question=card)
         except (RequestError, AgentError) as error:
             route["error_code"] = error.code
@@ -391,6 +439,17 @@ class AssistantService:
             ]
         for reply in replies:
             reply["language"] = brief["language"]
+            if summary:
+                reply["why"] = summary
+                # Cost and edit results arrive after the intake checks.
+                if reply.get('text') and reply['text'] == previous_reply(state['messages']):
+                    record.setdefault('repair', []).append('distinct_reply')
+                    if proposal:
+                        reply['text'] = ('Đề xuất này vẫn đang chờ bạn duyệt.' if brief['language'] == 'vi'
+                                         else 'This change is still waiting for your review.')
+                    else:
+                        reply['text'] = (f'Với yêu cầu “{body["text"][:90]}”, mình chưa có thông tin mới.' if brief['language'] == 'vi'
+                                         else f'I have no new information about “{body["text"][:90]}”.')
         route["elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
         if prepared_receipt:
             accepted_id = changes.get('active_run_id')
@@ -408,7 +467,7 @@ class AssistantService:
         self.repository.finish(identifier, token, changes, replies, route)
         result = self.get(identifier)
         if proposal and not route.get("error_code"):
-            result["proposal"] = {"scope": attachments[0]["id"], "changes": proposal, "reasons": reasons, "version": run["run_version"]}
+            result["proposal"] = {"scope": scope, "changes": proposal, "reasons": reasons, "version": run["run_version"]}
         return result
 
     def _context(self, state, run, attachments):

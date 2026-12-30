@@ -294,3 +294,18 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def documentation_model(request):
+    """Offline model adapter that requests the MCP tool in integration traces."""
+    from unittest.mock import Mock
+    from iac_agent.catalog import fixture_intake, parse_intake, ready
+    from iac_agent.terraform import bindings_for, design_for
+    intake = fixture_intake(request, [])
+    spec, _, _ = ready(*parse_intake(intake))
+    model = Mock()
+    model.name = 'fixture'
+    model.generate.side_effect = [
+        intake, {'action': 'call_tool', 'tool': 'search_terraform_provider_docs', 'arguments': {}},
+        {'action': 'final', 'design': design_for(spec)}, bindings_for(spec)]
+    return model

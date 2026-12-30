@@ -66,7 +66,8 @@ export interface ContextRef {
 }
 
 export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] } | (
-  { role: 'assistant'; language?: 'en' | 'vi' } & (
+  { role: 'assistant'; language?: 'en' | 'vi';
+    why?: { need: string; label: string; reason: string; rejected: string[] } } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
     | { kind: 'result'; choices?: string; region: string | null; workloads: string[]; passed: number; required: number }

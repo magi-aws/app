@@ -61,13 +61,14 @@ class TraceIntegrationTests(unittest.TestCase):
     def test_chat_engine_and_parallel_mcp_share_one_trace_and_chat_session(self):
         from iac_agent.api import create_app
         from iac_agent.service import RunService, RunStore
+        from test_engine_integration import documentation_model
         from iac_agent.workflow import Workflow
         from iac_agent.knowledge.client import McpEndpoint
         from iac_agent.knowledge.service import KnowledgeService
         endpoint = McpEndpoint('terraform', 'http://127.0.0.1:1')
         with tempfile.TemporaryDirectory() as directory, patch.object(endpoint, '_request', new=AsyncMock(return_value={'text': 'fixture docs'})):
             knowledge = KnowledgeService({'terraform': endpoint})
-            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'), Workflow(knowledge=knowledge)), token='engine-test-token')
+            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'), Workflow(model=documentation_model('Create a private S3 bucket with versioning in Tokyo.'), knowledge=knowledge)), token='engine-test-token')
             with serve(engine) as upstream:
                 app = create_web_app(Path(directory)/'app.sqlite', None, engine=HttpEngine(upstream, token='engine-test-token'))
                 with serve(app) as base:
@@ -84,6 +85,7 @@ class TraceIntegrationTests(unittest.TestCase):
                     ids = {span.context.span_id for span in spans}
                     expected = {'understanding', 'router.decision', 'tool.engine.generate', 'engine.request',
                                 'engine.run', 'workflow.plan', 'workflow.write_and_check', 'workflow.review', 'mcp.call'}
+                    expected.update('steps.' + key for key in ('turn', 'facts', 'need', 'options', 'choice', 'gap', 'check'))
                     self.assertTrue(expected <= {s.name for s in spans})
                     for span in spans:
                         self.assertEqual(root.context.trace_id, span.context.trace_id, span.name)

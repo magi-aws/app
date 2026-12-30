@@ -52,3 +52,12 @@ def intake_question(readiness, prompt, vi):
     if all(c['status'] != 'INVALID' for c in readiness['checks']):
         options[0]['recommended'] = True
     return dict(id=topic, options=options, prompt=prompt, reason='')
+
+
+def visitor_question(vi):
+    labels = (['Chỉ xem', 'Gửi biểu mẫu liên hệ', 'Đăng nhập', 'Đặt hàng', 'Lưu dữ liệu'] if vi else
+              ['Only read', 'Submit a contact form', 'Sign in', 'Place orders', 'Save data'])
+    prompt = ('Khách sẽ làm gì trên trang của bạn?' if vi else
+              'What will visitors do — only read, send a contact form, sign in, buy or save data?')
+    return dict(id='website_need', prompt=prompt, reason='',
+                options=[dict(value=label, label=label) for label in labels])

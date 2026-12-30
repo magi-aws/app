@@ -123,6 +123,17 @@ def parse(value):
     )
 
 
+SERVICES = {
+    'private_s3': ('Create a private S3 bucket. ',
+        r's3|buckets?|(?:private|file|object) storage|file sharing|'
+        r'(?:kho|cho)(?: chua| luu tru)? (?:file|tep|anh|tai lieu)|'
+        r'(?:chia se|luu(?: tru)?) (?:file|tep|anh|tai lieu|ho so)|'
+        r'(?:stor(?:e|ing)|save|keep|shar(?:e|ing)) (?:(?:my|our|the|staff|team|customer) )?(?:files?|documents?|photos?|records)'),
+    'web_server': ('Create a website server. ', r'wordpress|web server'),
+    'isolated_ec2': ('Create an isolated EC2. ', r'ec2|may chu|server'),
+}
+
+
 class IntentRouter:
     def __init__(self, model=None):
         self.model = model
@@ -341,9 +352,16 @@ class IntentRouter:
                 "Mình có thể cùng bạn thiết kế nhu cầu này. Các máy/dịch vụ dùng để làm gì và ai cần truy cập? Bộ sinh code hiện chưa triển khai đầy đủ kiến trúc đó."
                 if vi else "I can help design this infrastructure. What will the services do, and who needs access? The generator cannot build the complete design yet.",
             )
+        if not re.search(r'\b(?:database|dont|don.t|do not|khong|public|cong khai|vpc|ssm|no|without)\b', clean):
+            for service, (prefix, pattern) in SERVICES.items():
+                if re.search(r'\b(?:' + pattern + r')\b', clean):
+                    if 's3' in clean and goal_request(text):
+                        continue
+                    if service == 'isolated_ec2' and (goal_request(text) or re.search(r'\b(web|website|site|blog)\b', clean)):
+                        continue
+                    return Decision('generate', task_request=prefix + text, diagnostic='DIRECT_SERVICE')
         website = re.search(r"\b(?:web(?:site|shop)?|landing page|blog|online shop)\b", clean)
-        storage = re.search(r"\b(?:store|save|keep|luu(?: tru)?) (?:my )?(?:files?|tep)\b", clean)
-        if workload_need(clean) or storage or re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean) or (
+        if workload_need(clean) or re.search(r"\b(create|generate|build|tao|sinh|muon)\b", clean) or (
             website and re.search(r"\b(make|want|lam|host|deploy)\b", clean)
         ):
             task = text
@@ -368,9 +386,9 @@ class IntentRouter:
             return Decision("generate", task_request=task)
         if context.get("brief", {}).get("objective"):
             return Decision("advise", (
-                "Mình đã giữ mục tiêu trong hội thoại. Workspace thử nghiệm chưa kết nối model AI; cần cấu hình model để hiểu và hỏi tiếp các mô tả công việc tổng quát."
+                "Mình chưa hiểu ý bạn. Bạn muốn thay đổi phần nào của thiết kế?"
                 if vi else
-                "I have kept your goal in this conversation. This test workspace has no connected AI model; general workload interpretation needs a configured model."
+                "I did not understand. Which part of the design should change?"
             ))
         return Decision(
             "advise",

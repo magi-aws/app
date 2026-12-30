@@ -25,9 +25,8 @@ from iac_studio.engine.embedded import EmbeddedEngine
 class AssistantTests(unittest.TestCase):
     def test_natural_needs_and_questions_offline(self):
         cases = {
-            'website_size': ['Tôi cần một website giới thiệu công ty chạy trên máy chủ ở Singapore',
-                             'I need a company website in Tokyo'],
-            'website_application': ['Mình muốn có một trang web', 'Giúp mình làm web bán hàng',
+            'website_size': ['Tôi cần một website giới thiệu công ty chạy trên máy chủ ở Singapore'],
+            'website_need': ['I need a company website in Tokyo', 'Mình muốn có một trang web', 'Giúp mình làm web bán hàng',
                                     'Tôi cần một website', 'Mình cần website cho cửa hàng',
                                     'Giúp mình một website ở Tokyo', 'I need a website for my bakery',
                                     'We need a blog', 'Help me host a website', 'I need a landing page'],
@@ -51,6 +50,10 @@ class AssistantTests(unittest.TestCase):
                         self.assertIsNone(state['run'])
                         continue
                     run = state['run']
+                    if expected == 'website_need':
+                        self.assertIsNone(run)
+                        self.assertEqual(expected, state['messages'][-1]['question']['id'])
+                        continue
                     question = run['question_set']['questions'][0]['id']
                     if expected in ('server', 'storage'):
                         self.assertEqual('region', question)
@@ -98,7 +101,8 @@ class AssistantTests(unittest.TestCase):
             ('I need a website with login, a separate admin page and a PostgreSQL database', 'sign-in', 'admin page'),
         ]:
             state = self.settle(self.service.create({'text': text}))
-            prompt = state['messages'][-1]['question']['prompt']
+            self.assertIsNone(state['run'])
+            prompt = state['messages'][-1]['text']
             for part in [login, admin, 'database']:
                 self.assertIn(part, prompt)
 
@@ -360,11 +364,13 @@ class AssistantTests(unittest.TestCase):
                      'I want to store files', 'Create storage to store files for my blog'):
             with self.subTest(text=text):
                 state = self.settle(self.service.create({'text': text}))
-                question = state['run']['question_set']['questions'][0]['id']
+                question = state['messages'][-1]['question']['id']
                 if 'tệp' in text or 'files' in text:
+                    self.assertEqual('region', state['run']['question_set']['questions'][0]['id'])
                     self.assertEqual('region', question)
                 else:
-                    self.assertTrue(question.startswith('website_'), question)
+                    self.assertEqual('website_need', question)
+                    self.assertIsNone(state['run'])
 
     def test_ambiguous_addition_is_clarified_before_a_model_can_replace_the_run(self):
         state = self.settle(self.service.create({'text': 'Tạo S3 private ở Singapore.'}))

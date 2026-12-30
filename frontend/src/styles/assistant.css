@@ -121,3 +121,6 @@
 .choices summary { display: flex; gap: var(--xs); align-items: center; min-height: var(--compact); white-space: nowrap; color: var(--primary-hover); cursor: pointer; }
 .choices summary span { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .choices summary:hover { text-decoration: underline; }
+.decision { margin-top: var(--sm); color: var(--muted); font-size: var(--control); line-height: 1.6; }
+.decision summary { cursor: pointer; width: fit-content; padding-block: var(--xs); color: var(--primary); }
+.decision ul { padding-inline-start: var(--lg); margin-block: var(--xs); }
