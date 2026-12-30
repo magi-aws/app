@@ -11,6 +11,7 @@ test('Context shows actual intake state and graph steps for a static landing pag
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a static website landing page in Singapore with low hosting costs.');
     const sent = page.waitForResponse(response => response.url().endsWith('/api/v1/conversations') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -37,6 +38,7 @@ test('a full enterprise goal pasted into a pending answer is preserved, kept out
   const page=await fixture.browser.newPage({viewport:{width:1440,height:900}});
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox',{name:'Message MAGI'}).fill('Create a private S3 bucket.');
     await page.getByRole('button',{name:'Send',exact:true}).click();
     const input=page.getByRole('textbox',{name:'Your answer',exact:true});await input.waitFor();
@@ -73,6 +75,7 @@ test('short follow-ups keep the enterprise objective and do not repeatedly resta
   const page=await fixture.browser.newPage({viewport:{width:390,height:844},colorScheme:'dark'});
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const input=page.getByRole('textbox',{name:'Message MAGI'});
     for(const text of [request,'customer của chúng tôi','xây dựng thôi','Singapore']) {
       await input.fill(text);
@@ -107,7 +110,9 @@ test('account memory is explicitly saved, restored and cleared with SDK session 
       await route.fulfill({json:profile});
     });
     await page.goto(fixture.baseURL);await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill('memory-password');
-    await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('textbox',{name:'Message MAGI'}).waitFor();
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.locator('.survey .delegate').click();
+    await page.getByRole('textbox',{name:'Message MAGI'}).waitFor();
     await page.locator('[popovertarget=settings]').click();await page.getByRole('button',{name:'Saved memory',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Context and memory',exact:true});
     await dialog.getByLabel('Project context to remember',{exact:true}).waitFor();assert.equal(writes,0);

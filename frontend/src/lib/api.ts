@@ -40,6 +40,7 @@ interface RunState {
 }
 
 export interface Question {
+  fields?: Question[];
   id: string;
   prompt: string;
   reason: string;
@@ -111,7 +112,7 @@ export interface ProjectInspection {
   artifacts: Record<string, string>;
 }
 
-export interface Survey { goal: string; history: string[]; next?: string; access?: string }
+export interface Survey { goal: string; history: string[]; next?: string; access?: string; link?: boolean; recovery?: string; region?: string; traffic?: string; missing?: string[]; fields?: string[]; defaults?: string[] }
 export interface IntakeSnapshot {
   steps?: { survey?: Survey };
   runtime: 'langgraph'; native_checkpointer: boolean; persistence: string; path: string[];
@@ -134,7 +135,7 @@ export interface UserMemory {
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
 export interface ConversationSnapshot {
-  card?: { revision: number; services: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string };
+  card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;

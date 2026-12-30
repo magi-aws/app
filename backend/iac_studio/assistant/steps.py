@@ -170,6 +170,10 @@ def decide(state, brief):
             exclude.discard(key)
             end = stop
         denied = 'custom_server' in removed
+        if first == 'files':
+            added.add('internal_files')
+        elif first == 'server':
+            added.add('custom_server')
         if site and 'internal_files' in added and re.search(r'\bs3\b', clean) and 'bucket' not in clean:
             added.discard('internal_files')
             if prev.get('site') or 'cloudfront' in clean:
@@ -189,7 +193,7 @@ def decide(state, brief):
                 removed |= previous & {'custom_server'}
         if prev.get('survey') and added & (DYNAMIC | {'read_only'}) and 'internal_files' not in added:
             removed.add('internal_files')
-        if prev.get('survey') and added & DYNAMIC:
+        if (first or prev.get('survey')) and added & DYNAMIC:
             added.discard('read_only')
             removed.add('read_only')
         needs = (previous - removed) | added
@@ -215,7 +219,7 @@ def decide(state, brief):
         prior_choice == 'web_server' and needs == previous)
     if site and server:
         need = 'custom_server'
-    if prev.get('survey') and active:
+    if (first or prev.get('survey')) and active:
         updates.extend((key, text, index) for key in survey.details(text))
     facts = evidence(prev.get('facts', []), turns, updates)
     known = {f['name']: f['quote'] for f in facts if 'replaced_by' not in f}

@@ -19,57 +19,109 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
       await page.screenshot({ path: process.env.Q1_EVIDENCE + '/' + name + '.png' });
     }
   }
-  const page = await open(1440, 'light');
-  const button = name => page.getByRole('button', { name, exact: true });
-  await capture(page, 'start');
-  await button('Chỗ cất file').press('Enter');
-  await button('Đồng nghiệp').waitFor();
-  await capture(page, 'access');
-  await page.reload();
-  await button('Đồng nghiệp').click();
-  await button('Hơi phiền').waitFor();
-  await capture(page, 'recovery');
-  await button('Hơi phiền').click();
-  await button('Nhật Bản').waitFor();
-  await capture(page, 'files-region');
-  await button('Nhật Bản').click();
-  await button('Tạo code').waitFor();
-  await page.reload();
-  await button('Tạo code').waitFor();
-  await capture(page, 'summary');
-  await button('Sửa').click();
-  await button('Quay lại').click();
-  await button('Không sao, làm lại được').click();
-  await button('Tạo code').waitFor();
-  assert.match(await page.locator('.design-card').innerText(), /Tokyo.*Không giữ bản cũ/s);
-  await button('Tạo code').press('Enter');
-  await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
-  await page.close();
+  for (const theme of ['light', 'dark']) {
+    const page = await open(1440, theme);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const shot = name => capture(page, theme + '-' + name);
+    const option = label => page.getByText(label, { exact: true });
+    assert.equal(await page.locator('#message, .result').count(), 0);
+    await shot('start');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
+    await page.keyboard.press('3');
+    await option('Đồng nghiệp').waitFor();
+    await shot('files');
+    await option('Đồng nghiệp').click();
+    await page.reload();
+    await page.getByRole('radio', { name: 'Đồng nghiệp' }).waitFor();
+    assert.ok(await page.getByRole('radio', { name: 'Đồng nghiệp' }).isChecked());
+    await button('Gửi câu trả lời').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'survey-recovery');
+    await option('Hơi phiền').click();
+    await option('Nhật Bản').click();
+    await button('Gửi câu trả lời').click();
+    await button('Tạo code').waitFor();
+    await page.reload();
+    await button('Tạo code').waitFor();
+    assert.equal(await page.locator('.design-card details[open]').count(), 0);
+    await shot('summary');
+    await page.locator('.design-card summary').click();
+    await shot('details');
+    await button('Sửa').click();
+    assert.ok(await page.getByRole('radio', { name: 'Đồng nghiệp' }).isChecked());
+    await option('Không sao, làm lại được').click();
+    await button('Gửi câu trả lời').click();
+    await button('Tạo code').waitFor();
+    await page.locator('.design-card summary').click();
+    assert.match(await page.locator('.design-card').innerText(), /Tokyo.*Không giữ bản cũ/s);
+    await button('CloudFormation').click();
+    await button('Tạo code').press('Enter');
+    await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
+    await button('Mã nguồn').click();
+    await page.locator('.source:visible').filter({ hasText: 'AWS::S3::Bucket' }).waitFor();
+    await shot('cloudformation');
+    await page.locator('.new-run').click();
+    await button('Mới có ý tưởng thôi').click();
+    await shot('idea');
+    await button('Quay lại').click();
+    await button('Máy chủ để tự cài phần mềm').click();
+    await shot('server');
+    await button('Quay lại').click();
+    await button('App hoặc cửa hàng online').click();
+    await shot('visitors');
+    await option('Có tài khoản riêng').click();
+    await option('Hơi phiền').waitFor();
+    await shot('dependent');
+    await option('Hơi phiền').click();
+    await option('Nhật Bản').click();
+    await button('Gửi câu trả lời').click();
+    await page.getByText(/chưa có mẫu/).first().waitFor();
+    await shot('unsupported');
+    await page.close();
 
-  for (const [width, goal, name] of [[390, 'Mới có ý tưởng thôi', 'idea'], [820, 'App hoặc cửa hàng online', 'visitors'],
-    [1152, 'Máy chủ để tự cài phần mềm', 'region']]) {
+    const english = await open(1440, theme, 'en');
+    await capture(english, theme + '-start-en');
+    await english.getByRole('button', { name: "Skip, I'll type" }).click();
+    assert.equal(await english.locator('.survey').count(), 0);
+    await capture(english, theme + '-skip');
+    const type = async text => {
+      await english.locator('#message').fill(text);
+      await english.locator('#message').press('Enter');
+    };
+    await type('A place to store files');
+    await english.getByText('Submit answers').waitFor();
+    await capture(english, theme + '-form');
+    await type('Just me, I need recovery');
+    await english.locator('.survey fieldset:only-of-type').waitFor();
+    await english.getByText('Japan', { exact: true }).waitFor();
+    await english.getByText('Other', { exact: true }).click();
+    await english.locator('.survey input[type=text]').fill('Tokyo');
+    await capture(english, theme + '-other');
+    await english.getByText('Continue', { exact: true }).click();
+    await english.locator('.design-card').waitFor();
+    await capture(english, theme + '-summary-en');
+    await english.close();
+  }
+  for (const [width, goal] of [[390, 'Mới có ý tưởng thôi'], [820, 'App hoặc cửa hàng online'],
+    [1152, 'Máy chủ để tự cài phần mềm']]) {
     const other = await open(width, 'dark');
     await other.getByRole('button', { name: goal, exact: true }).click();
     await other.locator('.survey:not(.chat-empty)').waitFor();
-    if (name === 'region') {
+    if (width === 1152) {
       await other.getByText('Hơi phiền', { exact: true }).click();
-      await other.getByText('Nhật Bản', { exact: true }).waitFor();
-    }
-    await capture(other, name);
-    if (name === 'region') {
       await other.getByText('Nhật Bản', { exact: true }).click();
       await other.getByText('Vài chục', { exact: true }).waitFor();
-      await capture(other, 'traffic');
     }
+    await capture(other, 'responsive-' + width);
     await other.close();
   }
-  const english = await open(390, 'light', 'en');
-  await capture(english, 'start-en');
-  await english.getByRole('button', { name: "Skip, I'll type" }).click();
-  assert.equal(await english.locator('.survey').count(), 0);
-  await english.locator('#message').fill('Create a private S3 bucket in Tokyo');
-  await english.locator('#message').press('Enter');
-  await english.locator('.design-card').waitFor();
-  await capture(english, 'summary-en');
-  await english.close();
+  const mobile = await open(390, 'light', 'en');
+  await capture(mobile, 'mobile-start-en');
+  await mobile.getByRole('button', { name: "Skip, I'll type" }).click();
+  assert.equal(await mobile.locator('.survey').count(), 0);
+  await mobile.locator('#message').fill('Create a private S3 bucket in Tokyo');
+  await mobile.locator('#message').press('Enter');
+  await mobile.locator('.design-card').waitFor();
+  await capture(mobile, 'mobile-summary-en');
+  await mobile.close();
 });

@@ -125,22 +125,38 @@
 .decision summary { cursor: pointer; width: fit-content; padding-block: var(--xs); color: var(--primary); }
 .decision ul { padding-inline-start: var(--lg); margin-block: var(--xs); }
 
-.survey, .design-card { width: 100%; max-width: 100%; margin-block: auto; line-height: 1.5; }
-.survey:not(.chat-empty) h2, .design-card h2 { font-size: var(--heading); margin: 0; }
+.survey, .design-card { width: 100%; margin-block: auto; line-height: 1.5; }
+.survey fieldset { min-width: 0; margin: 0; border: none; padding: 0; }
+.survey fieldset + fieldset { margin-top: var(--xl); }
+.survey h2, .design-card h2 { font-size: var(--heading); margin: 0; }
+.survey h2:focus { outline: none; }
+.survey fieldset:not(:first-of-type):focus-within legend { color: var(--primary); }
+.survey fieldset:only-of-type h2 { font-size: clamp(20px, 2vw, 28px); }
+.survey-progress { display: flex; align-items: center; gap: var(--md); margin-bottom: var(--xl); color: var(--muted); }
+.survey progress { appearance: none; flex: 1; height: 4px; accent-color: var(--primary); }
+.survey progress::-webkit-progress-bar { background: var(--line); }
+.survey progress::-webkit-progress-value { background: var(--primary); }
 .survey p, .design-card p { color: var(--muted); margin-block: var(--sm); }
-.survey-options { display: grid; gap: var(--sm); margin-top: var(--lg); }
-.survey-options .starter-prompt { width: 100%; padding-inline: var(--md); }
+.survey-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: var(--sm); margin-top: var(--sm); }
+.survey fieldset:only-of-type .survey-options { grid-template-columns: 1fr; margin-top: var(--lg); }
+.survey-options .starter-prompt { padding: var(--sm) var(--md); cursor: pointer; }
+.survey-options button.starter-prompt { min-height: 60px; font-size: 16px; gap: var(--lg); }
 .survey-options svg { flex: none; color: var(--primary); }
-.survey-options .starter-prompt[aria-pressed=true] { border-color: var(--primary); background: var(--accent-soft); }
-.survey-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); margin-top: var(--md); }
-.survey-actions .delegate:disabled { opacity: .6; cursor: default; }
-.survey-actions .delegate + .delegate { margin-right: auto; }
+.survey input { accent-color: var(--primary); }
+.survey input[type=text] { width: 100%; margin-top: var(--md); padding: var(--md); background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink); border-radius: var(--radius); }
+.survey-options small { color: var(--primary); margin-left: auto; }
+.survey-options label:has(small) { flex-wrap: wrap; }
+.survey-options small:empty { display: none; }
+.survey-options label small { flex-basis: 100%; margin-left: var(--xl); }
+.survey-options .starter-prompt:has(:checked), .design-format button[aria-pressed=true] { border-color: var(--primary); background: var(--accent-soft); color: var(--primary); }
+.survey-actions, .design-format { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); margin-top: var(--lg); }
+.survey-actions .primary { margin-left: auto; }
 .design-card { background: var(--surface); box-shadow: var(--panel-shadow); border: 1px solid var(--line); border-radius: var(--corner); padding: var(--lg); overflow-wrap: anywhere; }
-.design-card dl { display: grid; grid-template-columns: auto 1fr; gap: var(--sm) var(--md); font-size: var(--control); }
-.design-card dt { color: var(--muted); }
-.design-card dd { margin: 0; }
-.design-card select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--xs); max-width: 100%; }
-@media (min-width: 851px) {
-  .workspace-panels[data-results=false] .assistant:has(.survey) { margin-bottom: min(10vh, 80px); }
-  .survey.chat-empty > p { margin: var(--sm) auto var(--md); }
+.design-card summary { cursor: pointer; margin-top: var(--md); color: var(--muted); }
+.design-format { gap: 0; margin: 0; }
+.design-format button { padding: var(--sm); border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
+.design-format button:disabled { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .survey fieldset { animation: survey-in .18s ease-out; }
+  @keyframes survey-in { from { opacity: 0; transform: translateY(4px); } }
 }

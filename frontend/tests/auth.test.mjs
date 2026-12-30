@@ -32,6 +32,7 @@ for (const [status, heading] of [
     assert.equal(await page.getByText('private-provider-details').count(), 0);
     failed = false;
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
   } finally { await page.close(); }
 });
@@ -47,6 +48,7 @@ test('auth configuration network failure has a recovery page and retries cleanly
     await page.getByRole('heading', { name: 'Sign-in service temporarily unavailable', exact: true }).waitFor();
     failed = false;
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
   } finally { await page.close(); }
 });
@@ -92,6 +94,7 @@ test('registration, validation, forgot password, login, session headers and logo
     await page.getByLabel('Password', { exact: true }).fill('example-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await authorized;
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(await page.locator('.sidebar-account').textContent(), user.email);
     await page.locator('[popovertarget=settings]').click();
@@ -123,12 +126,14 @@ test('the SDK restores an expired session, rotates its refresh token and sends o
     const authorized = page.waitForRequest(request => request.url().endsWith('/api/v1/ready') && request.headers().authorization === 'Bearer '+newToken);
     await page.goto(fixture.baseURL);
     await authorized;
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(refreshes, 1);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sb-project-auth-token')));
     assert.equal(stored.refresh_token, rotated.refresh_token);
     assert.equal(stored.access_token, newToken);
     await page.reload();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(refreshes, 1);
   } finally { await page.close(); }
@@ -176,6 +181,7 @@ test('real SDK password recovery exchanges a PKCE code before updating the passw
     await page.getByLabel('New password', { exact: true }).fill('new-example-password');
     await page.getByLabel('Confirm password', { exact: true }).fill('new-example-password');
     await page.getByRole('button', { name: 'Save new password', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(updated.password, 'new-example-password');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -190,6 +196,7 @@ test('an expired backend session returns to login without replaying the failed a
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(user.email);
     await page.getByLabel('Password', { exact: true }).fill('example-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('What is S3?');
     let attempts = 0;
@@ -212,6 +219,7 @@ test('source and ZIP downloads carry the session token through the authenticated
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(user.email);
     await page.getByLabel('Password', { exact: true }).fill('example-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();

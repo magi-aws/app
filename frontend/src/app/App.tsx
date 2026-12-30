@@ -1,4 +1,4 @@
-import { DesignCard, StartSurvey } from '../features/assistant/StartSurvey';
+import { DesignCard, StartSurvey, surveySummary } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
@@ -68,6 +68,7 @@ function AssistantWorkspace() {
   const assistant = useConversation(entry?.kind === 'conversation' ? history.active : null);
   const conversation = assistant.conversation;
   const [skipped, setSkipped] = useState(false);
+  const [surveyKey, resetSurvey] = useState(0);
   const survey = conversation?.intake?.steps?.survey;
   const snapshot = conversation?.run ?? (entry?.kind !== 'conversation' ? legacy.snapshot : null);
   const error = entry?.kind === 'conversation' ? assistant.error : legacy.error;
@@ -78,6 +79,8 @@ function AssistantWorkspace() {
   const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
   const outgoingVisible = outgoing?.scope === draftKey && !turns.slice(outgoing.before).some(turn =>
     turn.role === 'user' && turn.text === outgoing.draft.text);
+  const onboarding = !entry && !skipped && !outgoingVisible;
+  const form = conversation?.intake?.readiness.question?.fields;
   const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
   const activeQuestionIndex = questionId ? turns.map((turn) =>
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
@@ -86,7 +89,7 @@ function AssistantWorkspace() {
   const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
   const formatKey = historyKey + '.cloudformation';
   const [cloud, setCloud] = useState(() => {
-    try { return localStorage.getItem(formatKey) === 'true'; } catch { return false; }
+    try { return !!entry && localStorage.getItem(formatKey) === 'true'; } catch { return false; }
   });
   function choose(value: boolean) {
     setCloud(value);
@@ -158,6 +161,11 @@ function AssistantWorkspace() {
   }, [entry?.id, status, conversation?.conversation_id]);
 
   useEffect(() => {
+    const form = log.current?.querySelector('.survey');
+    if (form && turns.length) {
+      form.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
   }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
 
@@ -172,9 +180,18 @@ function AssistantWorkspace() {
     }
   }
 
+  function clearSurvey() {
+    try { sessionStorage.removeItem('magi.survey.' + historyKey + '.new'); } catch { /* Storage can be disabled. */ }
+  }
+
   function selectRun(id: string | null) {
     showConversation();
     setSkipped(false);
+    if (!id) {
+      clearSurvey();
+      resetSurvey(value => value + 1);
+      choose(false);
+    }
     setMessage('');
     setProposal(undefined);
     pending.current = null;
@@ -217,6 +234,7 @@ function AssistantWorkspace() {
 
   async function send(text: string) {
     if (!connection.available || activeMutation.current) return;
+    if (conversation?.card && !conversation.card.cloudformation) choose(false);
     if (/^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
       choose(true);
       setDrafts(current => ({ ...current, [draftKey]: emptyDraft }));
@@ -243,9 +261,10 @@ function AssistantWorkspace() {
         (key) => createConversation(text, attachments, key, snapshot?.run_id));
       if (!result) return;
       succeeded = true;
+      clearSurvey();
       setHistory((current) => ({
         active: result.conversation_id,
-        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? surveySummary(text), status: result.run?.status ?? 'READY', kind: 'conversation' as const },
           ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
       }));
       assistant.accept(result); reviewProposal(result);
@@ -339,17 +358,20 @@ function AssistantWorkspace() {
           <section className="assistant" aria-labelledby="assistant-title">
             <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{t("Assistant")}</h2>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
-              {!entry && !outgoingVisible && !skipped && <StartSurvey initial send={send}
-                skip={() => { setSkipped(true); document.getElementById('message')?.focus(); }} />}
+              {onboarding && !serviceGate && <StartSurvey key={surveyKey} initial storageKey={historyKey + '.new'} send={send}
+                skip={() => { setSkipped(true); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />}
               {!entry && !outgoingVisible && skipped && <Welcome disabled={busy} onChoose={(text) => {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
-              {turns.map((turn, index) => <Turn key={index} message={turn}
+              {turns.map((turn, index) => form && index === activeQuestionIndex ? null : <Turn key={index}
+                message={turn.role === 'user' ? { ...turn, text: surveySummary(turn.text) } : turn}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
-                card={conversation.card} survey={survey} send={send} cloud={cloud} choose={choose} />}
-              {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey}
+                card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
+              {!busy && !processing && !error && form && <StartSurvey key={conversation?.version} catalog={form}
+                storageKey={draftKey} send={send} />}
+              {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
                 send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
@@ -373,12 +395,12 @@ function AssistantWorkspace() {
               <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>
             </div>}
             {error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
-            <Composer key={draftKey} onSend={send}
+            {!onboarding && <Composer key={draftKey} onSend={send}
               waiting={!!questionId} followUp={followUp} busy={busy} processing={processing || !!error}
               unavailable={!connection.available} text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
               attachments={attachments} onRemove={(index) => updateDraft((current) => ({
                 ...current, attachments: current.attachments.filter((_, position) => position !== index),
-              }))} />
+              }))} />}
           </section>
 
           {hasResult && <section className="result" data-status={status} aria-labelledby="result-title">

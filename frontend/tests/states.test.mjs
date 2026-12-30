@@ -31,6 +31,7 @@ for (const [status, code, heading] of [
       assert.equal(await page.locator('.service-state-actions button').first().isDisabled(), true);
       await page.clock.runFor(5000);
     } else await page.locator('.service-state-actions button').first().click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(writes, 0);
   } finally { await page.close(); }
@@ -41,6 +42,7 @@ test('outage keeps an editable draft, recovers read-only and never resends a mut
   try {
     await page.clock.install();
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('Keep my draft');
     await page.clock.install();
@@ -65,6 +67,7 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
     await page.goto(fixture.baseURL);
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
     await page.getByRole('heading', { name: 'Bạn đang muốn đưa thứ gì lên mạng?' }).waitFor();
+    await page.locator('.survey .delegate').click();
     const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI' });
     await input.fill('My exact draft');
     await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
@@ -128,6 +131,7 @@ test('a previous access failure recovers on return to the tab after backend rest
     await page.getByRole('heading', { name: 'Access could not be verified', exact: true }).waitFor();
     unavailable = false;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     assert.equal(writes, 0);
   } finally { await page.close(); }
@@ -137,6 +141,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
   const page = await fixture.browser.newPage();
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();

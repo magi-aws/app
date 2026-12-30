@@ -12,6 +12,12 @@ def confirms(text):
     return normal(text).strip(' .!') in ('tao code', 'create the code')
 
 
+def ready(draft, brief):
+    record = brief.get('intake', {}).get('steps', {})
+    return (draft and draft.get('design') and not record.get('missing')
+            and not record.get('ambiguous') and not record.get('blocked'))
+
+
 def card(draft, version, vi):
     spec = draft['spec']
     services, settings = [], []
@@ -36,6 +42,7 @@ def card(draft, version, vi):
     region = spec['region']
     return dict(revision=version, services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
+                defaults=[a['value'] for a in draft.get('answers', []) if a.get('default')],
                 cloudformation=draft['cloudformation'], notice=draft.get('notice'))
 
 
@@ -46,10 +53,11 @@ def revise(draft, text):
     clean = normal(text)
     locations = regions_in(text)
     fields = set()
-    if len(locations) == 1:
+    if locations and (len(locations) == 1 or '?' not in text):
         for region, name in REGIONS.items():
             task = re.sub(r'\b(?:' + region + '|' + re.escape(name) + r')\b', '', task, flags=re.I)
-        task += ' ' + locations[0]
+        if len(locations) == 1:
+            task += ' ' + locations[0]
         fields.update(('region', 'website_region'))
     if 'versioning' in clean:
         task = re.sub(r'(?i)(?:(?:disable|enable|bật|tắt|không bật) )?versioning', '', task)
@@ -69,14 +77,16 @@ def prepare(engine, draft, brief, messages, topic=None):
     result = engine.prepare_design(dict(**draft, reply_language=brief['language'], default_topic=topic))
     readiness = intake['readiness']
     readiness.pop('question', None)
-    record['gap'] = None
+    record.update(gap=None, missing=[])
     if 'error' in result:
+        record['missing'] = ['design']
         readiness.update(status='CAPABILITY_GAP')
         return None, [dict(role='assistant', kind='error', error=result['error'])]
     if 'question' in result:
         reply = engine_reply(record, dict(role='assistant', kind='question', question=result['question']), messages, vi)
         question = reply['question']
-        readiness.update(status='NEEDS_INPUT', question=question, blocking_questions=[question['prompt']])
+        record['missing'] = pending_fields(question)
+        readiness.update(status='NEEDS_INPUT', question=question, blocking_questions=[q['prompt'] for q in question.get('fields', [question])])
         return dict(text=draft['text'], answers=result['answers'], question=question), [reply]
     readiness.update(status='READY', blocking_questions=[])
     reason = record['choice']['reason']
@@ -86,3 +96,45 @@ def prepare(engine, draft, brief, messages, topic=None):
     if 'delivery' in result['spec']:
         warning += (' Cần đo tải thực tế để chọn cỡ máy.' if vi else ' Test actual traffic before relying on this size.')
     return dict(text=draft['text'], answers=result['design']['answers'], reason=reason, notice=warning, **result), []
+
+
+def pending_fields(question):
+    return [field['id'] for field in question.get('fields', [question])]
+
+
+def form_inputs(draft, text):
+    fields = draft.get('question', {}).get('fields', [])
+    parts = text.split(' · ')
+    if not fields:
+        return
+    answers = list(draft['answers'])
+    if len(parts) != len(fields):
+        if '?' in text:
+            return
+        locations = regions_in(text)
+        sizes = re.findall(r'\bt3\.(?:micro|small|medium)\b', normal(text))
+        values = {}
+        if len(locations) == 1:
+            values.update(region=locations[0], website_region=locations[0])
+        if len(sizes) == 1:
+            values['website_size'] = sizes[0]
+        if 'wordpress' in normal(text):
+            values['website_application'] = 'WordPress'
+        if re.search(r'\b(prepare server|install later|cai sau|chuan bi server)\b', normal(text)):
+            values['website_delivery'] = 'Prepare server'
+        selected = [field for field in fields if field['id'] in values]
+        if len(selected) < 2:
+            return
+        fields = selected
+        parts = [values[field['id']] for field in fields]
+    for field, part in zip(fields, parts):
+        value = re.sub(r' \(MAGI (chọn|default)\)$', '', part).strip()
+        option = next((item for item in field['options'] if value in (item['value'], item['label'])), None)
+        if not value or (not option and part != value):
+            return
+        answer = dict(question_id=field['id'], value=option['value'] if option else value)
+        if part != value and option.get('recommended'):
+            answer['default'] = True
+        answers = [a for a in answers if a['question_id'] != field['id']]
+        answers.append(answer)
+    return dict(text=draft['text'], answers=answers)

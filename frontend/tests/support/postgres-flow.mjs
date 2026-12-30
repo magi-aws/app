@@ -9,6 +9,7 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     page.setDefaultTimeout(12000);
     const button = name => page.getByRole('button', { name, exact: true });
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await button('Send').click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();

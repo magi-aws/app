@@ -47,6 +47,7 @@ test('Cognito PKCE, private S3 via HTTP engine, session restore, owner isolation
     });
     await page.goto(baseURL);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     assert.equal(new URL(page.url()).searchParams.has('code'), false);
     await page.getByRole('button', { name: 'Send', exact: true }).click();

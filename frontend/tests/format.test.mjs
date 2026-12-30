@@ -14,6 +14,7 @@ test('the chosen output follows edits, copy and version comparisons without anot
       await button('Send').click();
     };
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await send('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();

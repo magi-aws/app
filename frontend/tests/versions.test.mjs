@@ -9,6 +9,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -52,6 +53,7 @@ test('open history follows new versions until the user chooses a comparison', as
   const page = await fixture.browser.newPage();
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const version = page.getByLabel('Code version', { exact: true });
     const base = page.getByLabel('Compare code version', { exact: true });
     const options = version.locator('option');

@@ -137,6 +137,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     assert.equal(checking.x, bounds.x);
     assert.equal(checking.width, bounds.width);
     releaseReady();
+    await page.getByRole('button', { name: "Skip, I'll type" }).click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).waitFor();
     const loaded = await page.locator('.workspace-panels:visible').boundingBox();
     assert.equal(loaded.x, bounds.x);

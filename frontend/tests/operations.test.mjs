@@ -81,6 +81,7 @@ test('larger chat type is readable, and the admin app lists the activity without
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -183,6 +184,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       assert.ok(log.height >= 80, `${width}×${height}: space to read messages`);
       assert.ok(heading.y >= log.y && heading.y + heading.height <= log.y + log.height,
         `${width}×${height}: welcome heading is visible without scrolling`);
+      await page.locator('.survey .delegate').click();
       const composer = page.getByRole('textbox', { name: 'Message MAGI' });
       await composer.fill('My unfinished message');
       const send = await page.getByRole('button', { name: 'Send', exact: true }).boundingBox();
@@ -306,6 +308,7 @@ test('desktop density leaves room for the diagram and inspector', async t => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   t.after(() => page.close());
   await page.goto(fixture.baseURL);
+  await page.locator('.survey .delegate').click();
   await page.locator('.chat-empty h2').waitFor();
   const style = (selector, property) => page.locator(selector).first().evaluate((element, key) => getComputedStyle(element)[key], property);
   const box = selector => page.locator(selector).first().boundingBox();
@@ -350,6 +353,7 @@ test('a wide touch screen keeps 44px targets', async t => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true });
   t.after(() => page.close());
   await page.goto(fixture.baseURL);
+  await page.locator('.survey .delegate').click();
   await page.locator('.chat-empty h2').waitFor();
   assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
   assert.equal(await page.locator('#message').evaluate(element => getComputedStyle(element).fontSize), '16px');

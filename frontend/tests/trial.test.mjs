@@ -20,6 +20,7 @@ test('isolated viewer, escaped messages, competing tabs and confirmed deletion',
     };
     const done = tab => tab.locator('.result[data-status=SUCCEEDED]').waitFor();
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await send(page, 'Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await done(page);

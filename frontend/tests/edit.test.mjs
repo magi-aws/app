@@ -11,6 +11,7 @@ test('keyboard edits preview before changing the conversation and code history',
   try {
     page.setDefaultTimeout(10000);
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
@@ -42,6 +43,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
   try {
     page.setDefaultTimeout(12000);
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const send = async text => {
       await page.getByRole('textbox', { name: 'Message MAGI' }).fill(text);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -66,6 +68,7 @@ test('unattached chat changes preview the accepted bucket without applying', asy
   try {
     page.setDefaultTimeout(12000);
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const send = async text => {
       const input = page.locator('textarea').first();
       await input.fill(text);

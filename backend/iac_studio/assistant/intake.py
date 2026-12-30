@@ -189,6 +189,11 @@ class IntakeGraph:
         card = readiness.get('question')
         record['gap'] = card['id'] if card else ('clarification' if readiness['blocking_questions'] else None)
         steps.check(state)
+        unchecked = [item['field'] for item in readiness['checks'] if item['status'] != 'VALID']
+        missing = record.setdefault('missing', unchecked or ([record['gap']] if record['gap'] else []))
+        if missing and record.get('survey'):
+            record['gap'] = missing[0]
+            readiness.update(status='NEEDS_INPUT', blocking_questions=missing)
         steps.trace(record)
         intake = {'steps': record, 'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
             'persistence': 'conversation-repository', 'native_checkpointer': False,

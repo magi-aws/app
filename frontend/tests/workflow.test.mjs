@@ -33,12 +33,14 @@ test('keep separate message drafts when switching conversations and starting a n
     await history.getByRole('button', { name: prompts[1], exact: false }).click();
     await composer.fill('Draft for the storage conversation');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    await page.locator('.survey .delegate').click();
     await composer.fill('Draft for a new conversation');
     await history.getByRole('button', { name: prompts[0], exact: false }).click();
     assert.equal(await composer.inputValue(), 'Draft for the compute conversation');
     await history.getByRole('button', { name: prompts[1], exact: false }).click();
     assert.equal(await composer.inputValue(), 'Draft for the storage conversation');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    await page.locator('.survey .delegate').click();
     assert.equal(await composer.inputValue(), 'Draft for a new conversation');
 
     await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
@@ -52,6 +54,7 @@ test('keep separate message drafts when switching conversations and starting a n
     await page.locator('.assistant-turn .message-body').waitFor();
     assert.equal(await composer.inputValue(), '');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
+    await page.locator('.survey .delegate').click();
     assert.equal(await composer.inputValue(), '');
   } finally { await page.close(); }
 });
@@ -133,6 +136,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.equal(await page.title(), 'MAGI');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     await page.getByRole('heading', { name: 'What would you like to put online?' }).waitFor();
+    await page.locator('.survey .delegate').click();
 
     // Hold the first request long enough to verify the in-chat activity indicator.
     let resume;
@@ -315,6 +319,7 @@ test('continue broader AWS design advice without falsely generating unsupported 
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create S3 and DynamoDB for Terraform state.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('This is design planning, not complete Terraform or a deployment.', { exact: false }).waitFor();
@@ -332,6 +337,7 @@ test('answer an options question without consuming the pending generation answer
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('ECS điều phối ứng dụng container', { exact: false }).waitFor();
@@ -355,6 +361,7 @@ test('assist a website request through clarification to a real public server pac
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('gio toi muon co 1 cai server de chay cai website cua toi');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Website của bạn làm gì hoặc dùng công nghệ nào?', { exact: false }).waitFor();
@@ -363,14 +370,15 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Người dùng website chủ yếu ở đâu', { exact: false }).waitFor();
     await page.reload();
-    await page.getByRole('button', { name: 'Singapore (ap-southeast-1), Mặc định', exact: true }).click();
+    await page.getByRole('radio', { name: /Singapore/ }).click();
     await page.getByText('Bạn muốn bắt đầu với cấu hình nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('t3.micro và t3.small khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('mình giữ nguyên câu hỏi cấu hình', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Vừa, cần thêm bộ nhớ (t3.small)', exact: true }).click();
+    await page.getByRole('radio', { name: /Vừa, cần thêm bộ nhớ/ }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
+    await page.getByRole('radio', { name: /^Chuẩn bị server trước/ }).click();
+    await page.getByRole('button', { name: 'Submit answers' }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.getByText('Chưa có gì được tạo trên AWS.', { exact: false }).waitFor();
     await page.locator('[popovertarget=downloads]').click();
@@ -395,6 +403,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
   try {
     await page.addInitScript(() => window === window.top && localStorage.setItem('magi.language', 'vi'));
     await page.goto(baseURL);
+    await page.locator('.survey .delegate').click();
     async function send(text, expected) {
       const box = page.locator('textarea:visible');
       await box.fill(text);
@@ -425,6 +434,7 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
   const page = await browser.newPage();
   try {
     await page.goto(baseURL);
+    await page.locator('.survey .delegate').click();
     const vpc = 'resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }';
     for (const [source, count] of [[vpc, '1 node'], [vpc + '\nresource "aws_subnet" "app" { vpc_id = aws_vpc.main.id }', '2 nodes']]) {
       await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Read this Terraform:\n```hcl\n' + source + '\n```');

@@ -11,6 +11,7 @@ async function chat(t, text, dark = false) {
   t.after(() => page.close());
   page.setDefaultTimeout(10000);
   await page.goto(fixture.baseURL);
+  await page.locator('.survey .delegate').click();
   const send = async value => {
     const input = page.locator('textarea').first();
     await input.fill(value);
@@ -19,7 +20,7 @@ async function chat(t, text, dark = false) {
   await send(text);
   const options = page.getByLabel('Suggested answers');
   await options.waitFor();
-  assert.equal(await options.locator('.default-badge').count(), 1);
+  assert.equal(await options.locator('.default-badge').count(), (await options.locator('fieldset').count()) || 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   return { page, send, options };
 }
@@ -44,10 +45,13 @@ async function result(page, text) {
 test('choose one and then remaining website defaults by keyboard in Vietnamese', async t => {
   const { page, options } = await chat(t, 'mình muốn làm web giới thiệu công ty chạy trên máy chủ', true);
   await capture(page, 'website-vi');
-  await options.getByRole('button', { name: 'Chọn giúp mình' }).press('Enter');
-  await options.getByRole('button', { name: /t3.micro.*Mặc định/ }).waitFor();
+  const defaults = options.getByRole('radio', { name: /Not sure, choose for me/ });
+  await defaults.first().press('Space');
+  await options.getByRole('radio', { name: /t3.micro.*Suggested/ }).waitFor();
   await capture(page, 'size-vi');
-  await options.getByRole('button', { name: 'Dùng mặc định cho phần còn lại' }).click();
+  await defaults.nth(1).press('Space');
+  await defaults.nth(2).press('Space');
+  await options.getByRole('button', { name: 'Submit answers' }).press('Enter');
   await result(page, 'Mặc định');
   assert.match(await page.locator('.assistant-turn').last().innerText(), /t3.micro.*ap-southeast-1/s);
   await capture(page, 'completed-vi');
@@ -63,9 +67,11 @@ test('unknown answer chooses the private S3 region', async t => {
 
 test('keep explicit region when accepting remaining defaults', async t => {
   const { page, options } = await chat(t, 'Create a server for my company website');
-  await options.getByRole('button', { name: /Tokyo/ }).click();
-  await options.getByRole('button', { name: /t3.micro/ }).waitFor();
-  await options.getByRole('button', { name: 'Use defaults for the rest' }).click();
+  await options.getByRole('radio', { name: /Tokyo/ }).click();
+  await options.getByRole('radio', { name: /t3.micro/ }).waitFor();
+  await options.getByRole('radio', { name: /Not sure, choose for me/ }).nth(1).click();
+  await options.getByRole('radio', { name: /Not sure, choose for me/ }).nth(2).click();
+  await options.getByRole('button', { name: 'Submit answers' }).click();
   await result(page, 'Defaults');
   assert.match(await page.locator('.assistant-turn').last().innerText(), /You chose.*ap-northeast-1.*Defaults.*t3.micro/s);
   await capture(page, 'mixed-en');
@@ -73,7 +79,9 @@ test('keep explicit region when accepting remaining defaults', async t => {
 
 test('defaults stop at a required image even after a typed default', async t => {
   const { page, options, send } = await chat(t, 'Create a server for my company website using a public Docker image', true);
-  await options.getByRole('button', { name: 'Use defaults for the rest' }).click();
+  await options.getByRole('radio', { name: /Not sure, choose for me/ }).first().click();
+  await options.getByRole('radio', { name: /Not sure, choose for me/ }).nth(1).click();
+  await options.getByRole('button', { name: 'Submit answers' }).click();
   await page.getByText('What is your public Docker image?', { exact: false }).waitFor();
   await send('default');
   await page.getByText('What is your public Docker image?', { exact: false }).nth(1).waitFor();
@@ -127,6 +135,7 @@ test('visitor need has no default, and the design explanation opens by keyboard'
   t.after(() => page.close());
   page.setDefaultTimeout(10000);
   await page.goto(fixture.baseURL);
+  await page.locator('.survey .delegate').click();
   const input = page.locator('textarea').first();
   await input.fill('I need a company website in Singapore');
   await input.press('Enter');

@@ -16,6 +16,7 @@ test('quick search, deep links and browser history preserve the current draft', 
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     await composer.fill('Keep my draft');
     await composer.press('/');
@@ -136,6 +137,7 @@ test('the start page shows no empty result tabs', async () => {
     const chat = await page.locator('.assistant').boundingBox();
     const shell = await page.locator('.shell').boundingBox();
     assert.equal(chat.x + chat.width / 2, shell.x + shell.width / 2);
+    await page.locator('.survey .delegate').click();
     const composer = page.locator('#message');
     const initial = (await composer.boundingBox()).height;
     assert.equal(initial, 32);

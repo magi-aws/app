@@ -65,20 +65,24 @@ test('website choices explain region and instance resources and keep the selecte
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     await page.goto(fixture.baseURL);
+    await page.locator('.survey .delegate').click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a server for my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('Next.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const options = page.getByLabel('Suggested answers', { exact: true });
     await options.getByText('Starting point near Southeast Asian visitors.', { exact: true }).waitFor();
-    await options.getByRole('button', { name: 'Singapore (ap-southeast-1), Default', exact: true }).click();
+    await options.getByRole('radio', { name: /Singapore/ }).click();
     await options.getByText('2 vCPU · 2 GiB RAM', { exact: true }).waitFor();
     assert.equal(await page.getByText('2,000 daily users', { exact: false }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-    const sent = page.waitForResponse(response => response.url().includes('/messages') && response.request().method() === 'POST');
-    await options.getByRole('button', { name: 'Large, demanding apps (t3.medium)', exact: true }).click();
-    const state = await (await sent).json();
-    assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text, 'Lớn hơn / larger (t3.medium)');
+    await options.getByRole('radio', { name: /Large, demanding apps/ }).click();
     await page.getByText('Prepare the server first, or run your public Docker image?', { exact: false }).waitFor();
+    await options.getByRole('radio', { name: /^Prepare the server first/ }).click();
+    const sent = page.waitForResponse(response => response.url().includes('/messages') && response.request().method() === 'POST');
+    await options.getByRole('button', { name: 'Submit answers' }).click();
+    const state = await (await sent).json();
+    assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text.split(' · ')[1], 'Large, demanding apps (t3.medium)');
+    assert.equal(state.card.settings[0], 't3.medium');
   } finally { await page.close(); }
 });

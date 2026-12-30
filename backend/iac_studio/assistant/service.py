@@ -154,7 +154,7 @@ class AssistantService:
             "messages": state["messages"],
             "busy": bool(state.get("pending")),
             "card": (design.card(state['draft'], state['version'], brief['language'] == 'vi')
-                     if (state.get('draft') or {}).get('design') and not state.get('pending') else None),
+                     if design.ready(state.get('draft'), brief) and not state.get('pending') else None),
             "run": snapshot(run) if run else None,
             "run_ids": state["runs"],
             "project": state.get("project"),
@@ -251,7 +251,7 @@ class AssistantService:
             return self.get(identifier)
         state, run = self._synchronized(identifier)
         draft = state.get('draft') or {}
-        confirming = bool(draft.get('design') and not body['context'] and design.confirms(body['text']))
+        confirming = bool(design.ready(draft, state.get('brief', {})) and not body['context'] and design.confirms(body['text']))
         if confirming and body['expected_version'] != state['version']:
             raise RequestError(409, 'STALE_CONVERSATION', 'The design changed. Review the latest card.')
         attachments = _resolve(run, body["context"]) if run else []
@@ -320,6 +320,7 @@ class AssistantService:
                               or decision.diagnostic in ('CONTEXT', 'OUT_OF_SCOPE', 'INTENT_UNCLEAR')):
                     if draft.get('question'):
                         brief['intake']['readiness'].update(status='NEEDS_INPUT', question=draft['question'])
+                        record['missing'] = design.pending_fields(draft['question'])
                     changes['draft'] = draft
                 if run and run['status'] == 'WAITING_FOR_INPUT' and decision.diagnostic in ('VISITOR_NEED', 'DESIGN_ONLY'):
                     # Keep the earlier run in history without offering its obsolete answer card.
@@ -366,7 +367,21 @@ class AssistantService:
                     schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
                     proposal = component_proposal(getattr(self.router, "model", None), body["text"],
                         {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-                if decision.diagnostic == 'REVIEW_EDIT':
+                if draft.get('question') and design.confirms(body['text']):
+                    changes['draft'] = draft
+                    record.update(gap=draft['question']['id'], missing=design.pending_fields(draft['question']))
+                    brief['intake']['readiness'].update(status='NEEDS_INPUT', question=draft['question'])
+                    replies = [dict(role='assistant', kind='question', question=draft['question'])]
+                elif record.get('survey', {}).get('missing'):
+                    changes['draft'] = None
+                    replies = []
+                elif draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|ừ|được|tiếp đi)[.! ]*', body['text'], re.I):
+                    changes['draft'] = draft
+                    record['missing'] = []
+                    replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'
+                                           else 'Choose a format and press Create the code.')]
+                    summary = None
+                elif decision.diagnostic == 'REVIEW_EDIT':
                     fields = self.tools.engine.edit_run(run['run_id'], {'action': 'schema'})['fields']
                     scope, proposal, reply = _review_change(fields, record['edit'] or body['text'], brief['language'] == 'vi')
                     replies = [self._reply(reply)]
@@ -378,6 +393,10 @@ class AssistantService:
                     route.update(action="advise")
                     replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
                                            else "Please specify the new setting for this component.")]
+                elif (not attachments and not record['blocked'] and not brief.get('unsupported')
+                      and (inputs := design.form_inputs(draft, body['text']))):
+                    changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'])
+                    route['action'] = 'prepare'
                 elif (draft and decision.diagnostic != 'SURVEY_READY' and record['turn']['kind'] not in ('asks_question', 'rejects')
                       and not attachments and not brief.get('unsupported') and not record.get('blocked')
                       and decision.diagnostic not in ('DESIGN_ONLY', 'VISITOR_NEED', 'SCOPE_NOT_SUPPORTED')
@@ -424,11 +443,8 @@ class AssistantService:
                             inputs['answers'] = [dict(question_id='website_' + fact['name'], value=fact['quote'])
                                                  for fact in evaluated['spec']['facts']
                                                  if fact['name'] in ('application', 'region', 'size', 'delivery', 'image', 'port')]
-                        preferred = profile.get('preferences', {}).get('preferred_regions', [])
                         if decision.diagnostic == 'SURVEY_READY' and record['choice']['id'] == 'web_server':
                             inputs['answers'] = [dict(question_id='website_delivery', value='Prepare server')]
-                        if len(preferred) == 1 and not regions_in(task) and not state.get('default_topic'):
-                            inputs['text'] += ' ' + preferred[0]
                         changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'],
                                                                   state.get('default_topic'))
                         route['action'] = 'prepare'

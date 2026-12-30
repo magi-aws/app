@@ -115,8 +115,11 @@ class SurveyTests(unittest.TestCase):
         self.service.memory.for_context.return_value = dict(
             available=True, preferences=dict(preferred_regions=['ap-northeast-1']))
         state = self.chat('Chỗ cất file', 'Chỉ tôi', 'Hơi phiền')
+        self.assertIsNone(state['card'])
+        self.assertEqual(['region'], state['intake']['steps']['missing'])
+        state = self.message(state, 'Nhật Bản')
         self.assertIn('ap-northeast-1', state['card']['region'])
-        self.assertEqual(['start', 'access', 'recovery'], state['intake']['steps']['survey']['history'])
+        self.assertEqual(['start', 'access', 'recovery', 'region'], state['intake']['steps']['survey']['history'])
         state = self.message(state, 'Châu Âu')
         self.assertIn('eu-central-1', state['card']['region'])
         self.assertEqual(0, self.count())
@@ -131,3 +134,83 @@ class SurveyTests(unittest.TestCase):
                 self.assertIsInstance(error, RequestError)
                 self.assertIn(error.code, ('STALE_CONVERSATION', 'TURN_IN_PROGRESS'))
         self.assertEqual(1, self.count())
+
+    def test_atomic_form_and_conflict(self):
+        old = self.chat('Chỗ cất file')
+        self.assertEqual(['access', 'recovery', 'region'], old['intake']['steps']['missing'])
+        text = 'Chỉ mình tôi · Hơi phiền (MAGI chọn) · Oregon'
+        state = self.message(old, text, 'form')
+        self.assertEqual(state['version'], self.message(old, text, 'form')['version'])
+        self.assertEqual(['Hơi phiền'], state['intake']['steps']['survey']['defaults'])
+        self.assertIn('us-west-2', state['card']['region'])
+        with self.assertRaises(RequestError) as stale:
+            self.message(old, 'Châu Âu', 'other')
+        self.assertEqual(409, stale.exception.status)
+        state = self.message(state, 'ok')
+        self.assertTrue(state['card'])
+        self.assertIn('Tạo code', state['messages'][-1]['text'])
+        for text in ('Tokyo and Singapore', 'Tạo code'):
+            state = self.message(state, text)
+            self.assertEqual(['region'], state['intake']['steps']['missing'])
+            self.assertIsNone(state['card'])
+        self.assertTrue(self.message(state, 'Japan')['card'])
+        self.assertEqual(0, self.count())
+
+    def test_grouped_paths(self):
+        for goal, answers in [
+            ('Chỗ cất file', dict(access='Đồng nghiệp', recovery='Hơi phiền', region='Nhật Bản')),
+            ('Máy chủ để tự cài phần mềm', dict(traffic='Vài chục', recovery='Hơi phiền', region='Nhật Bản')),
+        ]:
+            for missing, value in answers.items():
+                with self.subTest(goal=goal, missing=missing):
+                    state = self.chat(' · '.join([goal] + [v for k, v in answers.items() if k != missing]))
+                    self.assertIsNone(state['card'])
+                    self.assertEqual([missing], state['intake']['steps']['missing'])
+                    self.assertTrue(self.message(state, value)['card'])
+        state = self.chat('App hoặc cửa hàng online · Có tài khoản riêng · Nhật Bản')
+        self.assertEqual(['recovery'], state['intake']['steps']['missing'])
+        self.assertIsNone(state['card'])
+
+    def test_catalog_requires_inputs_even_for_typed_confirmation(self):
+        for request, design in [('Create a private S3 bucket', 'private_s3'),
+                                ('Create a VPC', 'isolated_network'), ('Create isolated EC2', 'isolated_ec2'),
+                                ('Create a server for my website', 'web_server')]:
+            with self.subTest(design=design):
+                state = self.chat(request)
+                self.assertEqual(design, state['intake']['steps']['choice']['id'])
+                while state['intake']['steps']['missing']:
+                    missing = state['intake']['steps']['missing']
+                    self.assertIsNone(state['card'])
+                    state = self.message(state, 'Create the code')
+                    self.assertEqual(missing, state['intake']['steps']['missing'])
+                    self.assertIsNone(state['card'])
+                    answer = {'region': 'Tokyo', 'website_application': 'WordPress', 'website_region': 'Tokyo',
+                              'website_size': 't3.small', 'website_delivery': 'Prepare server'}[missing[0]]
+                    state = self.message(state, answer)
+                    self.assertNotIn(missing[0], state['intake']['steps']['missing'])
+                self.assertIsNotNone(state['card'])
+                self.assertEqual(0, self.count())
+
+    def test_website_form(self):
+        state = self.chat('Create a server for my website')
+        self.assertEqual(['website_application', 'website_region', 'website_size', 'website_delivery'],
+                         state['intake']['steps']['missing'])
+        state = self.message(state, 'WordPress · Tokyo · t3.small · Prepare server')
+        self.assertIn('t3.small', state['card']['settings'])
+        self.assertIn('Tokyo', state['card']['region'])
+        self.assertEqual(0, self.count())
+
+    def test_typed_website_fields(self):
+        state = self.chat('Create a server for my website', 'WordPress in Tokyo on t3.small')
+        self.assertEqual(['website_delivery'], state['intake']['steps']['missing'])
+        self.assertIsNone(state['card'])
+        self.assertTrue(self.message(state, 'Prepare server')['card'])
+
+    def test_conflicting_region_reopens_catalog_question(self):
+        state = self.chat('Create a private S3 bucket in Tokyo', 'Change region to Tokyo or Singapore')
+        for text in ('Create the code', 'Singapore'):
+            self.assertIsNone(state['card'])
+            self.assertEqual(['region'], state['intake']['steps']['missing'])
+            state = self.message(state, text)
+        self.assertIn('Singapore', state['card']['region'])
+        self.assertEqual(0, self.count())
