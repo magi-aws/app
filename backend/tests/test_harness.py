@@ -80,6 +80,11 @@ class HarnessTests(unittest.TestCase):
             self.assertIsNone(harness.run(Script(two(bad), two(bad)), says('vpc sing với tokyo'), self.tools)[0])
         json.dumps(harness.schema(self.tools, 2))
 
+    def test_prompt_examples_follow_the_rules(self):
+        for texts, reply in harness.EXAMPLES:
+            reply = json.loads(harness.example(texts, reply).split('Reply: ')[1])
+            self.assertIsNone(harness.check_call(reply, self.tools, []) if 'tool' in reply else harness.check_facts(reply, texts), texts)
+
     def test_one_mistake_can_be_repaired(self):
         model = Script(final(fact('request', 'shop', 'xxx')), final(fact('request', 'shop', 'BÁN  bánh')))
         self.assertTrue(harness.run(model, says('shop bán bánh'), self.tools)[0])

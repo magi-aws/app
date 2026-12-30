@@ -55,6 +55,30 @@ Names and values:
 """ + '\n'.join(f"- {name}{' [' + ', '.join(sorted(VALUES[name])) + ']' if VALUES[name] != {name} else ''}: {GUIDE[name]}" for name in GUIDE)
 
 
+# Worked examples: every fact in the message is kept, not only the request, and a public fact is looked up.
+EXAMPLES = [
+    (['Tạo server chạy Linux ở Tokyo, đừng mở ra internet, mình chưa biết chọn cỡ nào'],
+     dict(facts=[('request', 'isolated_ec2', 'said', 'Tạo server', 1, False), ('machine', 'machine', 'said', 'server', 1, False),
+                 ('region', 'ap-northeast-1', 'said', 'Tokyo', 1, False), ('private', 'private', 'said', 'đừng mở ra internet', 1, False),
+                 ('permission', 'choose', 'unknown', 'mình chưa biết chọn', 1, False)], missing=[])),
+    (['I want a site for my gym', 'members sign in and save their workouts, no Glue please'],
+     dict(facts=[('request', 'app', 'said', 'a site for my gym', 1, False), ('write', 'write', 'said', 'save their workouts', 2, False),
+                 ('glue', 'glue', 'said', 'no Glue', 2, True)], missing=[])),
+    (['Phòng khám cần LLMOps, tự huấn luyện bằng hồ sơ của phòng khám'],
+     dict(facts=[('request', 'llmops', 'said', 'LLMOps', 1, False), ('model_source', 'train', 'said', 'tự huấn luyện', 1, False)], missing=['region'])),
+    (['Does SageMaker training run in Jakarta?'], dict(tool='search_aws_docs', args=dict(query='SageMaker training jobs supported Regions Jakarta'))),
+]
+
+
+def example(texts, reply):
+    if 'facts' in reply:
+        reply = dict(reply, facts=[dict(zip(Fact.__annotations__, f)) for f in reply['facts']])
+    return 'Messages: ' + json.dumps(texts, ensure_ascii=False) + '\nReply: ' + json.dumps(reply, ensure_ascii=False)
+
+
+PROMPT += '\nExamples:\n' + '\n'.join(example(*e) for e in EXAMPLES)
+
+
 def allowed(name, value):
     if name == 'region':
         codes = value.split(',')
