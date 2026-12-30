@@ -6,24 +6,29 @@ let fixture;
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
 
-test('appearance follows the system, persists an override and switches back to automatic', async () => {
+test('appearance starts light, keeps a choice and can follow the system', async () => {
   const page = await fixture.browser.newPage({ colorScheme: 'dark' });
   try {
     await page.goto(fixture.baseURL);
     const picker = page.getByRole('group', { name: 'Appearance', exact: true });
     await openSettings(page);
     await picker.waitFor();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
-    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'system');
-    await picker.getByRole('button', { name: 'Light' }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'light');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()), '#0866ff');
+    await page.evaluate(() => localStorage.setItem('magi.theme', 'system')); // saved by an older version, never chosen
     await page.reload();
     await page.locator('.account-page').waitFor();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
-    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'light');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+    await picker.getByRole('button', { name: 'Dark' }).click();
+    await page.reload();
+    await page.locator('.account-page').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
     await picker.getByRole('button', { name: 'System theme' }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    await page.reload();
+    await page.locator('.account-page').waitFor();
+    assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('value'), 'system');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   } finally { await page.close(); }

@@ -55,10 +55,6 @@ a { color: var(--primary); }
 .send-button:disabled { opacity: 1; color: var(--subtle); background: var(--surface-muted); border-color: var(--line); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .blueprint { background: radial-gradient(var(--hover) .8px, transparent .8px) 0 0 / 15px 15px, var(--surface); border-top: 1px solid var(--line); }
-.empty-caption { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.empty-caption > span { color: var(--subtle); margin-bottom: 8px; }
-.empty-caption strong { font-size: var(--body); font-weight: 600; color: var(--muted); }
-.empty-caption p { font-size: var(--body); color: var(--muted); max-width: 240px; margin-top: 4px; line-height: 1.8; }
 .zoom-controls { display: flex; gap: 4px; }
 
 

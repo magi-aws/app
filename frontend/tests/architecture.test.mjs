@@ -319,6 +319,7 @@ test('website preview keeps a stale disk draft after a concurrent edit', async (
 
 test('diagram, cards, links, keyboard and the docked review share one selection and draft', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+  await page.addInitScript(() => window === window.top && localStorage.setItem('magi.theme', 'dark'));
   page.setDefaultTimeout(12000);
   try {
     const example = cases.find(item => item.id === 'public-web-container');

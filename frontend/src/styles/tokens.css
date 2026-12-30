@@ -34,6 +34,9 @@
   --success-border: #bbdfc7;
   --code-surface: #f5f7fb;
   --code-ink: #222e45;
+  --attribute: #0b5cad;
+  --number: #a3400c;
+  --reference: #6b3fc4;
   --backdrop: #0b142780;
   --panel-shadow: 0 1px 2px #1b2b4a0a, 0 8px 28px #1b2b4a12;
 }
@@ -72,6 +75,9 @@
   --success-border: #28523b;
   --code-surface: #1f1f1f;
   --code-ink: #e6e6e6;
+  --attribute: #9cc9ff;
+  --number: #f2b27a;
+  --reference: #cdb4ff;
   --backdrop: #000000b3;
   --panel-shadow: 0 0 0 1px #ffffff0d, 0 8px 24px #0000004d;
 }

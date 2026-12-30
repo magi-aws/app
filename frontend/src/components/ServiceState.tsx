@@ -3,8 +3,8 @@ import { ApiError } from '../lib/api';
 import { Icon, type IconName } from './Icon';
 import { useI18n } from '../lib/i18n';
 
-export type FailureKind = 'conflict' | 'history' | 'connecting' | 'offline' | 'unavailable' | 'auth_unavailable' | 'auth_setup' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render' | 'pricing';
-export function failureKind(problem: unknown): FailureKind {
+type FailureKind = 'conflict' | 'history' | 'connecting' | 'offline' | 'unavailable' | 'auth_unavailable' | 'auth_setup' | 'starting' | 'maintenance' | 'access' | 'forbidden' | 'limited' | 'timeout' | 'missing' | 'server' | 'render' | 'pricing';
+function failureKind(problem: unknown): FailureKind {
   if (problem instanceof ApiError) {
     if (problem.code === 'HISTORY_MISSING') return 'history';
     if (['STALE_CONVERSATION', 'TURN_IN_PROGRESS'].includes(problem.code)) return 'conflict';

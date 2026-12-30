@@ -461,35 +461,3 @@ test('imported Terraform counts nodes in the project card and assistant reply', 
     }
   } finally { await page.close(); }
 });
-
-test('an idea typed before signing in starts the first conversation once', async () => {
-  const page = await browser.newPage();
-  const sent = [];
-  page.on('request', request => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/v1/conversations')) sent.push(request.postDataJSON().text);
-  });
-  try {
-    await page.goto(baseURL + '/assets/theme.js');
-    await page.evaluate(() => sessionStorage.setItem('magi.first-prompt', JSON.stringify({ text: 'S3 là gì?', at: Date.now() })));
-    await page.goto(baseURL);
-    await page.waitForURL(/\/c\/[a-f0-9]+$/);
-    await page.getByText('S3 là gì?', { exact: true }).first().waitFor();
-    const oldURL = page.url();
-    await page.goto(baseURL);
-    await page.getByRole('navigation', { name: 'Chat history' }).waitFor();
-    assert.deepEqual(sent, ['S3 là gì?']);
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('magi.first-prompt')), null);
-
-    await page.evaluate(() => sessionStorage.setItem('magi.first-prompt', JSON.stringify({ text: 'What is EC2?', at: Date.now() })));
-    await page.goto(oldURL);
-    await page.waitForURL(url => url.href !== oldURL && /^\/c\/[a-f0-9]+$/.test(url.pathname));
-    await page.getByRole('log').getByText('What is EC2?', { exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => sessionStorage.getItem('magi.first-prompt')), null);
-    await page.goto(oldURL);
-    await page.getByRole('log').getByText('S3 là gì?', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('log').getByText('What is EC2?').count(), 0);
-    await page.getByRole('button', { name: 'New chat', exact: true }).click();
-    await page.locator('.survey .delegate').waitFor();
-    assert.deepEqual(sent, ['S3 là gì?', 'What is EC2?']);
-  } finally { await page.close(); }
-});

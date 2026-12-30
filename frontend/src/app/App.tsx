@@ -1,4 +1,3 @@
-import { takePrompt } from '../lib/firstPrompt';
 import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
 import type { FormAnswer } from '../lib/api';
 import { AppQuestions } from '../features/assistant/AppQuestions';
@@ -359,19 +358,6 @@ function AssistantWorkspace() {
       if (!succeeded) setDrafts(current => ({ ...current, [scope]: sent }));
     }
   }
-
-  const firstPrompt = useRef<string | null>(null);
-  useEffect(() => {
-    if (firstPrompt.current === null) {
-      firstPrompt.current = takePrompt();
-      // Open a blank workspace first so send cannot reuse a previous chat or run.
-      if (firstPrompt.current && history.active) selectRun(null);
-    }
-    if (!firstPrompt.current || history.active || !connection.available) return;
-    const text = firstPrompt.current;
-    firstPrompt.current = '';
-    void send(text);
-  }, [connection.available, history.active]);
 
   function attach(reference: ContextRef) {
     if (!followUp) return;

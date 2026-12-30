@@ -16,7 +16,6 @@
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: var(--lg); }
 .card h3 { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--body); font-weight: 650; }
 .card h3 .icon { color: var(--muted); }
-.card-head > .canvas-label { font-size: var(--caption); letter-spacing: .12em; color: var(--subtle); }
 .card-head > .actions { margin-left: auto; }
 .card-note { padding: 12px 16px; font-size: var(--body); line-height: 1.8; }
 .card-note[role='alert'] { color: var(--muted); background: var(--surface-muted); }
@@ -129,8 +128,6 @@
 @media (max-width: 500px) {
   .check-list strong { font-size: var(--body); }
 }
-@media (max-width: 380px) {
-}
 .tabs button:active { color: var(--primary-hover); background: var(--hover); }
 .tabs button:hover { border-bottom-color: var(--line-strong); }
 .tabs button[aria-current='true'] { border-bottom-color: var(--primary); }
@@ -241,10 +238,17 @@
 .card:has(.source) { overflow: visible; }
 .card:has(.source) > .card-head { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .source { counter-reset: line; font-size: var(--control); }
-.source-line::before { counter-increment: line; content: counter(line); display: inline-block; width: 3ch; text-align: right; margin-right: var(--xl); color: var(--muted); user-select: none; }
+/* Long lines wrap under their own text, never under the line number. */
+.source { --gutter: calc(3ch + var(--xl)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code.source code { overflow-wrap: inherit; }
+.source-line { display: block; padding-left: calc(var(--gutter) + 2ch); text-indent: calc(-1 * var(--gutter) - 2ch); }
+.source-line::before { counter-increment: line; content: counter(line); display: inline-block; width: 3ch; text-align: right; text-indent: 0; margin-right: var(--xl); color: var(--muted); user-select: none; }
 .literal { color: var(--literal); }
 .keyword { color: var(--keyword); font-weight: 600; }
 .comment { color: var(--muted); }
+.source .attribute { color: var(--attribute); }
+.source .number { color: var(--number); }
+.source .reference { color: var(--reference); }
 @media (max-width: 850px) {
   .architecture { flex-direction: column; }
   .result .tabs { gap: var(--sm); padding-left: var(--sm); }
@@ -256,11 +260,12 @@
 
 .resource-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sm); min-width: 0; }
 .resource-block .code { min-height: 0; max-height: none; padding: var(--sm); font-size: var(--caption); }
+.resource-block .source { --gutter: calc(3ch + var(--sm)); }
 .resource-block .source-line::before { margin-right: var(--sm); }
 .resource-block .actions { flex-wrap: wrap; }
 .resource-block .button { font-size: var(--caption); }
 .source-line.highlight { background: var(--accent-soft); box-shadow: inset 3px 0 var(--primary); }
-.source-line .declaration { height: var(--compact); border: 0; padding: 0; background: transparent; color: inherit; font: inherit; white-space: pre; }
+.source-line .declaration { height: var(--compact); border: 0; padding: 0; background: transparent; color: inherit; font: inherit; white-space: inherit; text-align: left; text-indent: 0; }
 .source-line .declaration:hover, .source-line .declaration:focus-visible { text-decoration: underline; }
 .canvas-crop { margin: 0; padding: var(--xs) var(--sm); background: var(--surface); color: var(--muted); font-size: var(--caption); }
 

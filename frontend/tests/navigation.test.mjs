@@ -260,7 +260,7 @@ test('chat divider remembers its size and collapsing preserves the draft', async
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     await page.keyboard.press('Home');
-    assert.equal(await appearance.getByRole('button', { name: 'System theme' }).evaluate(el => el === document.activeElement), true);
+    assert.equal(await appearance.getByRole('button', { name: 'Light' }).evaluate(el => el === document.activeElement), true);
     await page.getByRole('button', { name: 'Back to chat' }).click();
     assert.equal(await page.locator('#message').inputValue(), 'Keep this draft');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');

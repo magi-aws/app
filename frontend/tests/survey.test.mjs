@@ -7,6 +7,7 @@ test('survey can be skipped, resumed, revised and confirmed by keyboard', async 
   t.after(() => fixture.close());
   async function open(width, colorScheme, locale = 'vi') {
     const page = await fixture.browser.newPage({ viewport: { width, height: 900 }, locale, colorScheme });
+    if (colorScheme === 'dark') await page.addInitScript(() => window === window.top && localStorage.setItem('magi.theme', 'dark'));
     page.setDefaultTimeout(10000);
     await page.goto(fixture.baseURL);
     await page.locator('.survey').waitFor();
