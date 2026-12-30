@@ -105,8 +105,8 @@ class StepTests(unittest.TestCase):
         self.assertSite(state)
         for text, ids, fragment in [
             ('Let customers book appointments too', ['booking'], 'booking'),
-            ('thêm thanh toán nha', ['booking', 'payment'], 'thanh toán'),
-            ('bo thanh toan giup minh', ['booking'], 'Đã bỏ thanh toán'),
+            ('thêm thanh toán nha', ['booking', 'payment'], 'payments'),
+            ('bo thanh toan giup minh', ['booking'], 'Removed payments'),
             ('Collect registrations as well', ['booking', 'registration'], 'registration'),
             ('forget the booking', ['registration'], 'Removed booking'),
             ('remove registration', [], 'CloudFront'),
@@ -126,8 +126,8 @@ class StepTests(unittest.TestCase):
         state = self.service.create({'text': 'Cho khách xem giờ mở cửa quán'})
         for text, expected in [
             ('moi thang ton bao nhieu vay', 'Chưa có báo giá'),
-            ('How secure is that?', 'HTTPS encrypts'), ('Who can see this?', 'Anyone'),
-            ('Có làm được không?', 'Mình thiết kế'), ('what next?', 'download the code'),
+            ('How secure is that?', 'mã hoá (HTTPS)'), ('Who can see this?', 'Ai có địa chỉ'),
+            ('Có làm được không?', 'Mình thiết kế'), ('what next?', 'tải code về'),
             ('Bạn làm được gì?', 'Terraform'),
         ]:
             state = self.say(state, text)
@@ -156,8 +156,8 @@ class StepTests(unittest.TestCase):
             else:
                 self.assertEqual('region', state['messages'][-1]['question']['id'])
                 state = self.send(state, 'who can open these files?')
-                self.assertIn('authorized', state['messages'][-1]['text'])
-                self.assertNotIn('page', state['messages'][-1]['text'])
+                self.assertIn('authorized' if text == 'bucket' else 'cấp quyền', state['messages'][-1]['text'])
+                self.assertNotIn('page' if text == 'bucket' else 'trang', state['messages'][-1]['text'])
         state = self.settle(self.service.create({'text': 'máy chủ EC2 chạy WordPress ở Frankfurt'}))
         self.assertEqual('website_size', state['messages'][-1]['question']['id'])
         state = self.send(state, 't3.small')
@@ -179,7 +179,7 @@ class StepTests(unittest.TestCase):
         for text, expected in [('Who gets to see my documents?', 'authorized'),
                                ('Is this public?', 'blocks public'),
                                ('nằm ở đâu vậy?', 'ap-northeast-1'),
-                               ('Lỡ tay xóa mất thì sao?', 'đang tắt')]:
+                               ('Lỡ tay xóa mất thì sao?', 'versioning is off')]:
             state = self.send(state, text)
             self.assertIn(expected, state['messages'][-1]['text'])
         result = self.service.message(state['conversation_id'], {
@@ -228,8 +228,8 @@ class StepTests(unittest.TestCase):
         self.assertEqual('restricted', state['intake']['steps']['choice']['id'])
         self.assertIn('chưa viết code được', state['messages'][-1]['text'])
         state = self.say(state, 'Who can view this?')
-        self.assertIn('authorized staff', state['messages'][-1]['text'])
-        self.assertNotIn('public', state['messages'][-1]['text'])
+        self.assertIn('nhân viên đã đăng nhập và được cấp quyền', state['messages'][-1]['text'])
+        self.assertNotIn('công khai', state['messages'][-1]['text'])
         self.assertIsNone(state['run'])
 
     def test_unrelated_detail_after_a_question(self):
@@ -248,7 +248,7 @@ class StepTests(unittest.TestCase):
         state = self.send(state, 'What if one of us deletes a document?')
         self.assertIn('versioning is off', state['messages'][-1]['text'])
         state = self.send(state, 'bật cái đó lên đi')
-        self.assertIn('tắt → bật', state['messages'][-1]['text'])
+        self.assertIn('off → on', state['messages'][-1]['text'])
         self.assertFalse(state['run']['requirements']['spec']['versioning'])
 
     def test_remove_coordinated_needs_keeps_other_activity(self):

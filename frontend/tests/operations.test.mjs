@@ -82,14 +82,15 @@ test('larger chat type is readable, and the admin app lists the activity without
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    const composer = page.getByRole('textbox', { name: 'Write a message' });
+    let composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('EC2 và ECS khác nhau thế nào?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('giúp chạy ứng dụng đóng gói thành container', { exact: false }).waitFor();
+    composer = page.getByRole('textbox', { name: 'Nhập tin nhắn' });
     await composer.fill('My unfinished message');
     assert.equal(await composer.evaluate(element => getComputedStyle(element).fontSize), '14px');
     assert.equal(await page.locator('.assistant-turn .message-body').evaluate(element => getComputedStyle(element).fontSize), '14px');
-    assert.equal((await page.getByRole('button', { name: 'Send', exact: true }).boundingBox()).height, 32);
+    assert.equal((await page.getByRole('button', { name: 'Gửi', exact: true }).boundingBox()).height, 32);
     await page.screenshot({ path: join(output, 'desktop-chat.png') });
     const admin = await fixture.browser.newPage();
     try {

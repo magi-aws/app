@@ -48,7 +48,7 @@ def card(draft, version, vi):
         if draft.get('listener'):
             settings.append(draft['listener'])
     region = spec['region']
-    return dict(revision=version, services=services or spec.get('resources'), settings=settings,
+    return dict(revision=version, llmops=bool(spec.get('llmops')), services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
                 defaults=[a['value'] for a in draft.get('answers', []) if a.get('default')],
                 cloudformation=draft['cloudformation'], notice=draft.get('notice'), editor=draft.get('editor'))

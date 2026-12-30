@@ -15,12 +15,13 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from . import app_plan, design, forms, topics
+from . import app_plan, design, forms, topics, plan_model, request_plan
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
+from .text import normal
 from .steps import previous_reply, summary as decision_summary
 from .brief import from_messages, capabilities, planning_reply, regions_in, REGIONS
-from ..tracing import observe, span, current_update, trace_id
+from ..tracing import span, current_update, trace_id
 from ..budget import Budget, Limits
 from .requirements import build as build_requirements, with_evidence
 
@@ -82,7 +83,8 @@ def _review_change(fields, text, vi):
 
 
 class AssistantService:
-    def __init__(self, repository, tools, router: IntentRouter, *, memory=None, understanding=None):
+    def __init__(self, repository, tools, router: IntentRouter, *, memory=None, understanding=None, planner=None):
+        self.planner = planner
         self.repository, self.tools, self.router = repository, tools, router
         self.on_completed = None
         self.memory = memory
@@ -233,10 +235,10 @@ class AssistantService:
             "initial", ui_language=ui_language,
         )
 
-    @observe('assistant.turn', 'agent', session_arg=1)
     def message(self, identifier, body, key=None, *, ui_language=None):
         budget = Budget(self.budget_limits)
-        with budget.activate():
+        # Record decisions and usage without exporting the request or chat transcript.
+        with budget.activate(), span('assistant.turn', 'agent', session_id=identifier, root=True):
             return self._message(identifier, body, key, budget, ui_language)
 
     def _message(self, identifier, body, key, budget, ui_language):
@@ -289,6 +291,10 @@ class AssistantService:
             else {"available": False, "preferences": {}}
         )
         previous_brief = state.get("brief", {})
+        if body['text'] == previous_brief.get('suggested_part'):
+            # Accepting an explicitly separate part starts a new scope at this turn.
+            previous_brief = dict(last_user_turn=previous_brief.get('last_user_turn', 0),
+                                  language=previous_brief['language'])
         brief = from_messages(
             state["messages"], previous_brief, profile.get("preferences"), ui_language
         )
@@ -304,6 +310,14 @@ class AssistantService:
         prepared_receipt = None
         vi = brief['language'] == 'vi'
         try:
+            brief.pop('suggested_part', None)
+            pending_model = draft.get('question', {}).get('id') == 'model_source'
+            plan, usage = plan_model.make(state['messages'], brief['language'], state.get('plan'), pending_model,
+                                          None if confirming or form else self.planner, self.repository)
+            changes['plan'] = plan
+            route['plan'] = usage
+            special = not (form or attachments or confirming or run or 'Multi-region architecture' in brief.get('unsupported', [])) and (
+                pending_model or request_plan.classify(body['text']) in {*request_plan.ADVICE, 'llmops'})
             # Resolve known questions before intake or component edit proposals.
             topic = topics.identify(body['text']) if not form else None
             if topic and not previous_brief and app_plan.describes(body['text']) and not app_plan.technical(body['text']):
@@ -325,7 +339,20 @@ class AssistantService:
                 response = priced or topics.answers({**state, 'brief': previous_brief}, run, vi).get('cost')
             if not (form or attachments or self.understanding) and (outside := topics.outside(body['text'], vi)):
                 response, topic = outside, 'outside'
-            if response:
+            llmops = pending_model or draft.get('spec', {}).get('llmops') or spec.get('llmops')
+            if llmops and not (confirming or form) and (topic == 'cost' or re.search(
+                    r'\b(?:costs?|pricing|price|chi phi|bao nhieu)\b', normal(body['text']))):
+                topic = 'cost'
+                response = ('Chi phí gọi model và huấn luyện phụ thuộc mức sử dụng. Bảng chi phí chỉ tính S3 và CloudWatch Logs.'
+                            if vi else 'Model inference and training cost depends on usage. The estimate covers only S3 and CloudWatch Logs.')
+            if draft.get('spec', {}).get('llmops') and re.fullmatch(
+                    r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
+                response = ('Bấm Tạo code để nhận gói Terraform.' if vi else
+                            'Press Create the code to get the Terraform package.')
+            if special and not (llmops and response) and plan['family'] in {*request_plan.ADVICE, 'llmops'}:
+                changes['draft'], replies = request_plan.respond(self.tools.engine, plan, brief)
+                route.update(action='prepare' if plan['family'] == 'llmops' else 'advise')
+            elif response:
                 if previous:
                     brief['intake'] = previous
                     if topic == 'loss':
@@ -423,7 +450,7 @@ class AssistantService:
                     network = design.prepare_network(self.tools.engine, body['text'], draft, brief, state['messages'])
                 if not (draft or run or attachments) and app_plan.starts(
                         body['text'], form, previous.get('readiness', {}).get('question'),
-                        opening=not previous, first=not previous and not understanding and decision.diagnostic in (None, 'CONTEXT')):
+                        opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT')):
                     changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'])
                     route.update(action='prepare')
                     summary = None
@@ -558,6 +585,18 @@ class AssistantService:
                         if card:
                             replies[0].update(kind='question', question=card)
                 new = changes.get('draft') or {}
+                unclear = decision.action == 'advise' and not brief.get('unsupported') and (
+                    decision.diagnostic == 'INTENT_UNCLEAR' or (decision.response or '').startswith((
+                        'What would you like to build', 'Bạn muốn xây dựng hoặc', 'Bạn muốn tạo mạng riêng', 'I did not understand',
+                        'Mình chưa hiểu', 'Mình chưa rõ', 'I’m unsure which')))
+                if (not previous_brief and plan['family'] == 'unknown' and not (run or form or network or attachments)
+                        and (new.get('question', {}).get('id') == 'workload' or (unclear and not understanding))):
+                    subject = body['text'][:90]
+                    replies = [self._reply(f'Bạn muốn đạt kết quả gì với “{subject}”?' if vi else
+                                           f'What would you like to achieve with “{subject}”?')]
+                    brief.pop('intake', None)
+                    changes['draft'] = summary = None
+                    route.update(action='advise')
                 if not replies and draft.get('design') and new.get('spec') == draft.get('spec') and not form:
                     # The person must never be left without an answer.
                     replies = [self._reply('Mình vẫn giữ nguyên thiết kế này nhé. Muốn đổi gì bạn cứ nói cụ thể, còn ưng rồi thì bấm Tạo code.'

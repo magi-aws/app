@@ -128,6 +128,7 @@ export function MonthlyCost({ nameOf, run, menu }: { nameOf: (address: string) =
     {error ? <ServiceState problem={error} onRetry={() => cost ? void calculate() : setRefresh((value) => value + 1)} busy={busy} /> : null}
     {cost && usage && <>
       <div className="cost-summary" aria-live="polite">
+        {run?.requirements?.profile === "llmops" && <p>{t("Model inference and any training are excluded. The cost depends on usage.")}</p>}
         <strong>{cost.monthly_subtotal !== null ? t('{{amount}} / month', { amount: dollars(cost.monthly_subtotal, locale) }) : t("Monthly cost not yet available")}</strong>
         {cost.monthly_subtotal !== null && <p className="cost-year">{t('{{amount}} for 12 months', { amount: dollars(String(Number(cost.monthly_subtotal) * 12), locale) })}</p>}
         <p>{cost.monthly_subtotal !== null ? t(cost.provider === 'aws-public' ? 'Public AWS On-Demand prices · USD · No AWS sign-in required' : 'Partial subtotal from AWS Pricing Calculator · public On-Demand rates · USD') : t(estimateNotice[cost.status])}</p>
@@ -144,13 +145,14 @@ export function MonthlyCost({ nameOf, run, menu }: { nameOf: (address: string) =
           {groups.map(({ address, kind, lines }) => {
             const priced = lines.filter(line => line.monthly_cost != null);
             const open = editing === address;
-            const name = t(resourceLabels[kind]);
+            const logs = address.startsWith('aws_cloudwatch_log_group.');
+            const name = logs ? 'CloudWatch Logs' : t(resourceLabels[kind]);
             return <tbody key={address}>
               <tr className="cost-service">
                 <th scope="row">{name}<code>{nameOf(address)}</code></th>
-                <td><button type="button" className="button secondary" aria-expanded={open} disabled={busy}
+                <td>{!logs && <button type="button" className="button secondary" aria-expanded={open} disabled={busy}
                   aria-label={t('Edit usage: {{name}}', { name: nameOf(address) })}
-                  onClick={() => open ? closeEditor() : setEditing(address)}>{t(open ? "Close" : "Edit")}</button></td>
+                  onClick={() => open ? closeEditor() : setEditing(address)}>{t(open ? "Close" : "Edit")}</button>}</td>
                 <td>{priced.length ? <strong>{dollars(String(priced.reduce((sum, line) => sum + Number(line.monthly_cost), 0)), locale)}</strong>
                   : <span>{t("Not priced yet")}</span>}</td>
               </tr>

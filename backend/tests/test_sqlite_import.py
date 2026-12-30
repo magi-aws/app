@@ -36,6 +36,7 @@ class ImportTests(unittest.TestCase):
             path = Path(temp) / "runs.sqlite"
             conversations = ConversationRepository(path)
             conversations.create({"text": "Tôi cần kho tệp"}, "first")
+            self.assertTrue(conversations.reserve_plan_call(1, 300))
             UserMemory(conversations).save({"expected_version": 0, "enabled": True, "preferences": {}})
             store = RunStore(path)
             run = store.create("S3", "request")[0]["run_id"]

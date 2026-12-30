@@ -24,8 +24,8 @@ def setup(dsn, passwords, prefix="magi"):
     with psycopg.connect(dsn) as db:
         for schema, name, grants in [
             (APP, "IAC_CONVERSATION_DATABASE_URL", [
-                "GRANT DELETE ON assistant_conversations, assistant_commands TO {}",
-                "GRANT SELECT, INSERT, UPDATE ON assistant_conversations, assistant_commands, user_memory TO {}",
+                "GRANT DELETE ON assistant_conversations, assistant_commands, assistant_plan_calls TO {}",
+                "GRANT SELECT, INSERT, UPDATE ON assistant_conversations, assistant_commands, assistant_plan_calls, user_memory TO {}",
             ]),
             (ENGINE, "IAC_ENGINE_DATABASE_URL", [
                 "GRANT DELETE ON runs, idempotency, run_trace_links, run_execution, monthly_cost_estimates TO {}",

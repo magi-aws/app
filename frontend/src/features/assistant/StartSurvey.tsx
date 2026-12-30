@@ -302,14 +302,15 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
     {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'Mình chọn sẵn Singapore.' : 'Singapore was chosen for you.'}</p>}
     {card.notice && <p>{card.notice}</p>}
     {card.editor && <button className="delegate" onClick={() => setEditing(true)}>{vi ? 'Sửa' : 'Edit'}</button>}
-    <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>
+    {!card.llmops && <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>}
     <div className="survey-actions">
-      <div className="design-format">
+      {!card.llmops && <div className="design-format">
         <button aria-pressed={!cloud || !card.cloudformation} onClick={() => choose(false)} aria-label="Terraform">Terraform <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>
           <small>{vi ? 'Phổ biến, nhiều tài liệu. Chọn cái này nếu bạn chưa biết.' : 'Widely documented. Choose this if unsure.'}</small></button>
         <button aria-pressed={cloud && card.cloudformation} disabled={!card.cloudformation} onClick={() => choose(true)} aria-label="CloudFormation">CloudFormation<small>{vi ? 'Công cụ của riêng AWS.' : 'AWS’s own tool.'}</small></button>
-      </div>
-      {!card.cloudformation && <small>{vi ? 'Thiết kế này hiện chỉ có bản Terraform.' : 'This design is currently available in Terraform only.'}</small>}
+      </div>}
+      {card.llmops && <small>{vi ? 'Chỉ có Terraform. Thiết kế này chưa hỗ trợ CloudFormation.' : 'Terraform only. CloudFormation is unavailable for this design.'}</small>}
+      {!card.llmops && !card.cloudformation && <small>{vi ? 'Thiết kế này hiện chỉ có bản Terraform.' : 'This design is currently available in Terraform only.'}</small>}
       <button className="button primary" onClick={() => send(vi ? 'Tạo code' : 'Create the code')}>
         <Icon name="code" size={16} />{vi ? 'Tạo code' : 'Create the code'}</button>
     </div>

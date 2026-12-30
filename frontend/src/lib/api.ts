@@ -73,7 +73,7 @@ export interface ContextRef {
 export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[];
   answers?: { field: string; question: string; ids: string[]; labels?: string[]; custom: string }[] } | (
   { role: 'assistant'; language?: 'en' | 'vi';
-    why?: { need: string; label: string; reason: string; rejected: string[] } } & (
+    overview?: string[]; why?: { need: string; label: string; reason: string; rejected: string[] } } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
     | { kind: 'result'; choices?: string; region: string | null; workloads: string[]; passed: number; required: number }
@@ -88,6 +88,7 @@ interface Assumption {
 }
 
 export interface Requirements {
+  profile?: string;
   assumptions: Assumption[];
   dod?: { id: string; required: boolean }[];
   spec: {
@@ -142,7 +143,7 @@ export interface UserMemory {
 export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
   suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
-  card?: { revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; editor?: Question[] };
+  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; editor?: Question[] };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;

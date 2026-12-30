@@ -17,6 +17,11 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+PLAN_TABLE = """CREATE TABLE IF NOT EXISTS assistant_plan_calls (
+    day TEXT NOT NULL, person TEXT NOT NULL, calls INTEGER NOT NULL, PRIMARY KEY(day,person)
+)"""
+
+
 class ConversationRepository:
     storage_label = 'SQLite'
 
@@ -34,6 +39,7 @@ class ConversationRepository:
                     PRIMARY KEY(scope,key)
                 );
             ''')
+            db.execute(PLAN_TABLE)
             columns = {row[1] for row in db.execute('PRAGMA table_info(assistant_conversations)')}
             if 'owner_id' not in columns:
                 db.execute('ALTER TABLE assistant_conversations ADD COLUMN owner_id TEXT')
@@ -41,6 +47,20 @@ class ConversationRepository:
 
     def connect(self, lock_key=None):
         return sqlite3.connect(self.path, timeout=15)
+
+    def reserve_plan_call(self, personal, total):
+        day = datetime.now(timezone.utc).date().isoformat()
+        person = digest(current_actor.get().id)
+        with closing(self.connect('daily-plan-calls')) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('DELETE FROM assistant_plan_calls WHERE day < ?', (day,))
+            used, mine = db.execute('SELECT SUM(calls), SUM(CASE WHEN person=? THEN calls ELSE 0 END) '
+                                    'FROM assistant_plan_calls WHERE day=?', (person, day)).fetchone()
+            if (used or 0) >= total or (mine or 0) >= personal:
+                return False
+            db.execute('INSERT INTO assistant_plan_calls(day,person,calls) VALUES(?,?,1) '
+                       'ON CONFLICT(day,person) DO UPDATE SET calls=assistant_plan_calls.calls+1', (day, person))
+            return True
 
     def check_health(self):
         # A missing database must be reported, never recreated by a status probe.

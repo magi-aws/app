@@ -198,7 +198,7 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
                 self.assertEqual(200, status)
                 self.assertEqual('Enabled', detail['bucket_settings']['versioning'])
                 value = self.message(base, value, 'Explain this resource', [{'kind': 'resource', 'id': 'aws_s3_bucket.app'}])
-                self.assertIn('**Amazon S3**: a place on AWS', value['messages'][-1]['text'])
+                self.assertIn('**Amazon S3**: chỗ cất file trên AWS', value['messages'][-1]['text'])
                 status, payload = call(base, value['run']['artifacts']['terraform.zip'], raw=True)
                 self.assertEqual(200, status)
                 with zipfile.ZipFile(io.BytesIO(payload)) as archive:

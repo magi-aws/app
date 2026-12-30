@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react';
 import { useI18n } from '../../lib/i18n';
 
-export const OutputFormat = createContext({ cloud: false, choose: (_value: boolean) => {} });
+export const OutputFormat = createContext({ cloud: false, terraformOnly: false, choose: (_value: boolean) => {} });
 
 export function FormatPicker() {
   const { t } = useI18n();
-  const { cloud, choose } = useContext(OutputFormat);
+  const { cloud, choose, terraformOnly } = useContext(OutputFormat);
+  if (terraformOnly) return <span>{t('This run has no saved CloudFormation template. Only Terraform is available.')}</span>;
   return <label className="output-format">{t('Format')}
     <select value={cloud ? 'CloudFormation' : 'Terraform'} onChange={event => choose(event.target.value === 'CloudFormation')}>
       <option>Terraform</option><option>CloudFormation</option>

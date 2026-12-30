@@ -27,6 +27,13 @@ export function I18nProvider({ children, translations }: { children: ReactNode; 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
+export function ChatLanguage({ language, children }: { language: Language; children: ReactNode }) {
+  const { setLanguage } = useI18n();
+  const value = useMemo(() => ({ language, locale: language === 'vi' ? 'vi-VN' : 'en-US', setLanguage,
+    t: (text: string, values?: Record<string, string | number>) => translate(text, language, values) }), [language, setLanguage]);
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
 export function useI18n() {
   const value = useContext(I18nContext);
   if (!value) throw new Error('I18nProvider is required');

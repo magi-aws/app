@@ -13,6 +13,7 @@ import psycopg
 TABLES = {
     "magi_app.assistant_conversations": "sequence,id,version,payload,owner_id",
     "magi_app.assistant_commands": "scope,key,request_hash,conversation_id,response",
+    "magi_app.assistant_plan_calls": "day,person,calls",
     "magi_app.user_memory": "owner_id,version,payload",
     "magi_engine.runs": "id,payload",
     "magi_engine.idempotency": "scope,key,body_sha,response",
@@ -50,9 +51,9 @@ def transfer(path, dsn, apply=None):
         plan = {}
         for table, columns in TABLES.items():
             name = table.split(".")[1]
-            if name not in tables and name != "deployments":
+            if name not in tables and name not in ("deployments", "assistant_plan_calls"):
                 raise ValueError("Incomplete SQLite snapshot.")
-            order = "1,2" if name in ("assistant_commands", "idempotency", "run_trace_links",
+            order = "1,2" if name in ("assistant_commands", "assistant_plan_calls", "idempotency", "run_trace_links",
                                      "project_revisions", "project_commands") else "1"
             source_query = f"SELECT {columns.replace('sequence,', 'rowid,')} FROM {name} ORDER BY {order}"
             keys = columns.split(",")[:len(order.split(","))]

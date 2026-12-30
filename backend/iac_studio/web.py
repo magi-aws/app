@@ -130,8 +130,12 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
     from .memory import UserMemory, add_memory_routes
     app.state.user_memory = UserMemory(repository)
     add_memory_routes(app, app.state.user_memory)
-    app.state.assistant = AssistantService(repository, AssistantTools(engine), IntentRouter(model),
-        memory=app.state.user_memory, understanding=RequestUnderstanding(model))
+    # Bedrock proposes a plan only. Downstream decisions and edits stay deterministic.
+    from .llm.bedrock import Bedrock
+    planner = model if isinstance(model, Bedrock) else None
+    router_model = None if planner else model
+    app.state.assistant = AssistantService(repository, AssistantTools(engine), IntentRouter(router_model),
+        memory=app.state.user_memory, understanding=RequestUnderstanding(router_model), planner=planner)
     add_assistant_routes(app, app.state.assistant)
     app.state.code_versions = CodeVersions(app.state.assistant, engine,
         version_store(Path(os.getenv('IAC_VERSION_DIRECTORY', str(database.parent / 'code-versions')))))

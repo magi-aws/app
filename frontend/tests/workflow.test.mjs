@@ -27,35 +27,36 @@ test('keep separate message drafts when switching conversations and starting a n
       })),
     })), { conversations, prompts });
     await page.goto(baseURL + '/c/' + conversations[0].conversation_id);
-    const composer = page.getByRole('textbox', { name: 'Write a message' });
+    const composer = page.getByRole('textbox', { name: 'Nhập tin nhắn' });
+    const newComposer = page.getByRole('textbox', { name: 'Write a message' });
     const history = page.getByRole('navigation', { name: 'Chat history' });
     await composer.fill('Draft for the compute conversation');
     await history.locator('.recent-run').and(page.getByTitle(prompts[1], { exact: true })).first().click();
     await composer.fill('Draft for the storage conversation');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     await page.locator('.survey .delegate').click();
-    await composer.fill('Draft for a new conversation');
+    await newComposer.fill('Draft for a new conversation');
     await history.locator('.recent-run').and(page.getByTitle(prompts[0], { exact: true })).first().click();
     assert.equal(await composer.inputValue(), 'Draft for the compute conversation');
     await history.locator('.recent-run').and(page.getByTitle(prompts[1], { exact: true })).first().click();
     assert.equal(await composer.inputValue(), 'Draft for the storage conversation');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     await page.locator('.survey .delegate').click();
-    assert.equal(await composer.inputValue(), 'Draft for a new conversation');
+    assert.equal(await newComposer.inputValue(), 'Draft for a new conversation');
 
     await page.route('**/api/v1/conversations', (route) => route.abort(), { times: 1 });
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('heading', { name: 'Temporarily unavailable', exact: true }).first().waitFor();
     await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
     await page.locator('.layout[data-connection="ready"]').waitFor();
-    assert.equal(await composer.inputValue(), 'Draft for a new conversation');
-    await composer.fill('S3 là gì?');
+    assert.equal(await newComposer.inputValue(), 'Draft for a new conversation');
+    await newComposer.fill('S3 là gì?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.assistant-turn .message-body').waitFor();
     assert.equal(await composer.inputValue(), '');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     await page.locator('.survey .delegate').click();
-    assert.equal(await composer.inputValue(), '');
+    assert.equal(await newComposer.inputValue(), '');
   } finally { await page.close(); }
 });
 
@@ -151,8 +152,8 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
     await page.reload();
     await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Singapore');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
 
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
@@ -209,26 +210,26 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
     await page.getByRole('button', { name: 'Checklist', exact: true }).click();
     await page.getByRole('button', { name: 'Add Requested bucket versioning to chat' }).click();
-    assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
-    await page.getByRole('textbox', { name: 'Write a message' }).fill('What does this configuration verify?');
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 3);
+    await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).fill('What does this configuration verify?');
     const history = page.getByRole('navigation', { name: 'Chat history' });
     const chatTitle = await history.locator('button[aria-current="page"]').getAttribute('title');
     await page.getByRole('button', { name: 'New chat', exact: false }).click();
     assert.equal(await page.getByLabel('Attached context').count(), 0);
     await history.locator('.recent-run').and(page.getByTitle(chatTitle, { exact: true })).first().click();
-    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), 'What does this configuration verify?');
-    assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 3);
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByText('Current setting: older copies of files are kept.', { exact: false }).waitFor();
-    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).inputValue(), '');
-    assert.equal(await page.getByLabel('Attached context').count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).inputValue(), 'What does this configuration verify?');
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 3);
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await page.getByText('Hiện tại: đang giữ bản cũ của file.', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).inputValue(), '');
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').count(), 0);
     const conversationId = await page.evaluate(() => JSON.parse(localStorage.getItem('iac-studio.runs')).active);
     const restored = page.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/v1/conversations/' + conversationId && response.request().method() === 'GET');
     await page.reload();
     const response = await restored;
     assert.equal(response.status(), 200, 'Restoring the active conversation must succeed');
-    await page.getByText('Current setting: older copies of files are kept.', { exact: false }).waitFor();
+    await page.getByText('Hiện tại: đang giữ bản cũ của file.', { exact: false }).waitFor();
 
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     await page.getByRole('heading', { name: 'Monthly cost estimate', exact: true }).waitFor();
@@ -354,15 +355,15 @@ test('answer an options question without consuming the pending generation answer
       assert.ok(href.startsWith('https://docs.aws.amazon.com/' + service + '/'));
     }
     assert.equal(await page.getByRole('link', { name: 'Download Terraform ZIP', includeHidden: true }).count(), 0);
-    await page.getByRole('textbox', { name: 'Write a message' }).fill('Tạo S3 private.');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).fill('Tạo S3 private.');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByText('Bạn muốn đặt resource ở Region nào?', { exact: false }).waitFor();
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('AWS region là gì?');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('AWS region là gì?');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByText('khu vực địa lý nơi AWS đặt máy', { exact: false }).waitFor();
     await page.reload();
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Singapore');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
@@ -378,19 +379,19 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText('Khách của bạn chủ yếu ở đâu?', { exact: false }).waitFor();
     assert.equal(await page.getByText('UNSUPPORTED_REQUIREMENT', { exact: true }).count(), 0);
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('Website giới thiệu công ty dùng Node.js');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('Website giới thiệu công ty dùng Node.js');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.locator(".survey").getByText('Khách của bạn chủ yếu ở đâu', { exact: false }).waitFor();
     await page.reload();
     await page.getByRole('radio', { name: /Singapore/ }).click();
     await page.locator(".survey").getByText('Mỗi ngày có khoảng bao nhiêu người dùng?', { exact: false }).waitFor();
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('t3.micro và t3.small khác nhau thế nào?');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Câu trả lời của bạn' }).fill('t3.micro và t3.small khác nhau thế nào?');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     await page.getByText('chọn xong báo mình', { exact: false }).waitFor();
     await page.getByRole('radio', { name: /Vài trăm đến vài nghìn/ }).click();
     await page.locator(".survey").getByText('Bạn đã viết trang web đến đâu', { exact: false }).waitFor();
     await page.getByRole('radio', { name: /^Chưa có gói chạy sẵn/ }).click();
-    await page.getByRole('button', { name: 'Submit answers' }).click();
+    await page.getByRole('button', { name: 'Gửi câu trả lời' }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.getByText('Chưa có gì được tạo trên AWS đâu.', { exact: false }).waitFor();
     await page.locator('[popovertarget=downloads]').click();
@@ -426,17 +427,17 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await box.fill('Create S3. GEMINI_API_KEY=example-secret-value');
     await box.press('Enter');
     await page.getByRole('alert').filter({ hasText: 'Please remove any passwords or API keys' }).waitFor();
-    await send('AWS', 'Bạn muốn xây dựng');
+    await send('AWS', 'Bạn muốn đạt kết quả gì với “AWS”');
     await send('Create a private S3 bucket', 'Which AWS region should I use?');
-    await send('S3 la gi?', 'chỗ cất file trên AWS');
+    await send('S3 la gi?', 'a place on AWS to keep files');
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
-    await page.getByText('Mình đã viết code cho Amazon S3 tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
+    await page.getByText('I wrote the code for Amazon S3 in Tokyo (ap-northeast-1).', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'a place on AWS to keep files');
     await send('Create a new separate package for S3 public', 'The current AWS catalog');
-    await send('Tạo một bộ mới riêng cho S3 public', 'chưa hỗ trợ: S3 công khai');
+    await send('Trả lời bằng tiếng Việt. Tạo một bộ mới riêng cho S3 public', 'chưa hỗ trợ: S3 công khai');
     assert.equal(await page.locator('.error-code').filter({ hasText: 'UNSUPPORTED_REQUIREMENT' }).count(), 2);
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
   } finally { await page.close(); }

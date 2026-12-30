@@ -203,8 +203,9 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const body = (await submitted).postDataJSON();
     assert.equal(body.run_id, run.run_id);
+    await page.locator('.user-turn[data-pending]').waitFor({ state: 'hidden' });
     assert.deepEqual(body.context, [{ kind: 'resource', id: example.expected.selected }]);
-    await page.locator('.assistant-turn .message-body').filter({ hasText: /Amazon|Security group|Subnet/ }).waitFor();
+    await page.locator('.assistant-turn .message-body').last().filter({ hasText: /Amazon|Security group|Subnet/ }).waitFor();
     await page.screenshot({ path: join(output, file('answer.png')) });
 
     // Mobile selection switches back to chat and preserves the exact resource context.
@@ -215,7 +216,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await page.locator('.resource-card[aria-current=true] .resource-actions > button, .resource-inspector-head .resource-actions > button').click();
     await inspector.getByRole('button', { name: 'Ask about this', exact: true }).click();
     assert.equal(await panels.getByRole('button', { name: 'Conversation', exact: true }).getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.getByLabel('Attached context').locator('.context-chip').count(), 1);
+    assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.screenshot({ path: join(output, file('mobile.png')) });
     assert.deepEqual(errors, []);

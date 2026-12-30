@@ -155,13 +155,15 @@ class AssistantTests(unittest.TestCase):
         state = self.settle(self.service.create({'text': 'Tao S3 rieng tu'}, ui_language='en'))
         self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is S3?')
-        self.assertIn('keep files', state['messages'][-1]['text'])
+        self.assertIn('chỗ cất file', state['messages'][-1]['text'])
+        state = self.send(state, 'Reply in English. What is S3?')
+        self.assertIn('stores objects', state['messages'][-1]['text'])
         state = self.send(state, 'Tokyo')
-        self.assertEqual(['vi', 'en', 'en'], [m['language'] for m in state['messages'] if m['role'] == 'assistant'])
+        self.assertEqual(['vi', 'vi', 'en', 'en'], [m['language'] for m in state['messages'] if m['role'] == 'assistant'])
         self.assertEqual('ap-northeast-1', state['messages'][-1]['region'])
-        state = self.send(state, 'Chi phi bao nhieu?')
+        state = self.send(state, 'Tra loi bang tieng Viet. Chi phi bao nhieu?')
         self.assertIn('chưa lấy được giá', state['messages'][-1]['text'])
-        state = self.send(state, 'What is the monthly cost?')
+        state = self.send(state, 'Reply in English. What is the monthly cost?')
         self.assertIn('No AWS estimate', state['messages'][-1]['text'])
 
     def test_informal_unaccented_vietnamese_is_recognized(self):
@@ -178,19 +180,19 @@ class AssistantTests(unittest.TestCase):
         self.assertIn('Where should', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'Trang giới thiệu công ty dùng Node.js')
         state = self.send(state, 'Tokyo')
-        self.assertIn('Mỗi ngày', state['messages'][-1]['question']['prompt'])
+        self.assertIn('each day', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 't3.small')
-        self.assertIn('Bạn đã viết', state['messages'][-1]['question']['prompt'])
+        self.assertIn('How far along is your website code?', state['messages'][-1]['question']['prompt'])
         state = self.send(state, 'What is the difference?')
         state = self.send(state, 'Chuẩn bị server trước / prepare server')
         reply = state['messages'][-1]['text']
         self.assertIn('Amazon EC2', reply)
         self.assertIn('t3.small', reply)
         self.assertNotIn('HTTP', reply)
-        for text, expected in [('Who can access it?', 'Anyone'), ('Ai vào được?', 'Ai cũng'),
-                               ('Có HTTPS chưa?', 'Chưa có HTTPS'), ('Is HTTPS configured?', 'neither HTTPS'),
-                               ('Which ports are open?', '80'), ('Cổng nào đang mở?', '80'),
-                               ('Bước tiếp theo là gì?', 'domain'), ('What is the next step?', 'domain')]:
+        for text, expected in [('Who can access it?', 'Anyone'), ('Trả lời bằng tiếng Việt. Ai vào được?', 'Ai cũng'),
+                               ('Có HTTPS chưa?', 'Chưa có HTTPS'), ('Reply in English. Is HTTPS configured?', 'neither HTTPS'),
+                               ('Which ports are open?', '80'), ('Trả lời bằng tiếng Việt. Cổng nào đang mở?', '80'),
+                               ('Bước tiếp theo là gì?', 'domain'), ('Reply in English. What is the next step?', 'domain')]:
             state = self.send(state, text)
             self.assertIn(expected, state['messages'][-1]['text'], text)
 
@@ -211,6 +213,8 @@ class AssistantTests(unittest.TestCase):
         state = self.send(state, 'Trả lời bằng tiếng Anh. S3 là gì?')
         self.assertIn('stores objects', state['messages'][-1]['text'])
         state = self.send(state, 'Giai thich S3')
+        self.assertIn('keep files', state['messages'][-1]['text'])
+        state = self.send(state, 'Tra loi bang tieng Viet. Giai thich S3')
         self.assertIn('chỗ cất file', state['messages'][-1]['text'])
         state = self.send(state, 'registry.example.com/build/run:1')
         self.assertEqual('vi', state['brief']['language'])

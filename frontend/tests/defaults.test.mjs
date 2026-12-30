@@ -18,7 +18,7 @@ async function chat(t, text, dark = false) {
     await input.press('Enter');
   };
   await send(text);
-  const options = page.getByLabel('Suggested answers');
+  const options = page.getByLabel(text.startsWith('Create') ? 'Suggested answers' : 'Câu trả lời gợi ý');
   await options.waitFor();
   assert.equal(await options.locator('.default-badge').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -45,13 +45,13 @@ async function result(page, text) {
 test('choose one and then remaining website defaults by keyboard in Vietnamese', async t => {
   const { page, options } = await chat(t, 'mình muốn làm web giới thiệu công ty chạy trên máy chủ', true);
   await capture(page, 'website-vi');
-  const defaults = options.getByRole('radio', { name: /Not sure, choose for me/ });
+  const defaults = options.getByRole('radio', { name: /Chưa biết, chọn giúp mình/ });
   await defaults.first().press('Space');
   await options.getByRole('radio', { name: /t3.micro/ }).waitFor();
   await capture(page, 'size-vi');
   await defaults.nth(1).press('Space');
   await defaults.nth(2).press('Space');
-  await options.getByRole('button', { name: 'Submit answers' }).press('Enter');
+  await options.getByRole('button', { name: 'Gửi câu trả lời' }).press('Enter');
   await result(page, 'Mặc định');
   assert.match(await page.locator('.assistant-turn').last().innerText(), /t3.micro.*ap-southeast-1/s);
   await capture(page, 'completed-vi');

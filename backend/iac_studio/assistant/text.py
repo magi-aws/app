@@ -30,14 +30,14 @@ def language(text, previous="en"):
     if re.search(r"\b(?:(?:reply|respond|answer|switch) (?:in |to )?vietnamese|tra loi (?:bang )?tieng viet)\b", clean):
         return "vi"
     if re.search(r"[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]", unicodedata.normalize("NFC", text.casefold())) or re.search(
-        r"\b(?:dien dan|ban hang|truong hoc|noi bo|phong kham|khach san|tieng viet|bai tap|gui mail|gui email|nhan tin|su kien|hoi vien|tiem banh|da nang|thang ton|giu nhu cu|kho luu|toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
+        r"\b(?:cho|cong ty|du lieu|ha tang|huan luyen|cam bien|sao luu|tai lieu|moi ngay|co san|dien dan|ban hang|truong hoc|noi bo|phong kham|khach san|tieng viet|bai tap|gui mail|gui email|nhan tin|su kien|hoi vien|tiem banh|da nang|thang ton|giu nhu cu|kho luu|toi|tui|minh|muon|cua|tao|khong|xay dung|giup|nhe|nho|chay|trien khai|"
         r"xin chao|la gi|the nao|khac nhau|giai thich|tai sao|nen chon|chi phi|bao nhieu|"
         r"khu vuc|o dau|cho biet|rieng tu|cong khai|tiep tuc|thay doi|so sanh|chuan bi|su dung|sinh|bat versioning|mot bucket|chon|ung dung|trang web|"
         r"kho chua|dat lich|thanh toan|dang ky|nhan vien|gio mo cua|moi thang|chia se|may chu|lam|cai|dung|duoc|nha|voi|gium|vay|roi|nhung)\b", clean
     ):
         return "vi"
     if re.search(
-        r"\b(?:create|generate|build|deploy|host|publish|i want|i need|requirements|objective|"
+        r"\b(?:show|our|private storage|my server|fine[ -]tune an|create|generate|build|deploy|host|publish|i want|i need|requirements|objective|"
         r"what|which|where|why|how|who|is|are|does|please|design|explain|compare|tell me|can you|could you|"
         r"i would|i choose|i prefer|use|change|continue|inspect|read this|run|execute|"
         r"collect|forget|remove|sharing|booking|turn that|estimate|monthly|cost|price|hello|thanks|my website|the server|it is|this is|we need|we want)\b", clean
@@ -57,6 +57,9 @@ def reply_language(messages, fallback="en"):
             if normal(message.get("text", "")).strip(' .!') not in ('create the code', 'tao code'):
                 texts.append(message.get("text", ""))
     for text in reversed(texts):
+        if re.search(r"\b(?:(?:reply|respond|answer|switch) (?:in |to )?(?:english|vietnamese)|tra loi (?:bang )?tieng (?:anh|viet))\b", normal(text)):
+            return language(text, fallback)
+    for text in texts:
         if selected := language(text, None):
             return selected
     return fallback

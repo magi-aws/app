@@ -11,7 +11,7 @@ import json
 
 from ..contracts import RequestError
 from ..identity import current_actor
-from .repository import ConversationRepository
+from .repository import ConversationRepository, PLAN_TABLE
 
 
 class Connection:
@@ -76,6 +76,7 @@ class PostgresConversationRepository(ConversationRepository):
             db.execute(
                 "CREATE INDEX IF NOT EXISTS assistant_owner ON assistant_conversations(owner_id)"
             )
+            db.execute(PLAN_TABLE)
             db.execute("""CREATE TABLE IF NOT EXISTS assistant_commands (
                 scope TEXT NOT NULL, key TEXT NOT NULL, request_hash TEXT NOT NULL,
                 conversation_id TEXT NOT NULL REFERENCES assistant_conversations(id), response TEXT,

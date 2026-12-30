@@ -8,7 +8,7 @@ import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
 import { Composer, Turn, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
-import { LanguagePicker, translate, useI18n } from '../lib/i18n';
+import { ChatLanguage, LanguagePicker, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
 import { AccountPage } from '../features/auth/AccountPage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -103,6 +103,11 @@ function AssistantWorkspace() {
   const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
   const outgoingVisible = outgoing?.scope === draftKey && !turns.slice(outgoing.before).some(turn =>
     turn.role === 'user' && turn.text === outgoing.draft.text);
+  const pendingText = outgoingVisible ? outgoing?.draft.text ?? '' : '';
+  const chatLanguage = conversation?.brief?.language ?? (
+    /[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]|\b(toi|minh|tao|cho|can|muon|dung|lam|chay)\b/i.test(pendingText) ? 'vi'
+      : /\b(build|create|use|want|need|run|my|for|the)\b/i.test(pendingText) ? 'en' : language);
+  const chatText = (value: string) => translate(value, chatLanguage);
   const onboarding = !entry && !skipped && !outgoingVisible;
   const form = conversation?.intake?.readiness.question?.fields;
   const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
@@ -112,9 +117,11 @@ function AssistantWorkspace() {
   const processing = Boolean(conversation?.busy || running || (entry && !snapshot && !conversation));
   const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
   const formatKey = historyKey + '.cloudformation';
-  const [cloud, setCloud] = useState(() => {
+  const llmops = snapshot?.requirements?.profile === 'llmops';
+  const [preferredCloud, setCloud] = useState(() => {
     try { return !!entry && localStorage.getItem(formatKey) === 'true'; } catch { return false; }
   });
+  const cloud = !llmops && preferredCloud;
   function choose(value: boolean) {
     setCloud(value);
     try { localStorage.setItem(formatKey, String(value)); } catch { /* Session only. */ }
@@ -447,9 +454,10 @@ function AssistantWorkspace() {
               }
             }} />
           </>}
+          <ChatLanguage language={chatLanguage}>
           <section className="assistant" aria-labelledby="assistant-title">
-            <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{t("Assistant")}</h2>
-            <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
+            <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{chatText("Assistant")}</h2>
+            <div className="chat-log" ref={log} role="log" aria-label={chatText("Conversation")}>
               {onboarding && !serviceGate && <StartSurvey key={surveyKey} initial storageKey={historyKey + '.new'} send={send}
                 skip={() => { setSkipped(true); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />}
               {!entry && !outgoingVisible && skipped && <Welcome disabled={busy} onChoose={(text) => {
@@ -458,7 +466,7 @@ function AssistantWorkspace() {
               }} />}
               {turns.map((turn, index) => (form && index === activeQuestionIndex)
                 || answered(turn, turns[index + 1]) ? null : <Turn key={index}
-                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), language === 'vi')}
+                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), chatLanguage === 'vi')}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
@@ -466,33 +474,33 @@ function AssistantWorkspace() {
                 ? <AppQuestions key={conversation?.version} fields={form} storageKey={draftKey + '.' + conversation?.version} send={send} />
                 : <StartSurvey key={conversation?.version} catalog={form} storageKey={draftKey} send={send} />)}
               {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
-                send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
+                send={send} skip={() => void send(chatLanguage === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               <Suggestions group="chat" send={label => void send(label, undefined, [])} />
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }}
-                answers={answeredQuestions({ role: 'user', text: outgoing.draft.text }, turns, language === 'vi')} />}
-              {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
+                answers={answeredQuestions({ role: 'user', text: outgoing.draft.text }, turns, chatLanguage === 'vi')} />}
+              {loadingConversation && <LoadingState label={chatText("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
-                <div className="turn-content"><strong className="visually-hidden">{t("Assistant")}</strong>
+                <div className="turn-content"><strong className="visually-hidden">{chatText("Assistant")}</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
-                    {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
+                    {busy ? <PlanningStatus /> : chatText(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
                   </div>
                 </div>
               </div>}
             </div>
-            {message && (typeof message === 'string' ? <p className="notice" role="alert">{t(message)}</p>
+            {message && (typeof message === 'string' ? <p className="notice" role="alert">{chatText(message)}</p>
               : message.language && ['INPUT_BLOCKED', 'INVALID_INPUT'].includes(message.code)
                 ? <p className="notice" role="alert" lang={message.language}>{translate(errorMessage(message), message.language)}</p>
                 : <ServiceState problem={message}
               onRetry={draftText.trim() && connection.available ? () => { void send(draftText); } : undefined} />)}
-            {conversation?.code_version_error?.code === 'HISTORY_MISSING' && <p role="alert" className="notice">{t("Code history is missing. Restore the matching backup.")}</p>}
+            {conversation?.code_version_error?.code === 'HISTORY_MISSING' && <p role="alert" className="notice">{chatText("Code history is missing. Restore the matching backup.")}</p>}
             {conversation?.engine_error && <div className="notice" role="status">
               <p>{translate(errorMessage(new ApiError(503, conversation.engine_error.code, '')), conversation.brief?.language ?? language)}</p>
-              <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>
+              <button className="button secondary" type="button" onClick={reload}>{chatText("Retry engine connection")}</button>
             </div>}
             {error && loadProblem instanceof ApiError && [404, 422].includes(loadProblem.status)
-              ? <p role="alert">{language === 'vi' ? 'Không tìm thấy đoạn chat này' : 'Chat not found'} <button onClick={() => selectRun(null)}>{t('New chat')}</button></p>
-              : error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
+              ? <p role="alert">{chatLanguage === 'vi' ? 'Không tìm thấy đoạn chat này' : 'Chat not found'} <button onClick={() => selectRun(null)}>{chatText('New chat')}</button></p>
+              : error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={chatText("New chat")} />}
             {!onboarding && <Composer key={draftKey} onSend={send}
               waiting={!!questionId} followUp={followUp} busy={busy} processing={processing || !!error}
               unavailable={!connection.available} text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
@@ -500,6 +508,7 @@ function AssistantWorkspace() {
                 ...current, attachments: current.attachments.filter((_, position) => position !== index),
               }))} />}
           </section>
+          </ChatLanguage>
 
           {hasResult && <section className="result" data-status={status} aria-labelledby="result-title">
             <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
@@ -511,7 +520,7 @@ function AssistantWorkspace() {
                 <Download key={name} href={href}>{name}</Download>)}</div>
             </section>}
             {conversation?.output_scope_mismatch && <p className="notice" role="status">{t("Current artifacts cover a smaller scope. They do not complete the goal saved in this conversation.")}</p>}
-            <OutputFormat.Provider value={{ cloud, choose }}><Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
+            <OutputFormat.Provider value={{ cloud, choose, terraformOnly: llmops }}><Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
             /></OutputFormat.Provider>
@@ -540,4 +549,15 @@ export default function App() {
     return <Suspense fallback={<WorkspaceLoading />}><DemoConsole /></Suspense>;
   }
   return <AssistantWorkspace />;
+}
+
+function PlanningStatus() {
+  const { language } = useI18n();
+  const [comparing, setComparing] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setComparing(true), 1600);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return language === 'vi' ? comparing ? 'Đang so hai phương án…' : 'Đang đọc yêu cầu…'
+    : comparing ? 'Comparing designs…' : 'Reading your request…';
 }

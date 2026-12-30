@@ -116,7 +116,7 @@ class ConversationContextTests(unittest.TestCase):
         correction = "Cần sửa sơ đồ: Route Table phải associate với Subnet; Security Group gắn ENI của EC2. S3 ở ngoài VPC; truy cập private cần S3 Gateway VPC Endpoint."
         state = self.send(state, correction)
         reply = state["messages"][-1]["text"]
-        for term in ["Route Table", "ENI", "S3", "Endpoint", "chưa"]:
+        for term in ["route table", "ENI", "S3", "Endpoint", "haven’t changed"]:
             self.assertIn(term, reply)
         self.assertEqual([correction], state["brief"]["updates"])
         self.assertEqual(run_id, state["run"]["run_id"])

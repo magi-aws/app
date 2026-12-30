@@ -103,6 +103,7 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
         {message.role === 'user' && !!message.context?.length && <div className="context-chips" aria-label={t("Message attachments")}>
           {message.context.map((reference) => <Chip key={`${reference.kind}:${reference.id}`} reference={reference} />)}
         </div>}
+        {assistant && message.overview?.map(line => <p key={line}>{line}</p>)}
         {answers ? <dl className="message-body answered">{answers.map((row, index) => <div key={index}>
           {row.question && <dt>{row.question}</dt>}<dd>{row.answer}</dd></div>)}</dl>
         : <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />}
@@ -113,7 +114,7 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
               aria-label={[reply(option.label), option.recommended && reply('Default')].filter(Boolean).join(', ')}
               aria-description={option.description ? reply(option.description) : undefined}
               onClick={() => onReply(option.value)}><span>{reply(option.label)}{option.recommended && <strong className="default-badge">{reply('Default')}</strong>}</span>{option.description && <small>{reply(option.description)}</small>}</button>)}
-            {message.question.options.some(option => option.recommended || option.fallback) &&
+            {message.question.id !== 'model_source' && message.question.options.some(option => option.recommended || option.fallback) &&
               ['Choose for me', 'Use defaults for the rest'].map(action =>
                 <button className="delegate" type="button" key={action}
                   onClick={() => onReply(reply(action))}>{reply(action)}</button>)}

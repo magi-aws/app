@@ -334,6 +334,10 @@ def answers(state, run, vi):
 
 
 def suggest(state, run, vi):
+    if part := state.get('brief', {}).get('suggested_part'):
+        return [dict(id='part', group='chat', label=part, parts={})]
+    if (state.get('draft') or {}).get('spec', {}).get('llmops') or ((run or {}).get('requirements') or {}).get('profile') == 'llmops':
+        return []
     if offer := (state.get('draft') or {}).get('offer'):
         labels = dict(vi=offer.replace('private', 'riêng').replace('Private S3', 'S3 riêng tư'),
                       en=offer.replace('S3 riêng tư', 'Private S3').replace('riêng', 'private'))

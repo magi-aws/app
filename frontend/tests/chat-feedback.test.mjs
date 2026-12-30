@@ -33,7 +33,7 @@ test('send immediately clears the composer and displays one pending message befo
       await page.locator('.user-turn[data-pending="true"]').waitFor();
       assert.equal(await composer.inputValue(), '');
       assert.equal(await page.locator('.user-turn .message-body').innerText(), text);
-      await page.locator('.working').getByText('Preparing a reply…', { exact: true }).waitFor();
+      await page.locator('.working').getByText('Reading your request…', { exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', { name: 'What do you want to build on AWS?', exact: true }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
