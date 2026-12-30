@@ -77,6 +77,11 @@ class EmbeddedEngine:
         self.runs.store.delete(identifier)
 
     @translate
+    def prepare_design(self, body):
+        with engine_trace('prepare_design'):
+            return self.runs.prepare(body)
+
+    @translate
     def create_run(self, body, key=None):
         with engine_trace('create_run'):
             return self.runs.create(body, key)

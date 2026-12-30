@@ -7,21 +7,22 @@ from .brief import feedback, regions_in, NEW_SCOPE, REGIONS
 from .choices import default_command, visitor_question
 from .routing import SERVICES, Decision, network_answer
 from .text import normal
+from . import survey
 from .workloads import static_hosting
 
 KINDS = 'new_goal adds_detail changes_choice asks_question answers_pending confirms rejects small_talk'.split()
 NEEDS = {
-    'sign_in': ('dang nhap|sign[ -]?in|log[ -]?in|accounts?', 'đăng nhập', 'sign-in'),
+    'sign_in': ('tai khoan rieng|dang nhap|sign[ -]?in|log[ -]?in|accounts?', 'đăng nhập', 'sign-in'),
     'booking': ('dat (?:lich|cho|ban|phong|hen)|book(?:ings?| (?:a |an )?(?:table|appointments?|rooms?|slots?))|reservations?|reserve', 'đặt lịch', 'booking'),
     'payment': ('thanh toan|tra tien|payments?|pay online', 'thanh toán', 'payments'),
     'registration': ('dang ky|dang ki|registrations?|register|sign[ -]?ups?', 'đăng ký', 'registration'),
     'orders': ('dat hang|mua hang|orders?|buy|checkout', 'đặt hàng', 'orders'),
-    'uploads': ('tai len|upload[s]?', 'tải tệp lên', 'file uploads'),
+    'uploads': ('gui anh|file len|tai len|upload[s]?', 'tải tệp lên', 'file uploads'),
     'saved_data': ('luu du lieu|save data|database|co so du lieu', 'lưu dữ liệu', 'saved data'),
-    'contact_form': ('lien he|forms?|bieu mau', 'gửi liên hệ', 'contact form'),
-    'internal_files': (SERVICES['private_s3'][1], 'lưu tệp riêng', 'private files'),
+    'contact_form': ('loi nhan|so dien thoai|leave a message|phone number|lien he|forms?|bieu mau', 'gửi liên hệ', 'contact form'),
+    'internal_files': (SERVICES['private_s3'][1] + '|cho cat file', 'lưu tệp riêng', 'private files'),
     'custom_server': (SERVICES['isolated_ec2'][1] + '|wordpress|docker', 'chạy máy chủ', 'running a server'),
-    'read_only': ('reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
+    'read_only': ('xem thong tin roi di|read the information|reading only|chi (?:de )?(?:khach |cho khach )?(?:xem|doc|hien thi)|(?:only|just) (?:read|view|browse|display|show)|read[ -]only|gio (?:mo cua|lam viec|dong cua)|(?:opening|business|store) hours|(?:web|website|site|trang) (?:static|tinh)|static (?:web|page)', 'chỉ xem', 'reading only'),
     'unknown': (None, 'chưa rõ nhu cầu', 'purpose still unclear'),
 }
 DYNAMIC = {'booking','registration','payment','orders','saved_data','sign_in','uploads','contact_form'}
@@ -111,13 +112,19 @@ def decide(state, brief):
     if ref == 'earlier':
         target = next((f['id'] for f in reversed(prev.get('facts', [])) if f['name'] == 'goal'), None)
     reset = bool(NEW_SCOPE.search(clean) or analysis.get('goal_change') == 'new')
-    if reset:
+    first = survey.start(text)
+    if reset or first:
         prev = {}
     # An opening feasibility question can describe a goal, never permission to generate.
     describes_goal = not asking or not prev and topic in ('possible', 'price')
     site = bool(prev.get('site') or (describes_goal and not blocked and not outside and re.search(SITE, clean)))
     if re.search(r'\b(resource|module|terraform|provider)\s+["{]', clean):
         site = bool(prev.get('site'))
+    if first:
+        site = first in ('site', 'app', 'server')
+    if prev.get('survey', {}).get('next') and re.search(r'\b(?:bucket|s3|cho cat file)\b', clean) and not asking:
+        site = False
+        prev = {**prev, 'need': {}}
     old = prev.get('need', {}).get('id', 'unknown')
     updates = []
     regions = regions_in(text)
@@ -180,6 +187,11 @@ def decide(state, brief):
                 removed |= previous & DYNAMIC
             if 'custom_server' not in added:
                 removed |= previous & {'custom_server'}
+        if prev.get('survey') and added & (DYNAMIC | {'read_only'}) and 'internal_files' not in added:
+            removed.add('internal_files')
+        if prev.get('survey') and added & DYNAMIC:
+            added.discard('read_only')
+            removed.add('read_only')
         needs = (previous - removed) | added
         site = site or bool(added & ((DYNAMIC | {'read_only'}) - {'saved_data', 'uploads'}))
         if added or removed:
@@ -203,6 +215,8 @@ def decide(state, brief):
         prior_choice == 'web_server' and needs == previous)
     if site and server:
         need = 'custom_server'
+    if prev.get('survey') and active:
+        updates.extend((key, text, index) for key in survey.details(text))
     facts = evidence(prev.get('facts', []), turns, updates)
     known = {f['name']: f['quote'] for f in facts if 'replaced_by' not in f}
     if ('region' in known and len(regions_in(known['region'])) == 1
@@ -251,7 +265,7 @@ def decide(state, brief):
     reason = (('Cần biết khách sẽ làm gì.', 'Visitor activities determine the design.')[lang] if not choice else
               f'{label.capitalize()} — {CATALOG[choice][2][lang]}.')
     offered = 'static' if site and topic == 'cheap' and choice in (None, 'static', 'web_server') else None
-    return dict(schema='magi.assistant-steps.v1', turn=dict(kind=kind, reference=target), facts=facts,
+    record = dict(schema='magi.assistant-steps.v1', turn=dict(kind=kind, reference=target), facts=facts,
                 understood=bool(updates or analysis or kind != 'adds_detail'),
                 private=private, insists=insists, removed=labels(previous & removed), edit=edit,
                 need=dict(id=need, ids=sorted(needs), label=label, constraints={k: known[k] for k in ('cost','traffic','region','privacy') if k in known}),
@@ -259,6 +273,8 @@ def decide(state, brief):
                     reason=reason, rejected=[o['label']+' — '+o['does_not_fit'] for o in options if o['id'] != choice]),
                 gap=pending.get('id'), site=site, offered=offered, topic=topic, blocked=blocked, outside=outside,
                 ambiguous=bool(ref and not target), denied=bool(denied))
+    survey.collect(state, record, prev)
+    return record
 
 
 def trace(record):
@@ -436,6 +452,25 @@ def respond(state):
     if record['blocked'] or record['outside']:
         return reply('Mình chỉ hỗ trợ thiết kế AWS và Terraform, không chạy lệnh.' if vi else
                      'I can help with AWS and Terraform design. I cannot execute commands.')
+    data = record.get('survey')
+    if data and kind not in ('asks_question', 'confirms', 'small_talk'):
+        if data.get('next'):
+            return reply(survey.notice(data, vi) or ('Mình ghi nhận rồi.' if vi else 'Got it.'), 'SURVEY')
+        if choice in ('private_s3', 'web_server') and not brief.get('unsupported'):
+            return Decision('generate', task_request=survey.request(record), diagnostic='SURVEY_READY')
+        if choice in ('static', 'dynamic'):
+            region = REGIONS.get(data.get('region'), '')
+            if choice == 'static':
+                detail = ('Khách chỉ xem nên dùng Amazon S3 + Amazon CloudFront, vì không cần máy chủ. '
+                          'MAGI chưa có mẫu này. Bạn có thể chuẩn bị các tệp HTML trước.' if vi else
+                          'Read-only pages can use Amazon S3 + Amazon CloudFront without a server. '
+                          'MAGI has no template for this yet. Start by preparing the HTML files.')
+            else:
+                detail = (f"Để hỗ trợ {record['need']['label']}, cần API và cơ sở dữ liệu. MAGI chưa có mẫu này. "
+                          "Hãy xác định dữ liệu cần lưu trước." if vi else
+                          f"For {record['need']['label']}, you need an API and a database. MAGI has no template "
+                          "for this yet. Start by listing the data you need to save.")
+            return reply(' '.join(filter(None, [region, detail, survey.notice(data, vi)])), 'DESIGN_ONLY')
     if kind == 'rejects':
         return reply('Bạn muốn thay đổi phần nào?' if vi else 'Which part should change?')
     if record['edit']:
@@ -446,7 +481,7 @@ def respond(state):
     if kind == 'small_talk' and not analysis:
         return reply('Mình sẵn sàng hỗ trợ bạn về AWS.' if vi else 'I can help with your AWS design.')
     if kind == 'asks_question':
-        if 'ec2' in clean and 'ecs' in clean:
+        if ('ec2' in clean and 'ecs' in clean) or ('t3.micro' in clean and 't3.small' in clean):
             return
         if record['topic'] == 'price' and run.get('status') == 'SUCCEEDED':
             return Decision('cost')
@@ -520,7 +555,7 @@ def previous_reply(messages):
 
 
 def engine_reply(record, reply, messages, vi):
-    # Engine questions arrive after intake, once the run has settled.
+    # Apply the same checks to catalog questions returned after intake.
     card = reply.get('question')
     if card:
         prompt = card['prompt']
@@ -579,6 +614,9 @@ def clarify(text, vi):
 def check(state):
     record = state['steps']
     previous = previous_reply(state['messages'])
+    if state['decision'].diagnostic == 'SURVEY':
+        # Each survey prompt is rendered from its own question ID.
+        previous = ''
     result = checks(record, state['decision'], previous)
     if not all(result.values()):
         repaired = respond(state)

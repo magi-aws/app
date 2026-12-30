@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import patch
 from iac_studio.contracts import RequestError
 from iac_studio.versions import LocalGitVersionStore
@@ -61,6 +62,7 @@ class VersionHTTPTests(unittest.TestCase):
             app = create_web_app(Path(directory) / 'app.sqlite', None)
             with serve(app) as base:
                 def settled(value):
+                    _, value = call(base, '/api/v1/conversations/' + value['conversation_id'] + '/messages', confirmation(value))
                     for _ in range(200):
                         _, value = call(base, '/api/v1/conversations/' + value['conversation_id'])
                         if value['run'] and value['run']['status'] in {'SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'}: return value
@@ -105,6 +107,7 @@ class VersionHTTPTests(unittest.TestCase):
                 with patch.object(app.state.code_versions.store, 'save', side_effect=RequestError(503, 'VERSION_STORAGE_UNAVAILABLE', 'Code storage unavailable.')):
                     _, value = call(base, '/api/v1/conversations', {'text': 'Create a private S3 bucket with versioning in Tokyo.'})
                     path = '/api/v1/conversations/' + value['conversation_id']
+                    _, value = call(base, path + '/messages', confirmation(value))
                     for _ in range(200):
                         _, value = call(base, path)
                         if value['run'] and value['run']['status'] == 'SUCCEEDED': break

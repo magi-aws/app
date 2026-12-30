@@ -124,3 +124,23 @@
 .decision { margin-top: var(--sm); color: var(--muted); font-size: var(--control); line-height: 1.6; }
 .decision summary { cursor: pointer; width: fit-content; padding-block: var(--xs); color: var(--primary); }
 .decision ul { padding-inline-start: var(--lg); margin-block: var(--xs); }
+
+.survey, .design-card { width: 100%; max-width: 100%; margin-block: auto; line-height: 1.5; }
+.survey:not(.chat-empty) h2, .design-card h2 { font-size: var(--heading); margin: 0; }
+.survey p, .design-card p { color: var(--muted); margin-block: var(--sm); }
+.survey-options { display: grid; gap: var(--sm); margin-top: var(--lg); }
+.survey-options .starter-prompt { width: 100%; padding-inline: var(--md); }
+.survey-options svg { flex: none; color: var(--primary); }
+.survey-options .starter-prompt[aria-pressed=true] { border-color: var(--primary); background: var(--accent-soft); }
+.survey-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); margin-top: var(--md); }
+.survey-actions .delegate:disabled { opacity: .6; cursor: default; }
+.survey-actions .delegate + .delegate { margin-right: auto; }
+.design-card { background: var(--surface); box-shadow: var(--panel-shadow); border: 1px solid var(--line); border-radius: var(--corner); padding: var(--lg); overflow-wrap: anywhere; }
+.design-card dl { display: grid; grid-template-columns: auto 1fr; gap: var(--sm) var(--md); font-size: var(--control); }
+.design-card dt { color: var(--muted); }
+.design-card dd { margin: 0; }
+.design-card select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--xs); max-width: 100%; }
+@media (min-width: 851px) {
+  .workspace-panels[data-results=false] .assistant:has(.survey) { margin-bottom: min(10vh, 80px); }
+  .survey.chat-empty > p { margin: var(--sm) auto var(--md); }
+}

@@ -227,9 +227,8 @@ class IntakeTests(unittest.TestCase):
         self.assertFalse(state['brief']['unsupported'])
         state = self.settle(self.send(state, answer))
         self.assertEqual('READY', state['intake']['readiness']['status'])
-        # The offline website extractor only reads answer cards; it may collect
-        # engine inputs again. This assertion tests the assistant's handoff.
-        self.assertEqual('WAITING_FOR_INPUT', state['run']['status'])
+        self.assertEqual('SUCCEEDED', state['run']['status'])
+        self.assertEqual('web_server', state['run']['requirements']['profile'])
         self.assertEqual(goal, state['intake']['handoff']['goal'])
         self.assertNotIn('not decided', state['run']['messages'][0]['text'])
 

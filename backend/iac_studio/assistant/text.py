@@ -47,7 +47,8 @@ def reply_language(messages, fallback="en"):
         if message.get("kind") == "question":
             options = {option.get("value") for option in message.get("question", {}).get("options") or []}
         elif message["role"] == "user" and message.get("text") not in options:
-            texts.append(message.get("text", ""))
+            if normal(message.get("text", "")).strip(' .!') not in ('create the code', 'tao code'):
+                texts.append(message.get("text", ""))
     for text in reversed(texts):
         if selected := language(text, None):
             return selected

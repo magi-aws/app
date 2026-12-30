@@ -132,7 +132,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.goto(baseURL);
     assert.equal(await page.title(), 'MAGI');
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-    await page.getByRole('heading', { name: 'What would you like to build?' }).waitFor();
+    await page.getByRole('heading', { name: 'What would you like to put online?' }).waitFor();
 
     // Hold the first request long enough to verify the in-chat activity indicator.
     let resume;
@@ -148,6 +148,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByText('Bạn muốn đặt tài nguyên ở khu vực nào?', { exact: false }).waitFor();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
 
     const canvas = page.frameLocator('iframe[title="AWS architecture canvas"]');
     await canvas.getByText('Region: Singapore', { exact: true }).waitFor();
@@ -283,6 +284,7 @@ test('welcome prompts, quick guide, and mobile navigation preserve the message d
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await page.goto(baseURL);
+    await page.getByRole('button', { name: "Skip, I'll type" }).click();
     await page.getByRole('button', { name: 'Private S3 storage', exact: false }).click();
     const composer = page.getByRole('textbox', { name: 'Message MAGI' });
     assert.equal(await composer.inputValue(), 'Create a private S3 bucket with versioning.');
@@ -343,6 +345,7 @@ test('answer an options question without consuming the pending generation answer
     await page.reload();
     await page.getByRole('textbox', { name: 'Your answer' }).fill('Singapore');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
   } finally { await page.close(); }
@@ -368,6 +371,7 @@ test('assist a website request through clarification to a real public server pac
     await page.getByRole('button', { name: 'Vừa, cần thêm bộ nhớ (t3.small)', exact: true }).click();
     await page.getByText('Bạn muốn chuẩn bị server trước', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Chuẩn bị server trước, Mặc định', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.getByText('Chưa có gì được tạo trên AWS.', { exact: false }).waitFor();
     await page.locator('[popovertarget=downloads]').click();
     await page.getByRole('link', { name: 'Download Terraform ZIP' }).waitFor();
@@ -406,6 +410,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await send('S3 la gi?', 'Amazon S3 lưu trữ');
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.getByText('Đã tạo Terraform cho Amazon S3 tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');

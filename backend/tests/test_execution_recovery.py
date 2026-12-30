@@ -35,13 +35,17 @@ class RecoveryTests(unittest.TestCase):
         self.repo = ConversationRepository(path)
         self.service = AssistantService(self.repo, AssistantTools(self.engine), IntentRouter())
 
+    def confirm(self, state):
+        return self.service.message(state['conversation_id'], dict(text='tạo code', context=[],
+                                                                    expected_version=state['card']['revision']))
+
     def test_lost_response_reads_back_receipt_without_creating_a_second_run(self):
         create = self.engine.create_run
         def lost(body, key):
             create(body, key)
             raise RequestError(503, 'ENGINE_UNAVAILABLE', 'response lost')
         self.engine.create_run = Mock(side_effect=lost)
-        state = self.service.create({'text': REQUEST}, 'original')
+        state = self.confirm(self.service.create({'text': REQUEST}, 'original'))
         self.assertTrue(state['action_receipt']['recovered'])
         self.assertIsNotNone(state['run'])
         self.assertEqual(1, self.engine.create_run.call_count)
@@ -51,10 +55,11 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(1, self.engine.create_run.call_count)
 
     def test_interrupted_app_commit_recovers_original_command_after_lease_expiry(self):
+        state = self.service.create(dict(text=REQUEST))
         finish = self.repo.finish
         self.repo.finish = Mock(side_effect=OSError('interrupted commit'))
         self.engine.create_run = Mock(wraps=self.engine.create_run)
-        with self.assertRaises(OSError): self.service.create({'text': REQUEST})
+        with self.assertRaises(OSError): self.confirm(state)
         self.repo.finish = finish
         identifier = self.repo.list_owned()[0]['id']
         with self.repo.connect() as db:
@@ -68,13 +73,14 @@ class RecoveryTests(unittest.TestCase):
 
     def test_absent_or_mismatched_receipt_never_replays_or_attaches_another_run(self):
         self.engine.create_run = Mock(side_effect=RequestError(503, 'ENGINE_UNAVAILABLE', 'offline'))
-        state = self.service.create({'text': REQUEST})
+        state = self.confirm(self.service.create({'text': REQUEST}))
         self.assertEqual('unverified', state['action_receipt']['status'])
         self.engine.create_receipt = Mock(return_value={'action':'generate', 'status':'accepted',
             'run_id':'a'*32, 'request_sha256':'b'*64})
         state = self.service.get(state['conversation_id'])
         self.assertIsNone(state['run'])
         state = self.service.message(state['conversation_id'], {'text': REQUEST, 'context':[], 'expected_version':state['version']})
+        state = self.confirm(state)
         self.assertEqual('ACTION_UNVERIFIED', state['messages'][-1]['error']['code'])
         self.assertEqual(1, self.engine.create_run.call_count)
 
@@ -82,7 +88,7 @@ class RecoveryTests(unittest.TestCase):
         owner = current_actor.set(Actor('11111111-1111-4111-8111-111111111111', 'user'))
         try:
             self.engine.create_run = Mock(side_effect=RequestError(503, 'ENGINE_UNAVAILABLE', 'offline'))
-            state = self.service.create({'text': REQUEST})
+            state = self.confirm(self.service.create({'text': REQUEST}))
         finally: current_actor.reset(owner)
         self.engine.create_receipt = Mock(side_effect=AssertionError('Foreign lookup'))
         foreign = current_actor.set(Actor('22222222-2222-4222-8222-222222222222', 'user'))

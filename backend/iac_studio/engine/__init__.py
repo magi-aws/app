@@ -15,7 +15,7 @@ class DisabledEngine:
     def _unavailable(self, *args, **kwargs):
         raise RequestError(503, 'ENGINE_NOT_CONFIGURED', 'Connect a generation engine to use this capability.')
 
-    delete_run = create_run = create_receipt = get_run = answer_run = artifact = _unavailable
+    delete_run = prepare_design = create_run = create_receipt = get_run = answer_run = artifact = _unavailable
     observability = knowledge_status = aws_identity = _unavailable
     create_deployment = get_deployment = approve_deployment = _unavailable
 

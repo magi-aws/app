@@ -64,7 +64,7 @@ test('Vietnamese copy persists, preserves drafts and fits a narrow screen', asyn
   try {
     await page.goto(fixture.baseURL);
     await pickPreference(page.getByRole('group', { name: 'Interface language' }), 'vi');
-    await page.getByRole('heading', { name: 'Bạn muốn xây dựng hệ thống gì?' }).waitFor();
+    await page.getByRole('heading', { name: 'Bạn đang muốn đưa thứ gì lên mạng?' }).waitFor();
     const input = page.getByRole('textbox', { name: 'Nhắn cho MAGI' });
     await input.fill('My exact draft');
     await pickPreference(page.getByRole('group', { name: 'Ngôn ngữ giao diện' }), 'en');
@@ -83,7 +83,7 @@ test('the workspace has no admin screens, links or API, whatever the role', asyn
   const page = await fixture.browser.newPage();
   try {
     await page.goto(fixture.baseURL + '/#/observability/logs');
-    await page.getByRole('heading', { name: 'What would you like to build?', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'What would you like to put online?', exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Observability', exact: true }).count(), 0);
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Search pages and conversations' }).fill('logs');
@@ -139,6 +139,7 @@ for (const automatic of [false, true]) test(`${automatic ? 'automatic' : 'manual
     await page.goto(fixture.baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     const resource = page.getByLabel('Select resource', { exact: true });
     await resource.waitFor();
     let offline = true, writes = 0;

@@ -11,6 +11,7 @@ test('PostgreSQL workspace, component changes, usage, Git history and admin acti
     await page.goto(fixture.baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await button('Send').click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');

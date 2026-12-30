@@ -214,6 +214,7 @@ test('source and ZIP downloads carry the session token through the authenticated
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     const zip = page.getByRole('link', { name: 'Download Terraform ZIP' });
     await page.locator('[popovertarget=downloads]').click();
     await zip.waitFor();

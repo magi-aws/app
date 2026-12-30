@@ -9,6 +9,7 @@ import tempfile
 from threading import Thread
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import Mock, patch
 
 from iac_studio.identity import SupabaseAuth, configured_auth
@@ -97,6 +98,7 @@ class SupabaseHTTPTests(unittest.TestCase):
                 _, bob = call(base, '/api/v1/conversations', body, token='bob', key='shared-create-key')
                 self.assertNotEqual(alice['conversation_id'], bob['conversation_id'])
                 path = '/api/v1/conversations/' + alice['conversation_id']
+                call(base, path + '/messages', confirmation(alice), token='alice')
                 for _ in range(200):
                     _, alice = call(base, path, token='alice')
                     if alice['run'] and alice['run']['status'] == 'SUCCEEDED': break

@@ -1,6 +1,7 @@
 """Semantic interpretation precedes routing; topic scope cannot authorize a tool."""
 
 import copy
+import sqlite3
 import unittest
 from unittest.mock import Mock, patch
 
@@ -139,7 +140,12 @@ class UnderstandingTests(unittest.TestCase):
         delegate = self.tools.delegate
         self.tools.delegate = Mock(wraps=delegate)
         original = "Make a locked storage place for my backups in Tokyo."
-        state = self.settle(self.service.create({"text": original}))
+        state = self.service.create({"text": original})
+        with sqlite3.connect(self.path) as database:
+            self.assertEqual(0, database.execute("SELECT count(*) FROM runs").fetchone()[0])
+        self.tools.delegate.assert_not_called()
+        self.assertIsNone(state["run"])
+        state = self.settle(state)
         task = self.tools.delegate.call_args.args[1]
         self.assertTrue(task.startswith(normalized))
         self.assertIn(original, task)
@@ -217,12 +223,12 @@ class UnderstandingTests(unittest.TestCase):
 
     def test_pending_generation_question_survives_an_unrelated_topic(self):
         state = self.settle(self.service.create({"text": "Create a private S3 bucket."}))
-        pending = copy.deepcopy(state["run"]["question_set"])
+        pending = copy.deepcopy(state["intake"]["readiness"]["question"])
         self.model(interpreted(scope="out_of_scope", intent="answer", goal_change="none", goal_source_turn=None,
                                response="This is outside scope."))
         state = self.send(state, "Tell me a celebrity's gossip.")
-        self.assertEqual(pending, state["run"]["question_set"])
-        self.assertEqual([], self.runs.store.get(state["run"]["run_id"])["answers"])
+        self.assertEqual(pending, state["intake"]["readiness"]["question"])
+        self.assertEqual([], self.service.repository.get(state["conversation_id"])["draft"]["answers"])
 
     def test_quoted_unrelated_text_does_not_prevent_inspecting_terraform(self):
         self.model(interpreted(intent="inspect", goal_change="none", goal_source_turn=None,

@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import patch
 import uuid
 
@@ -106,6 +107,7 @@ class PostgresTests(unittest.TestCase):
                 status, state = call(base, chats, body, token=owner, key="same-key")
                 self.assertIn(status, (200, 201, 202), state.get("error"))
                 path = chats + "/" + state["conversation_id"]
+                call(base, path + '/messages', confirmation(state), token=owner)
                 deadline = time.monotonic() + 20
                 while time.monotonic() < deadline:
                     status, current = call(base, path, token=owner)
@@ -345,6 +347,7 @@ class PostgresTests(unittest.TestCase):
                     {"text": "Create a private S3 bucket with versioning in Tokyo."},
                 )
                 path = "/api/v1/conversations/" + value["conversation_id"]
+                call(base, path + '/messages', confirmation(value))
                 for _ in range(200):
                     _, value = call(base, path)
                     if value["run"] and value["run"]["status"] == "SUCCEEDED":

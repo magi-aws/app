@@ -15,6 +15,7 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
+from . import design
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
 from .steps import previous_reply, summary as decision_summary
@@ -152,6 +153,8 @@ class AssistantService:
             "version": state["version"],
             "messages": state["messages"],
             "busy": bool(state.get("pending")),
+            "card": (design.card(state['draft'], state['version'], brief['language'] == 'vi')
+                     if (state.get('draft') or {}).get('design') and not state.get('pending') else None),
             "run": snapshot(run) if run else None,
             "run_ids": state["runs"],
             "project": state.get("project"),
@@ -247,6 +250,10 @@ class AssistantService:
         if self.repository.replay(identifier, key, body) is not None:
             return self.get(identifier)
         state, run = self._synchronized(identifier)
+        draft = state.get('draft') or {}
+        confirming = bool(draft.get('design') and not body['context'] and design.confirms(body['text']))
+        if confirming and body['expected_version'] != state['version']:
+            raise RequestError(409, 'STALE_CONVERSATION', 'The design changed. Review the latest card.')
         attachments = _resolve(run, body["context"]) if run else []
         if body["context"] and not run:
             raise RequestError(
@@ -275,6 +282,9 @@ class AssistantService:
         brief = from_messages(
             state["messages"], previous_brief, profile.get("preferences"), ui_language
         )
+        if confirming:
+            # A confirmation is an action, not a new objective or language selection.
+            brief = {**previous_brief, 'last_user_turn': brief['last_user_turn']}
         state = {**state, "brief": brief}
         changes, replies = {"brief": brief}, []
         proposal = None
@@ -283,138 +293,179 @@ class AssistantService:
         summary = None
         prepared_receipt = None
         try:
-            from .intake import IntakeGraph
-            if (self.intake_graph is None or self.intake_graph.understanding is not self.understanding
-                    or self.intake_graph.router is not self.router):
-                self.intake_graph = IntakeGraph(self.understanding, self.router)
-            context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile}
-            evaluated = self.intake_graph.run(body['text'], state['messages'], previous_brief, brief, context)
-            brief, understanding, decision = evaluated['brief'], evaluated['analysis'], evaluated['decision']
-            record = brief['intake']['steps']
-            summary = decision_summary(record)
-            state = {**state, 'brief': brief}
-            changes.update(brief=brief)
-            if run and run['status'] == 'WAITING_FOR_INPUT' and decision.diagnostic in ('VISITOR_NEED', 'DESIGN_ONLY'):
-                # Keep the earlier run in history without offering its obsolete answer card.
-                changes.update(active_run_id=None, run_cursor=0)
-            if understanding:
-                changes['understanding'] = understanding
-                route.update(understanding_source=understanding['source'], scope=understanding['scope'])
-            route.update(intake_status=evaluated['readiness']['status'], graph_path=evaluated['path'],
-                         spec_revision=evaluated['spec']['revision'], spec_sha256=evaluated['spec']['sha256'])
-            with span('state.update', input=previous_brief) as state_span:
-                state_span.update(output=brief, metadata={
-                    'changed_fields': [name for name in set(previous_brief) | set(brief) if previous_brief.get(name) != brief.get(name)],
-                    'pending_question': self._context(state, run, attachments).get('pending_question'),
-                    'goal_change': understanding['goal_change'] if understanding else None})
-            route['proposed_action'] = evaluated['readiness']['proposed_action']
-            if brief.get("mode") == "design_only" and decision.action in {
-                "generate",
-                "answer",
-                "cost",
-            }:
-                from .routing import Decision
-
-                if any(label in brief.get('unsupported', []) for label in ('CloudFormation output', 'Static website hosting')):
-                    reply = planning_reply(brief, body['text'])
-                elif understanding:
-                    reply = (
-                        "Mình đã giữ yêu cầu trong ngữ cảnh. Phạm vi này chưa được hỗ trợ sinh Terraform; cần tiếp tục thiết kế và làm rõ thông tin còn thiếu."
-                        if brief.get("language") == "vi" else
-                        "Your requirements are retained. This scope does not support Terraform generation yet; continue design planning and clarify the missing information."
-                    )
-                else:
-                    reply = planning_reply(brief, body["text"])
-                decision = Decision(
-                    "advise",
-                    reply,
-                    diagnostic="SCOPE_NOT_SUPPORTED",
-                )
-            route.update(action=decision.action, source=decision.source)
-            if decision.diagnostic:
-                route["warning_code"] = decision.diagnostic
-            command_key = f"assistant:{identifier}:{token}"
-            if run and run["status"] == "SUCCEEDED" and len(attachments) == 1 and attachments[0]["kind"] == "resource":
-                scope = attachments[0]["id"]
-                schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
-                proposal = component_proposal(getattr(self.router, "model", None), body["text"],
-                    {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-            if decision.diagnostic == 'REVIEW_EDIT':
-                fields = self.tools.engine.edit_run(run['run_id'], {'action': 'schema'})['fields']
-                scope, proposal, reply = _review_change(fields, record['edit'] or body['text'], brief['language'] == 'vi')
-                replies = [self._reply(reply)]
-            elif proposal:
-                route.update(action="advise")
-                replies = [self._reply("Hãy xem trước thay đổi trên sơ đồ." if brief["language"] == "vi"
-                                       else "Review the proposed changes on the diagram.")]
-            elif attachments and decision.action == "generate" and attachments[0]["kind"] == "resource":
-                route.update(action="advise")
-                replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
-                                       else "Please specify the new setting for this component.")]
-            elif decision.action == "generate":
-                if decision.diagnostic in ('EXPLICIT_SERVER', 'DIRECT_SERVICE'):
-                    task = decision.task_request
-                elif decision.diagnostic == 'DEFAULT_INTAKE':
-                    task = decision.task_request
-                    card = previous_brief['intake']['readiness']['question']
-                    state['default_topic'] = 'rest' if default_command(body['text']) == 'rest' else card['id']
-                elif evaluated['readiness']['status'] == 'READY':
-                    # The current versioned spec resolves changes/alternatives.
-                    # Keep original user evidence in the audited handoff snapshot,
-                    # rather than reintroducing superseded choices as engine input.
-                    task = (decision.task_request + '\n\nExplicit user facts:\n'
-                            + '\n'.join(fact['quote'] for fact in evaluated['spec']['facts']))
-                elif understanding:
-                    task = (decision.task_request + "\n\nOriginal user goal:\n" + brief.get("objective", body["text"])
-                            + "\n\nExplicit user facts:\n" + "\n".join(item["value"] for item in brief.get("decisions", {}).values())
-                            + "\n\nLatest user message:\n" + body["text"])
-                elif len(state["messages"]) == 1:
-                    task = body["text"]
-                else:
-                    task = body["text"] + "\n\nConversation-resolved requirement:\n" + decision.task_request
-                # Keep the durable goal alongside model-resolved text, and refuse any
-                # unsupported narrowing even if a custom router returned generate.
-                if brief.get("mode") == "design_only" or capabilities(task):
+            if confirming:
+                if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
+                    raise RequestError(409, 'ACTION_UNVERIFIED', 'Reconcile the previous generation first.')
+                command_key = f"assistant:{identifier}:{body['expected_version']}"
+                prepared_receipt = self.repository.prepare_generation(identifier, token, draft['text'], command_key)
+                changes.update(draft=None)
+                brief['intake']['steps'].pop('survey', None)
+                changes.update(self.tools.delegate(state, draft['text'], command_key))
+                route.update(action='generate', run_id=changes['active_run_id'])
+            else:
+                from .intake import IntakeGraph
+                if (self.intake_graph is None or self.intake_graph.understanding is not self.understanding
+                        or self.intake_graph.router is not self.router):
+                    self.intake_graph = IntakeGraph(self.understanding, self.router)
+                context = {**self._context({**state, 'brief': previous_brief}, run, attachments), 'user_memory': profile}
+                if draft:
+                    context.update(run=None, pending_question=draft.get('question'))
+                evaluated = self.intake_graph.run(body['text'], state['messages'], previous_brief, brief, context)
+                brief, understanding, decision = evaluated['brief'], evaluated['analysis'], evaluated['decision']
+                record = brief['intake']['steps']
+                summary = decision_summary(record)
+                state = {**state, 'brief': brief}
+                changes.update(brief=brief, draft=None)
+                if draft and (record['turn']['kind'] in ('asks_question', 'confirms', 'small_talk')
+                              or decision.diagnostic in ('CONTEXT', 'OUT_OF_SCOPE', 'INTENT_UNCLEAR')):
+                    if draft.get('question'):
+                        brief['intake']['readiness'].update(status='NEEDS_INPUT', question=draft['question'])
+                    changes['draft'] = draft
+                if run and run['status'] == 'WAITING_FOR_INPUT' and decision.diagnostic in ('VISITOR_NEED', 'DESIGN_ONLY'):
+                    # Keep the earlier run in history without offering its obsolete answer card.
+                    changes.update(active_run_id=None, run_cursor=0)
+                if understanding:
+                    changes['understanding'] = understanding
+                    route.update(understanding_source=understanding['source'], scope=understanding['scope'])
+                route.update(intake_status=evaluated['readiness']['status'], graph_path=evaluated['path'],
+                             spec_revision=evaluated['spec']['revision'], spec_sha256=evaluated['spec']['sha256'])
+                with span('state.update', input=previous_brief) as state_span:
+                    state_span.update(output=brief, metadata={
+                        'changed_fields': [name for name in set(previous_brief) | set(brief) if previous_brief.get(name) != brief.get(name)],
+                        'pending_question': self._context(state, run, attachments).get('pending_question'),
+                        'goal_change': understanding['goal_change'] if understanding else None})
+                route['proposed_action'] = evaluated['readiness']['proposed_action']
+                if brief.get("mode") == "design_only" and decision.action in {
+                    "generate",
+                    "answer",
+                    "cost",
+                }:
                     from .routing import Decision
 
+                    if any(label in brief.get('unsupported', []) for label in ('CloudFormation output', 'Static website hosting')):
+                        reply = planning_reply(brief, body['text'])
+                    elif understanding:
+                        reply = (
+                            "Mình đã giữ yêu cầu trong ngữ cảnh. Phạm vi này chưa được hỗ trợ sinh Terraform; cần tiếp tục thiết kế và làm rõ thông tin còn thiếu."
+                            if brief.get("language") == "vi" else
+                            "Your requirements are retained. This scope does not support Terraform generation yet; continue design planning and clarify the missing information."
+                        )
+                    else:
+                        reply = planning_reply(brief, body["text"])
                     decision = Decision(
                         "advise",
-                        planning_reply(brief, body["text"]),
+                        reply,
                         diagnostic="SCOPE_NOT_SUPPORTED",
                     )
-                    route.update(action="advise", warning_code="SCOPE_NOT_SUPPORTED")
-                    replies = [self._reply(decision.response)]
+                route.update(action=decision.action, source=decision.source)
+                if decision.diagnostic:
+                    route["warning_code"] = decision.diagnostic
+                command_key = f"assistant:{identifier}:{token}"
+                if run and run["status"] == "SUCCEEDED" and len(attachments) == 1 and attachments[0]["kind"] == "resource":
+                    scope = attachments[0]["id"]
+                    schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
+                    proposal = component_proposal(getattr(self.router, "model", None), body["text"],
+                        {**context, "conversation": state["messages"]}, schema["fields"], reasons)
+                if decision.diagnostic == 'REVIEW_EDIT':
+                    fields = self.tools.engine.edit_run(run['run_id'], {'action': 'schema'})['fields']
+                    scope, proposal, reply = _review_change(fields, record['edit'] or body['text'], brief['language'] == 'vi')
+                    replies = [self._reply(reply)]
+                elif proposal:
+                    route.update(action="advise")
+                    replies = [self._reply("Hãy xem trước thay đổi trên sơ đồ." if brief["language"] == "vi"
+                                           else "Review the proposed changes on the diagram.")]
+                elif attachments and decision.action == "generate" and attachments[0]["kind"] == "resource":
+                    route.update(action="advise")
+                    replies = [self._reply("Chưa xác định được thay đổi. Hãy nêu giá trị mới." if brief["language"] == "vi"
+                                           else "Please specify the new setting for this component.")]
+                elif (draft and decision.diagnostic != 'SURVEY_READY' and record['turn']['kind'] not in ('asks_question', 'rejects')
+                      and not attachments and not brief.get('unsupported') and not record.get('blocked')
+                      and decision.diagnostic not in ('DESIGN_ONLY', 'VISITOR_NEED', 'SCOPE_NOT_SUPPORTED')
+                      and (revised := design.revise(draft, body['text']))
+                      and not re.search(r'\b(?:create|tao|new|moi|build)\b', body['text'], re.I)):
+                    changes['draft'], replies = design.prepare(self.tools.engine, revised, brief, state['messages'])
+                    route['action'] = 'prepare'
+                elif decision.action == "generate":
+                    if decision.diagnostic in ('EXPLICIT_SERVER', 'DIRECT_SERVICE', 'SURVEY_READY'):
+                        task = decision.task_request
+                    elif decision.diagnostic == 'DEFAULT_INTAKE':
+                        task = decision.task_request
+                        card = previous_brief['intake']['readiness']['question']
+                        state['default_topic'] = 'rest' if default_command(body['text']) == 'rest' else card['id']
+                    elif evaluated['readiness']['status'] == 'READY':
+                        # The current versioned spec resolves changes/alternatives.
+                        # Keep original user evidence in the audited handoff snapshot,
+                        # rather than reintroducing superseded choices as engine input.
+                        task = (decision.task_request + '\n\nExplicit user facts:\n'
+                                + '\n'.join(fact['quote'] for fact in evaluated['spec']['facts']))
+                    elif understanding:
+                        task = (decision.task_request + "\n\nOriginal user goal:\n" + brief.get("objective", body["text"])
+                                + "\n\nExplicit user facts:\n" + "\n".join(item["value"] for item in brief.get("decisions", {}).values())
+                                + "\n\nLatest user message:\n" + body["text"])
+                    elif len(state["messages"]) == 1:
+                        task = body["text"]
+                    else:
+                        task = body["text"] + "\n\nConversation-resolved requirement:\n" + decision.task_request
+                    # Keep the durable goal alongside model-resolved text, and refuse any
+                    # unsupported narrowing even if a custom router returned generate.
+                    if brief.get("mode") == "design_only" or capabilities(task):
+                        from .routing import Decision
+
+                        decision = Decision(
+                            "advise",
+                            planning_reply(brief, body["text"]),
+                            diagnostic="SCOPE_NOT_SUPPORTED",
+                        )
+                        route.update(action="advise", warning_code="SCOPE_NOT_SUPPORTED")
+                        replies = [self._reply(decision.response)]
+                    else:
+                        inputs = dict(text=task)
+                        if evaluated['readiness']['status'] == 'READY' and evaluated['spec']['profile'] == 'web_server':
+                            inputs['answers'] = [dict(question_id='website_' + fact['name'], value=fact['quote'])
+                                                 for fact in evaluated['spec']['facts']
+                                                 if fact['name'] in ('application', 'region', 'size', 'delivery', 'image', 'port')]
+                        preferred = profile.get('preferences', {}).get('preferred_regions', [])
+                        if decision.diagnostic == 'SURVEY_READY' and record['choice']['id'] == 'web_server':
+                            inputs['answers'] = [dict(question_id='website_delivery', value='Prepare server')]
+                        if len(preferred) == 1 and not regions_in(task) and not state.get('default_topic'):
+                            inputs['text'] += ' ' + preferred[0]
+                        changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'],
+                                                                  state.get('default_topic'))
+                        route['action'] = 'prepare'
+                elif decision.action == 'answer' and draft.get('question'):
+                    topic = draft['question']['id']
+                    command = default_command(body['text'])
+                    inputs = dict(text=draft['text'], answers=draft['answers'])
+                    if not command:
+                        inputs['answers'] = [a for a in draft['answers'] if a['question_id'] != topic]
+                        inputs['answers'].append(dict(question_id=topic, value=body['text']))
+                    changes['draft'], replies = design.prepare(self.tools.engine, inputs, brief, state['messages'],
+                                                              'rest' if command == 'rest' else topic if command else None)
+                elif decision.action == "answer":
+                    changes.update(self.tools.answer(state, body["text"], command_key))
+                    route["run_id"] = state["active_run_id"]
+                elif decision.action == "cost":
+                    reply, _cost = self.tools.cost(state, body["text"], command_key)
+                    replies = [self._reply(reply)]
+                elif decision.action == "inspect":
+                    reply, project = self.tools.inspect(state, body["text"], command_key)
+                    if project:
+                        changes["project"] = project
+                    replies = [self._reply(reply)]
+                elif decision.diagnostic == 'SURVEY':
+                    replies = []
                 else:
-                    if (state.get('action_receipt') or {}).get('status') in {'prepared', 'unverified'}:
-                        raise RequestError(409, 'ACTION_UNVERIFIED', 'The previous generation must be reconciled before creating another run.')
-                    prepared_receipt = self.repository.prepare_generation(identifier, token, task, command_key)
-                    changes.update(self.tools.delegate(state, task, command_key))
-                if changes.get("active_run_id"):
-                    route["run_id"] = changes["active_run_id"]
-                # The subsystem, not a model-written acknowledgment, announces completion.
-            elif decision.action == "answer":
-                changes.update(self.tools.answer(state, body["text"], command_key))
-                route["run_id"] = state["active_run_id"]
-            elif decision.action == "cost":
-                reply, _cost = self.tools.cost(state, body["text"], command_key)
-                replies = [self._reply(reply)]
-            elif decision.action == "inspect":
-                reply, project = self.tools.inspect(state, body["text"], command_key)
-                if project:
-                    changes["project"] = project
-                replies = [self._reply(reply)]
-            else:
-                replies = [self._reply(decision.response)]
-                if decision.diagnostic in ('VISITOR_NEED', 'CONTEXT') and (card := evaluated['readiness'].get('question')):
-                    prompt = decision.response
-                    if decision.diagnostic == 'CONTEXT' and not prompt.endswith('?'):
-                        prompt += ' Chọn tiếp bên dưới.' if brief['language']=='vi' else ' Continue below.'
-                    replies[0].update(kind='question', question={**card, 'prompt': prompt, 'reason': ''})
-                if decision.diagnostic == 'INTAKE_NEEDS_INPUT':
-                    readiness = evaluated['readiness']
-                    card = readiness.get('question')
-                    if card:
-                        replies[0].update(kind='question', question=card)
+                    replies = [self._reply(decision.response)]
+                    if decision.diagnostic in ('VISITOR_NEED', 'CONTEXT') and (card := evaluated['readiness'].get('question')):
+                        prompt = decision.response
+                        if decision.diagnostic == 'CONTEXT' and not prompt.endswith('?'):
+                            prompt += ' Chọn tiếp bên dưới.' if brief['language']=='vi' else ' Continue below.'
+                        replies[0].update(kind='question', question={**card, 'prompt': prompt, 'reason': ''})
+                    if decision.diagnostic == 'INTAKE_NEEDS_INPUT':
+                        readiness = evaluated['readiness']
+                        card = readiness.get('question')
+                        if card:
+                            replies[0].update(kind='question', question=card)
         except (RequestError, AgentError) as error:
             route["error_code"] = error.code
             replies = [

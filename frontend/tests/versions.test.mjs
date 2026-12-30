@@ -12,6 +12,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
     const input = page.getByRole('textbox', { name: 'Message MAGI' });
     await input.fill('Create a private S3 bucket with versioning in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
     await page.getByRole('button', { name: 'Version history', exact: true }).click();
@@ -24,6 +25,7 @@ test('generated code is automatically versioned and real Git diffs remain Englis
       && new URL(response.url()).pathname.endsWith('/messages'));
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     assert.ok((await sent).ok());
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     // A newly generated run opens its own output panel.
     await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'IaC', exact: true }).click();
@@ -56,6 +58,7 @@ test('open history follows new versions until the user chooses a comparison', as
     const generate = async (city) => {
       await page.getByRole('textbox', { name: 'Message MAGI' }).fill(`Create a private S3 bucket with versioning in ${city}.`);
       await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     };
     await generate('Tokyo');
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();

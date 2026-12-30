@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import AsyncMock, patch
 
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -42,6 +43,7 @@ class LangSmithTests(unittest.TestCase):
             with serve(engine) as upstream, serve(create_web_app(Path(directory)/'app.sqlite',None,engine=HttpEngine(upstream,token='engine-test-token'))) as base:
                 status,state=call(base,'/api/v1/conversations',{'text':'Create a private S3 bucket in Tokyo.'},token='')
                 self.assertEqual(200,status)
+                _, state = call(base, '/api/v1/conversations/' + state['conversation_id'] + '/messages', confirmation(state), token='')
                 for _ in range(100):
                     _,state=call(base,'/api/v1/conversations/'+state['conversation_id'],token='')
                     if state['run'] and state['run']['status']=='SUCCEEDED': break
@@ -49,12 +51,14 @@ class LangSmithTests(unittest.TestCase):
                 self.assertEqual('SUCCEEDED',state['run']['status'])
         self.sdk.flush()
         spans=self.exporter.get_finished_spans()
-        root=next(span for span in spans if span.name=='assistant.turn')
-        self.assertIsNone(root.parent)
+        roots = [s for s in spans if s.name == 'assistant.turn']
+        self.assertEqual(2, len(roots))
+        self.assertTrue(all(root.parent is None for root in roots))
+        root = roots[-1]
         self.assertTrue({'engine.request','engine.run','workflow.plan','workflow.review','mcp.call'} <= {span.name for span in spans})
         ids={span.context.span_id for span in spans}
         for span in spans:
-            self.assertEqual(root.context.trace_id,span.context.trace_id,span.name)
+            self.assertIn(span.context.trace_id, {r.context.trace_id for r in roots}, span.name)
             self.assertEqual(state['conversation_id'],span.attributes.get('langsmith.metadata.thread_id'),span.name)
             if span.parent: self.assertIn(span.parent.span_id,ids)
         payload=json.dumps([dict(span.attributes) for span in spans])
@@ -96,6 +100,7 @@ class LangSmithTests(unittest.TestCase):
             service = AssistantService(ConversationRepository(database), AssistantTools(engine), IntentRouter())
             try:
                 state = service.create({'text': 'Create private S3 in Tokyo.'})
+                state = service.message(state['conversation_id'], confirmation(state))
                 for _ in range(100):
                     state = service.get(state['conversation_id'])
                     if state['run'] and state['run']['status'] == 'SUCCEEDED':
@@ -106,11 +111,12 @@ class LangSmithTests(unittest.TestCase):
                 engine.close()
         self.sdk.flush()
         spans = self.exporter.get_finished_spans()
-        root = next(span for span in spans if span.name == 'assistant.turn')
+        roots = [s for s in spans if s.name == 'assistant.turn']
+        self.assertEqual(2, len(roots))
         self.assertTrue({'engine.embedded.request', 'engine.run', 'workflow.plan', 'workflow.publish'} <= {span.name for span in spans})
         ids = {span.context.span_id for span in spans}
         for span in spans:
-            self.assertEqual(root.context.trace_id, span.context.trace_id, span.name)
+            self.assertIn(span.context.trace_id, {r.context.trace_id for r in roots}, span.name)
             self.assertEqual(state['conversation_id'], span.attributes.get('langsmith.metadata.thread_id'), span.name)
             if span.parent:
                 self.assertIn(span.parent.span_id, ids)

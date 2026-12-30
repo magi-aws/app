@@ -24,6 +24,7 @@ test('the default app exports the verified source from a separate HTTP engine wi
     await page.goto(fixture.baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Tạo S3 private ở Tokyo, bật versioning.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor({ timeout: 90_000 });
     await page.getByRole('button', { name: 'IaC', exact: true }).click();
     const source = await page.getByRole('region', { name: 'Terraform source' }).locator('pre code').textContent();

@@ -54,14 +54,16 @@ class AssistantTests(unittest.TestCase):
                         self.assertIsNone(run)
                         self.assertEqual(expected, state['messages'][-1]['question']['id'])
                         continue
-                    question = run['question_set']['questions'][0]['id']
+                    self.assertIsNone(run)
+                    question = state['intake']['readiness']['question']['id']
                     if expected in ('server', 'storage'):
                         self.assertEqual('region', question)
                         state = self.send(state, 'Tokyo')
                         if expected == 'storage':
                             self.assertEqual('SUCCEEDED', state['run']['status'])
                         else:
-                            self.assertEqual('WAITING_FOR_INPUT', state['run']['status'])
+                            self.assertIsNone(state['run'])
+                            self.assertEqual('ec2_access', state['intake']['readiness']['question']['id'])
                     else:
                         self.assertEqual(expected, question)
 
@@ -82,7 +84,7 @@ class AssistantTests(unittest.TestCase):
         for text in ['Chỗ lưu hồ sơ khách hàng, chỉ nhân viên xem được, lỡ xóa thì phải lấy lại được',
                      'Store customer records, staff only, recover accidentally deleted files']:
             state = self.settle(self.service.create({'text': text}))
-            self.assertEqual('region', state['run']['question_set']['questions'][0]['id'])
+            self.assertEqual('region', state['intake']['readiness']['question']['id'])
             state = self.send(state, 'Tokyo')
             self.assertEqual('SUCCEEDED', state['run']['status'])
             self.assertTrue(state['run']['requirements']['spec']['versioning'])
@@ -119,6 +121,9 @@ class AssistantTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def settle(self, state):
+        if state.get('card'):
+            state = self.service.message(state['conversation_id'], {
+                'text': 'create the code', 'context': [], 'expected_version': state['card']['revision']})
         for _ in range(100):
             state = self.service.get(state['conversation_id'])
             if not state['run'] or state['run']['status'] in ('SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'):
@@ -204,7 +209,7 @@ class AssistantTests(unittest.TestCase):
                 self.assertEqual('UNSUPPORTED_REQUIREMENT', reply['error']['code'])
                 self.assertIn(fragment, reply['error']['message'])
         self.tools.delegate = Mock(side_effect=RequestError(503, 'ENGINE_UNAVAILABLE', 'upstream'))
-        state = self.service.create({'text': 'Tao S3 private'})
+        state = self.settle(self.service.create({'text': 'Tao S3 private o Tokyo'}))
         self.assertIn('chưa khả dụng', state['messages'][-1]['error']['message'])
 
     def test_advice_never_calls_the_terraform_subsystem(self):
@@ -217,15 +222,15 @@ class AssistantTests(unittest.TestCase):
 
     def test_clarification_advice_preserves_pending_question_and_resumes(self):
         state = self.settle(self.service.create({'text': 'Tạo S3 private.'}, 's3'))
-        run_id = state['run']['run_id']
-        questions = state['run']['question_set']
+        self.assertIsNone(state['run'])
+        questions = state['intake']['readiness']['question']
         state = self.send(state, 'AWS region là gì?')
         self.assertEqual('advise', state['routes'][-1]['action'])
-        self.assertEqual(questions, state['run']['question_set'])
-        self.assertEqual([], self.runs.store.get(run_id)['answers'])
+        self.assertEqual(questions, state['intake']['readiness']['question'])
+        self.assertEqual([], self.service.repository.get(state['conversation_id'])['draft']['answers'])
         state = self.send(state, 'Singapore')
-        self.assertEqual('answer', state['routes'][-1]['action'])
-        self.assertEqual(run_id, state['run']['run_id'])
+        self.assertEqual('generate', state['routes'][-1]['action'])
+        self.assertEqual([state['run']['run_id']], state['run_ids'])
         self.assertEqual('SUCCEEDED', state['run']['status'])
         self.assertEqual(1, sum(m.get('kind') == 'result' for m in state['messages']))
 
@@ -355,8 +360,8 @@ class AssistantTests(unittest.TestCase):
         self.service.router = IntentRouter(model)
         original = 'gio toi muon co 1 cai server de chay cai website cua toi'
         state = self.settle(self.service.create({'text': original}))
-        self.assertEqual(original, self.runs.store.get(state['run']['run_id'])['text'])
-        self.assertEqual('website_application', state['run']['question_set']['questions'][0]['id'])
+        self.assertEqual(original, self.service.repository.get(state['conversation_id'])['draft']['text'])
+        self.assertEqual('website_application', state['intake']['readiness']['question']['id'])
 
     def test_website_and_file_storage_requests_choose_different_profiles(self):
         for text in ('Tôi muốn làm web bán hàng', 'Làm website', 'Tạo blog', 'I want a web shop',
@@ -366,7 +371,7 @@ class AssistantTests(unittest.TestCase):
                 state = self.settle(self.service.create({'text': text}))
                 question = state['messages'][-1]['question']['id']
                 if 'tệp' in text or 'files' in text:
-                    self.assertEqual('region', state['run']['question_set']['questions'][0]['id'])
+                    self.assertEqual('region', state['intake']['readiness']['question']['id'])
                     self.assertEqual('region', question)
                 else:
                     self.assertEqual('website_need', question)

@@ -44,7 +44,7 @@ test('a full enterprise goal pasted into a pending answer is preserved, kept out
     await input.fill(request);assert.equal(await input.inputValue(),request);
     const sent=page.waitForResponse(response=>response.url().includes('/messages')&&response.request().method()==='POST');
     await page.getByRole('button',{name:'Send',exact:true}).click();
-    const value=await(await sent).json();assert.equal(value.brief.objective,request);assert.equal(value.run.status,'WAITING_FOR_INPUT');
+    const value=await(await sent).json();assert.equal(value.brief.objective,request);assert.equal(value.run,null);assert.equal(value.intake.readiness.status,'CAPABILITY_GAP');
     assert.deepEqual(value.brief.regions,['ap-southeast-1','eu-central-1']);
     await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button',{name:'Conversation context',exact:true}).click();

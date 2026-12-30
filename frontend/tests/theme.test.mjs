@@ -78,6 +78,7 @@ test('starter actions provide hover and press feedback while preserving an edita
   const page=await fixture.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   try {
     await page.goto(fixture.baseURL);
+    await page.getByRole('button', { name: "Skip, I'll type" }).click();
     const starter=page.getByRole('button',{name:'Private S3 storage Configure a private, versioned bucket.'});
     await starter.waitFor();
     assert.equal(await page.locator('body').evaluate(element=>getComputedStyle(element).fontFamily.includes('Inter')),true);

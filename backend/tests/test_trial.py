@@ -6,6 +6,7 @@ import tempfile
 import time
 import shutil
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import patch
 import zipfile
 
@@ -153,6 +154,8 @@ class TrialTests(unittest.TestCase):
             client.headers['Authorization'] = 'Bearer ' + user
             result = client.post('/api/v1/conversations', json={'text': 'Create a private S3 bucket in Tokyo.'}).json()
             path = '/api/v1/conversations/' + result['conversation_id']
+            if result.get('card'):
+                self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
             for _ in range(100):
                 result = client.get(path).json()
                 if result['run']['status'] == 'SUCCEEDED':
@@ -181,6 +184,8 @@ class TrialTests(unittest.TestCase):
                 result = client.post('/api/v1/conversations', json={
                     'text': 'Create a private S3 bucket named ' + payload + ' in Tokyo.'}).json()
                 path = '/api/v1/conversations/' + result['conversation_id']
+                if result.get('card'):
+                    self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
                 for _ in range(100):
                     result = client.get(path).json()
                     run = result['run']
@@ -201,6 +206,8 @@ class TrialTests(unittest.TestCase):
         client.headers['Authorization'] = 'Bearer bob'
         result = client.post('/api/v1/conversations', json={'text': 'Create a private S3 bucket in Tokyo.'}).json()
         path = '/api/v1/conversations/' + result['conversation_id']
+        if result.get('card'):
+            self.assertEqual(200, client.post(path + '/messages', json=confirmation(result)).status_code)
         for _ in range(100):
             if client.get(path).json()['run']['status'] == 'SUCCEEDED':
                 break
@@ -217,8 +224,10 @@ class TrialTests(unittest.TestCase):
         client = self.client
         client.headers['Authorization'] = 'Bearer bob'
         for value in ['Tokyo ${file("x")} %{ if true }', 'Tokyo\n--- !Sub {{name}}', 'http://169.254.169.254/']:
-            result = client.post('/api/v1/conversations', json={'text': 'Create a private S3 bucket.'}).json()
-            path = '/api/v1/runs/' + result['run']['run_id']
+            # The old answer endpoint still serves runs started before the upgrade.
+            accepted = self.app.state.engine.create_run({'text': 'Create a private S3 bucket.'})
+            self.seed(accepted['run_id'])
+            path = '/api/v1/runs/' + accepted['run_id']
             def wait():
                 for _ in range(100):
                     run = client.get(path).json()

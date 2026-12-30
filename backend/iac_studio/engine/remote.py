@@ -117,6 +117,9 @@ class HttpEngine:
     def delete_run(self, identifier):
         return self._request('DELETE', f'/internal/runs/{identifier}')
 
+    def prepare_design(self, body):
+        return self._request("POST", "/api/v1/designs", body)
+
     def create_run(self, body, key=None):
         return self._request('POST', '/api/v1/runs', body, key)
 

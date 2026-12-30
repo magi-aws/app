@@ -103,6 +103,7 @@ test('larger chat type is readable, and the admin app lists the activity without
     assert.equal(await page.locator('.result, .mobile-panels').count(), 0);
     await composer.fill('Create a private S3 bucket in Tokyo.');
     await composer.press('Enter');
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
     await page.getByRole('navigation', { name: 'Main panels' }).getByRole('button', { name: 'Results', exact: true }).click();
     await noOverflow(page);
@@ -175,7 +176,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
     const page = await fixture.browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     try {
       await page.goto(fixture.baseURL);
-      const welcome = page.getByRole('heading', { name: 'What would you like to build?', exact: true });
+      const welcome = page.getByRole('heading', { name: 'What would you like to put online?', exact: true });
       await welcome.waitFor();
       const log = await page.getByRole('log', { name: 'Conversation' }).boundingBox();
       const heading = await welcome.boundingBox();
@@ -193,6 +194,7 @@ test('welcome and composer stay usable on desktop, phones and short viewports', 
       if (width <= 850) {
         await composer.fill('Create a private S3 bucket in Tokyo.');
         await composer.press('Enter');
+        await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
         await page.locator('.result[data-status=SUCCEEDED]').waitFor({ state: 'attached' });
         await composer.fill('My unfinished message');
         const panels = page.getByRole('navigation', { name: 'Main panels' });
@@ -324,6 +326,7 @@ test('desktop density leaves room for the diagram and inspector', async t => {
 
   await page.locator('#message').fill('Create a private S3 bucket in Tokyo.');
   await page.locator('.send-button').click();
+  await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
   const bucket = page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true });
   await bucket.waitFor();
   await page.locator('.assistant-turn .message-body').first().waitFor();

@@ -63,6 +63,10 @@ def call(base, path, body=None, *, token='app-test-token', key=None, raw=False):
         return response.status, payload if raw else json.loads(payload)
 
 
+def confirmation(state):
+    return dict(text='create the code', context=[], expected_version=state['card']['revision'])
+
+
 class EngineIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -92,6 +96,7 @@ class EngineIntegrationTests(unittest.TestCase):
             remote.create_run = Mock(side_effect=lose_response)
             app = create_web_app(self.root / 'receipt-app.sqlite', None, engine=remote)
             state = app.state.assistant.create({'text': 'Create a private S3 bucket in Tokyo.'})
+            state = app.state.assistant.message(state['conversation_id'], confirmation(state))
             self.assertTrue(state['action_receipt']['recovered'])
             self.assertEqual(1, remote.create_run.call_count)
             stored = app.state.assistant.repository.get(state['conversation_id'])['action_receipt']
@@ -104,6 +109,8 @@ class EngineIntegrationTests(unittest.TestCase):
             self.assertEqual('COMMAND_NOT_FOUND', error.exception.code)
 
     def settle(self, base, value):
+        if value.get('card'):
+            return self.message(base, value, 'create the code')
         for _ in range(100):
             status, value = call(base, '/api/v1/conversations/' + value['conversation_id'])
             self.assertEqual(200, status)
@@ -175,16 +182,17 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
                 status, value = call(base, '/api/v1/conversations', body, key='create')
                 self.assertEqual(200, status)
                 value = self.settle(base, value)
-                run_id = value['run']['run_id']
-                self.assertEqual('WAITING_FOR_INPUT', value['run']['status'])
+                self.assertIsNone(value['run'])
+                self.assertEqual('NEEDS_INPUT', value['intake']['readiness']['status'])
                 _, replay = call(base, '/api/v1/conversations', body, key='create')
                 self.assertEqual(value['conversation_id'], replay['conversation_id'])
-                self.assertEqual([run_id], replay['run_ids'])
+                self.assertEqual([], replay['run_ids'])
                 value = self.message(base, value, 'AWS region là gì?')
-                self.assertEqual('WAITING_FOR_INPUT', value['run']['status'])
+                self.assertEqual('NEEDS_INPUT', value['intake']['readiness']['status'])
                 value = self.message(base, value, 'Singapore')
                 self.assertEqual('SUCCEEDED', value['run']['status'])
-                self.assertEqual(run_id, value['run']['run_id'])
+                run_id = value['run']['run_id']
+                self.assertEqual([run_id], value['run_ids'])
                 self.assertTrue(all(url.startswith('/api/v1/') for url in value['run']['artifacts'].values()))
                 status, detail = call(base, f'/api/v1/runs/{run_id}/resources/aws_s3_bucket.app')
                 self.assertEqual(200, status)

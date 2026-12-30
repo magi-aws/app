@@ -1,3 +1,4 @@
+import { DesignCard, StartSurvey } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
 import { ThemePicker } from './theme';
@@ -66,6 +67,8 @@ function AssistantWorkspace() {
   const legacy = useRun(entry?.kind !== 'conversation' ? history.active : null);
   const assistant = useConversation(entry?.kind === 'conversation' ? history.active : null);
   const conversation = assistant.conversation;
+  const [skipped, setSkipped] = useState(false);
+  const survey = conversation?.intake?.steps?.survey;
   const snapshot = conversation?.run ?? (entry?.kind !== 'conversation' ? legacy.snapshot : null);
   const error = entry?.kind === 'conversation' ? assistant.error : legacy.error;
   const loadProblem = entry?.kind === 'conversation' ? assistant.problem : legacy.problem;
@@ -171,6 +174,7 @@ function AssistantWorkspace() {
 
   function selectRun(id: string | null) {
     showConversation();
+    setSkipped(false);
     setMessage('');
     setProposal(undefined);
     pending.current = null;
@@ -335,12 +339,18 @@ function AssistantWorkspace() {
           <section className="assistant" aria-labelledby="assistant-title">
             <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{t("Assistant")}</h2>
             <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
-              {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
+              {!entry && !outgoingVisible && !skipped && <StartSurvey initial send={send}
+                skip={() => { setSkipped(true); document.getElementById('message')?.focus(); }} />}
+              {!entry && !outgoingVisible && skipped && <Welcome disabled={busy} onChoose={(text) => {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
               {turns.map((turn, index) => <Turn key={index} message={turn}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
+              {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
+                card={conversation.card} survey={survey} send={send} cloud={cloud} choose={choose} />}
+              {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey}
+                send={send} skip={() => void send(language === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
               {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
@@ -364,7 +374,7 @@ function AssistantWorkspace() {
             </div>}
             {error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
             <Composer key={draftKey} onSend={send}
-              waiting={!!questionSet} followUp={followUp} busy={busy} processing={processing || !!error}
+              waiting={!!questionId} followUp={followUp} busy={busy} processing={processing || !!error}
               unavailable={!connection.available} text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
               attachments={attachments} onRemove={(index) => updateDraft((current) => ({
                 ...current, attachments: current.attachments.filter((_, position) => position !== index),

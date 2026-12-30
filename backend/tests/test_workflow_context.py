@@ -77,9 +77,10 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual("advise", state["routes"][-1]["action"])
 
     def test_enterprise_restatement_is_not_an_answer_to_a_pending_small_task(self):
-        state = self.settle(
-            self.service.create({"text": "Create a private S3 bucket."})
-        )
+        # Adopt an existing pre-upgrade run that is already waiting for input.
+        run = self.runs.create({"text": "Create a private S3 bucket."}, None)
+        saved, _ = self.service.repository.create({}, None, dict(active_run_id=run['run_id'], runs=[run['run_id']]))
+        state = self.settle(saved)
         run_id = state["run"]["run_id"]
         questions = state["run"]["question_set"]
         state = self.send(state, REQUEST)

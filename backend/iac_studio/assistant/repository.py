@@ -287,7 +287,7 @@ class ConversationRepository:
             if accepted['request_sha256'] != receipt['request_sha256']:
                 raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'Generation receipt does not match this request.')
             run_id = accepted['run_id']
-            state.update(active_run_id=run_id, run_cursor=1, pending=None)
+            state.update(active_run_id=run_id, run_cursor=1, pending=None, draft=None)
             if run_id not in state['runs']:
                 state['runs'].append(run_id)
             state['action_receipt'] = {**receipt, 'status': 'accepted', 'run_id': run_id, 'recovered': True}

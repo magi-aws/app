@@ -13,6 +13,7 @@ test('keyboard edits preview before changing the conversation and code history',
     await page.goto(fixture.baseURL);
     await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a private S3 bucket in Tokyo.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     const select = page.getByRole('combobox', { name: 'Select resource' });
     await select.press('End');
@@ -46,6 +47,7 @@ test('attached questions stay in chat, a requested change gets a preview', async
       await page.getByRole('button', { name: 'Send', exact: true }).click();
     };
     await send('Create a private S3 bucket in Tokyo.');
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.frameLocator('.drawio-frame').getByText('Amazon S3', { exact: true }).click();
     for (const text of ['What is versioning?', 'Enable versioning']) {
       await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
@@ -70,6 +72,7 @@ test('unattached chat changes preview the accepted bucket without applying', asy
       await input.press('Enter');
     };
     await send('Create a private S3 bucket in Singapore.');
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     await page.locator('.result[data-status=SUCCEEDED]').waitFor();
     await send('Change to Tokyo');
     const diff = page.locator('.edit-dialog pre');

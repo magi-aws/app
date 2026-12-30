@@ -32,6 +32,7 @@ async function capture(page, name) {
 }
 
 async function result(page, text) {
+  await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
   await page.getByText(text, { exact: false }).last().waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   const summary = page.locator('.choices summary').last();
@@ -106,6 +107,7 @@ test('explicit and default Singapore choices generate identical main.tf', async 
     const { page, options } = await chat(t, 'Create private S3 storage with versioning');
     const source = page.waitForResponse(response => response.url().endsWith('/artifacts/main.tf'));
     await options.getByRole('button', { name: button }).click();
+    await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
     const response = await source;
     assert.ok(response.ok());
     const body = await response.text();
