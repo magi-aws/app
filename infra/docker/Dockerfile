@@ -6,12 +6,18 @@ RUN npm ci --no-audit --no-fund
 COPY app/frontend/ ./
 RUN npm run build
 
+# The public door: nginx serves the pages and forwards /api. The site config is mounted.
+FROM nginx:stable-alpine AS web
+COPY --from=frontend /build/frontend/dist /usr/share/nginx/html/
+COPY --from=frontend /build/frontend/dist-admin /usr/share/nginx/admin/
+EXPOSE 80
+
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY multi-agent-system/ /opt/engine/
 COPY app/backend/ /opt/app/backend/
-RUN pip install --no-cache-dir -r /opt/engine/requirements-costs.txt /opt/engine '/opt/app/backend[postgres,mcp,supabase,observability]'
+RUN pip install --no-cache-dir -r /opt/engine/requirements-costs.txt /opt/engine '/opt/app/backend[postgres,mcp,supabase,cognito,observability]'
 COPY --from=frontend /build/frontend/dist /opt/frontend/
 COPY --from=frontend /build/frontend/dist-admin /opt/frontend-admin/
 COPY app/scripts/ /opt/app/scripts/
