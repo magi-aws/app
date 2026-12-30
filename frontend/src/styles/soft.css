@@ -2,12 +2,9 @@
    Shape and depth live here; layout stays in the files above. */
 
 /* Brand */
-.brand-cloud { fill: #0b0d12; }
-.brand-prompt { stroke: #fff; }
-.brand-spark { fill: #6b4dff; stroke: #6b4dff; }
-[data-theme=dark] .brand-cloud { fill: #fff; }
-[data-theme=dark] .brand-prompt { stroke: #0b0d12; }
-[data-theme=dark] .brand-spark { fill: #a78bfa; stroke: #a78bfa; }
+/* One mark everywhere: dark surfaces get a white tile instead of a recoloured cloud. */
+.brand-cloud { fill: #0b0b0f; }
+[data-theme=dark] .brand-symbol { border-radius: 4px; background: #fff; box-shadow: 0 0 0 3px #fff; }
 .brand .brand-mark, .chat-empty .welcome-mark { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
 .brand strong { font-size: var(--body); font-weight: 700; }
 
