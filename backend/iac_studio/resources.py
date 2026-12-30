@@ -134,6 +134,12 @@ def describe_resource(run: dict, address: str) -> dict:
         links("Route tables", [config["route_table_id"] for config in resources.get("aws_route_table_association", {}).values()
                               if config.get("subnet_id") == target])
         links("EC2 instances", referring("aws_instance", "subnet_id"))
+    elif kind == "aws_autoscaling_group":
+        links("Private subnets", configuration["vpc_zone_identifier"])
+        links("Launch template", [configuration["launch_template"]["id"]])
+        links("Target groups", [arn.replace(".arn}", ".id}") for arn in configuration["target_group_arns"]])
+    elif kind == "aws_launch_template":
+        links("Security groups", configuration["network_interfaces"]["security_groups"])
     elif kind == "aws_instance":
         links("Security groups", configuration.get("vpc_security_group_ids", []))
     elif kind == "aws_security_group":

@@ -35,7 +35,7 @@ def extract(message):
         if code in t or has(pattern) or code == US and re.search(r'\b(?:US|Mỹ|mỹ)\b', message):
             facts['region'] = code
             break
-    if has('never go down|cannot go down|can.t go down|must not go down|must (?:stay up|keep running)|no downtime|24/7|cannot stop|always on|khong (?:duoc|the) (?:ngung|dung|sap|gian doan)|ngung la|khach (?:dang )?(?:cho|doi)|phai chay'):
+    if has('never go down|cannot go down|can.t go down|must not go down|must (?:stay up|stay online|keep running)|no downtime|24/7|cannot stop|always on|khong (?:duoc|the) (?:ngung|dung|sap|gian doan)|ngung la|khach (?:dang )?(?:cho|doi)|phai chay'):
         facts['uptime'] = 'must'
     elif has('can wait|cho sua duoc|sap cung duoc|fix (?:it )?later|downtime is (?:fine|ok)|khong sao|sua sau|ngung duoc'):
         facts['uptime'] = 'ok'
@@ -45,7 +45,8 @@ def extract(message):
         facts['code'] = 'source'
     elif has('not written|no code|khong co code|chua viet|chua co code'):
         facts['code'] = 'none'
-    if has('peaks?|spikes?|sudden|dot bien|(?:tram|chuc) (?:nghin|ngan)|tens of thousands|millions?'):
+    t = re.sub(r'\b(?:without|no|khong(?: can| dung)?) auto[ -]?scaling\b', '', t)
+    if has('auto[ -]?scaling|tu dong them server|peaks?|spikes?|sudden|dot bien|(?:tram|chuc) (?:nghin|ngan)|tens of thousands|millions?'):
         facts['visitors'] = 'large'
     elif has('vai chuc|dozens?|duoi 100|under 100'):
         facts['visitors'] = 'small'
@@ -154,9 +155,13 @@ def estimate(d, vi):
         hourly += r['db'] * (2 if 'database_multi_az' in parts else 1)
         excluded.append('Secrets Manager')
     if 'queue' in parts:
+        excluded.append('điểm kết nối riêng SQS' if vi else 'SQS interface endpoint')
         excluded.append(f"SQS ({r['sqs']} USD/1M)")
     if 'autoscaling' in parts:
-        excluded.append('máy tăng thêm' if vi else 'extra instances')
+        peak = hourly + (6 - d['count']) * rate
+        return ((f"Bình thường khoảng {hourly*730:.0f} USD/tháng, {peak*730:.0f} USD/tháng nếu chạy 6 server cả tháng, chưa gồm " if vi else
+                 f"Normally about {hourly*730:.0f} USD/month, {peak*730:.0f} USD/month with 6 servers all month, excluding ")
+                + ', '.join(excluded))
     return (f"Khoảng {hourly*730:.0f} USD/tháng, chưa gồm " if vi else
             f"About {hourly*730:.0f} USD/month, excluding ") + ', '.join(excluded)
 

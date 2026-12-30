@@ -5,7 +5,9 @@ from hcl2.utils import SerializationOptions
 
 
 PUBLIC_ACCESS_FLAGS = ('block_public_acls', 'block_public_policy', 'ignore_public_acls', 'restrict_public_buckets')
-SINGLE_BLOCKS = {'metadata_options', 'root_block_device', 'rule',
+SINGLE_BLOCKS = {'launch_template', 'network_interfaces', 'block_device_mappings', 'ebs', 'iam_instance_profile',
+                 'instance_refresh', 'preferences', 'target_tracking_configuration', 'predefined_metric_specification',
+                 'metadata_options', 'root_block_device', 'rule',
                  'apply_server_side_encryption_by_default', 'versioning_configuration'}
 
 

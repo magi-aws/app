@@ -114,7 +114,7 @@ export function MonthlyCost({ nameOf, run, menu }: { nameOf: (address: string) =
   }
 
   const groups = [...new Set((cost?.lines ?? []).map(line => line.address))].map(address => ({
-    address, kind: address.startsWith('aws_instance.') ? 'ec2' as const : 's3' as const, lines: cost!.lines.filter(line => line.address === address),
+    address, kind: (address.startsWith('aws_instance.') || address.startsWith('aws_autoscaling_group.')) ? 'ec2' as const : 's3' as const, lines: cost!.lines.filter(line => line.address === address),
   }));
   const unpriced = [...new Set((cost?.lines ?? []).filter(line => line.monthly_cost == null).map(line => t(lineName(line.label))))];
 

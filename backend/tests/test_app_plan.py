@@ -53,6 +53,14 @@ class PlanningTests(unittest.TestCase):
         self.assertFalse(app_plan.starts('EC2 t3.small ở Tokyo', {}))
         self.assertFalse(app_plan.starts('Create a static website in Singapore with AWS WAF.', {}))
 
+    def test_vietnamese_scaling_estimate(self):
+        facts = planning.extract('Web bán hàng dùng Auto Scaling ở Singapore')
+        self.assertEqual('large', facts['visitors'])
+        design, = planning.options(dict(needs=['data'], visitors='large', uptime='ok', region=SG, code='source'))
+        actual = app_plan.supported(design)
+        self.assertIn('autoscaling', actual['components'])
+        self.assertIn('85 USD/tháng, 162 USD/tháng nếu chạy 6 server', planning.estimate(actual, True))
+
     def test_no_badges_or_preselection(self):
         for vi in (True, False):
             for key in app_plan.QUESTIONS:
@@ -118,6 +126,39 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual([], app_plan.grounds(SimpleNamespace(aws_page=lambda key: None), two, True))
         self.assertEqual([], app_plan.grounds(SimpleNamespace(), two, True))
 
+    def test_data_kept_in_vietnam(self):
+        kept = app_plan.kept_in_vietnam
+        self.assertTrue(kept('Web bán hàng. Dữ liệu phải nằm tại Việt Nam'))
+        self.assertTrue(kept('Customer data must stay in Vietnam'))
+        self.assertFalse(kept('Web bán hàng cho khách ở Việt Nam, lưu dữ liệu đơn hàng'))
+        self.assertFalse(kept('Khách phải đăng nhập. Shop ở Việt Nam, có dữ liệu đơn hàng'))
+        state = self.service.create(dict(text='An online shop, customer data must stay in Vietnam, downtime is fine'))
+        state = self.service.message(state['conversation_id'], dict(text='Continue', context=[], expected_version=state['version'],
+            answers=[dict(field='plan', ids=['0'], custom='', chosen_by_magi=False)]))
+        self.assertIn('AWS has no Region in Vietnam, so this design uses Singapore', state['card']['notice'])
+
+    def test_scaling_cards(self):
+        for need, titles, low, high in [
+            ('downtime is fine', ['One server, lowest cost', 'Two servers for fewer interruptions'], 1, 1),
+            ('must stay online', ['Two servers for fewer interruptions'], 2, 2),
+            ('auto scaling, downtime is fine', ['Adds servers when it gets busy'], 2, 6),
+        ]:
+            with self.subTest(need=need):
+                state = self.service.create(dict(text='An online shop in the US, ' + need))
+                cards = state['intake']['readiness']['question']['fields'][0]['options']
+                self.assertEqual(titles, [card['label'] for card in cards])
+                self.assertTrue(cards[0]['recommended'])
+                if high == 6:
+                    self.assertIn('67 USD/month', cards[0]['description'])
+                    self.assertIn('128 USD/month', cards[0]['description'])
+                state = self.service.message(state['conversation_id'], dict(text='Continue', context=[],
+                    expected_version=state['version'], answers=[dict(field='plan', ids=['0'], custom='', chosen_by_magi=False)]))
+                self.assertEqual(1, state['card']['notice'].count('Keep files and data off the server'))
+                run = self.settle(state)['run']
+                self.assertEqual('SUCCEEDED', run['status'])
+                server, = [r for r in run['requirements']['blueprint']['resources'] if r['type']=='ec2.instance']
+                self.assertEqual(dict(min_size=low, max_size=high), server['properties']['scaling'])
+
     def test_generation_and_reload(self):
         state = self.service.create(dict(text='An app to upload photos for 15 staff in Tokyo'))
         def answer(state, **values):
@@ -139,7 +180,8 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual('SUCCEEDED', state['run']['status'])
         resources = state['run']['requirements']['blueprint']['resources']
         self.assertTrue(next(r for r in resources if r['type']=='rds.instance')['properties']['multi_az'])
-        self.assertEqual(2, sum(r['type']=='ec2.instance' for r in resources))
+        server, = [r for r in resources if r['type']=='ec2.instance']
+        self.assertEqual(dict(min_size=2, max_size=2), server['properties']['scaling'])
         self.assertLessEqual({'s3.bucket','sqs.queue'}, {r['type'] for r in resources})
         chip = state['suggestions'][0]
         self.assertIn('chat.https', state['routes'][-1]['scores']['chips'])

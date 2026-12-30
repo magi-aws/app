@@ -50,7 +50,7 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     assert.match(await page.locator('.design-card').innerText(), /RDS.*USD.*HTTPS/s);
     const saved = await page.locator('.chat-log').innerText();
     assert.doesNotMatch(saved, /lưu ý thêm|Anything else/);
-    assert.equal(saved.split(vi ? 'Nếu khách không đặt hàng' : 'Could your shop').length, 2);
+    assert.equal(saved.split(vi ? 'Khi server bị lỗi' : 'If a server fails').length, 2);
     assert.match(saved, /Mình đoán|My guess/);
     await capture('summary');
     await page.locator('.design-card .delegate').first().click();

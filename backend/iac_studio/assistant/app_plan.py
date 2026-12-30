@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 
 from . import design, kinds, request_plan
-from .brief import NEW_SCOPE, capabilities
+from .brief import NEW_SCOPE, REGIONS, capabilities
 from .choices import default_command
 from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
 from .text import answer_key, normal
@@ -51,6 +51,14 @@ def describes(text):
         r'cat (?:file|tep)|kho (?:file|tep|luu)|files? (?:storage|store)|store (?:my )?files|bucket|terraform|cloudformation|api|node ?\.?js|database)\b', t)
 
 
+def kept_in_vietnam(text):
+    """Their data must stay in Vietnam, where AWS has no Region."""
+    t = normal(text)
+    data, place = r'\b(?:du lieu|data)\b', r'\bviet ?nam\b'
+    must = r'\b(?:phai|bat buoc|chi (?:duoc )?(?:luu|dat|nam)|khong (?:duoc )?(?:ra|dua ra|luu ngoai)|must|has to|have to|only|cannot leave|stays?)\b'
+    return any(re.search(data, s) and re.search(place, s) and re.search(must, s) for s in re.split(r'[.;\n]', t))
+
+
 def technical(text):
     """Technical requests and explicit capability gaps have their own handlers."""
     t = normal(text)
@@ -74,6 +82,8 @@ def starts(text, form, previous=None, first=False, opening=True):
         return True
     if technical(text):
         return False
+    if re.search(r'\bauto[ -]?scaling\b(?! \d)', t) and not re.search(r'\b(?:without|no|khong(?: can| dung)?) auto', t):
+        return True
     if (opening and kinds.matches(text)) or (first and describes(text)):
         return True
     known = extract(text)
@@ -153,7 +163,7 @@ def grounds(engine, d, vi):
 def supported(d):
     if not d['count']:
         return d
-    parts = set(d['components']) - {'container', 'autoscaling', 'https'}
+    parts = set(d['components']) - {'container', 'https'}
     size = {'small': 't3.micro', 'medium': 't3.small'}.get(d['size'], d['size'])
     return {**d, 'size': size, 'components': sorted(parts | {'server', 'load_balancer'})}
 
@@ -220,7 +230,7 @@ def prepare(engine, text, form, draft, brief, messages, plan):
                     selected = item['value']
     t = normal(original)
     if not form and 'visitors' not in draft.get('app', {}) and re.search(r'\b(?:peaks?|spikes?|sudden|dot bien)\b', t) and not re.search(
-            r'\d|\b(?:tram|nghin|ngan|hundreds?|thousands?|millions?)\b', t):
+            r'\d|\b(?:auto[ -]?scaling|tram|nghin|ngan|hundreds?|thousands?|millions?)\b', t):
         facts.pop('visitors', None)
     defaults = {**DEFAULT, 'region': SG if vi else US, 'code': 'source'}
     implied = {v for key in keys for v in kinds.KINDS[key].needs.split()}
@@ -332,10 +342,10 @@ def prepare(engine, text, form, draft, brief, messages, plan):
     plans = options(f)
     if not plans[0]['count']:
         why = 'Trang chỉ để xem nên không cần máy chạy cả ngày.' if vi else 'Read-only pages need no always-on server.'
+    elif f['visitors'] == 'large':
+        why = 'AWS tự thêm server khi tải tăng.' if vi else 'AWS adds servers as demand rises.'
     elif f['uptime'] == 'must':
         why = 'Hai máy ở hai nơi giúp khách dùng tiếp khi một máy hỏng.' if vi else 'You need the app to stay online, so I suggest two servers in separate zones.'
-    elif f['visitors'] == 'large':
-        why = 'Hai máy chia tải khi khách tăng đột biến.' if vi else 'Two servers share traffic during peaks.'
     else:
         why = 'Bắt đầu với một máy để giảm chi phí.' if vi else 'Start with one server to keep costs down.'
     warning = ('Bản này chưa có HTTPS, chỉ dùng để thử, đừng nhập dữ liệu thật.' if vi else
@@ -345,12 +355,17 @@ def prepare(engine, text, form, draft, brief, messages, plan):
         cards = []
         for n,d in enumerate(plans):
             actual = supported(d)
-            if d['count'] == 2:
-                title = 'Hai máy dự phòng cho nhau, ít bị ngưng hơn' if vi else 'Two servers for fewer interruptions'
+            if 'autoscaling' in d['components']:
+                title = 'Tự thêm server khi đông khách' if vi else 'Adds servers when it gets busy'
+                trade = ('Bình thường 2 server, lúc đông tăng tới 6. Server mới cần vài phút để chạy.' if vi else
+                         'Normally 2 servers, up to 6 when busy. New ones need a few minutes to start.')
+            elif d['count'] == 2:
+                title = 'Hai server, ít bị ngưng hơn' if vi else 'Two servers for fewer interruptions'
                 trade = 'Một máy hỏng thì máy kia vẫn phục vụ khách.' if vi else 'If one fails, the other keeps serving visitors.'
             else:
                 title = 'Một server, tiết kiệm nhất' if vi else 'One server, lowest cost'
-                trade = 'Máy hỏng thì phải chờ sửa.' if vi else 'If it fails, everyone waits for repairs.'
+                trade = ('Server hỏng thì AWS tự tạo server mới, web ngưng vài phút.' if vi else
+                         'If it fails, AWS starts a new one. Expect a few minutes offline.')
             cards.append(dict(value=str(n), label=title, recommended=n==0,
                               description='\n'.join([trade, estimate(actual,vi), describe(actual)])))
         return ask([dict(id='plan', intro=intro if not draft else '', prompt='Chọn phương án' if vi else 'Choose a design',
@@ -364,6 +379,8 @@ def prepare(engine, text, form, draft, brief, messages, plan):
     else:
         size = supported(d)['size']
         task = f"{d['count']} private EC2 {size} public ALB 2 zones {region}"
+        maximum = 6 if 'autoscaling' in parts else d['count']
+        task += f" auto scaling {d['count']} to {maximum}"
         if 'database' in parts:
             task += ' RDS PostgreSQL'
         if 'database_multi_az' in parts:
@@ -390,8 +407,10 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             if 'container' in parts:
                 result['notice'] += ('\nBản này dùng EC2, chưa chạy container.' if vi else
                                      '\nThis version uses EC2 and does not run your container.')
-            if 'autoscaling' in parts:
-                result['notice'] += ('\nChưa có Auto Scaling.' if vi else '\nAuto Scaling is not included.')
+            result['notice'] += ('\nĐừng lưu tệp và dữ liệu trên server. Hãy lưu tệp ở S3 và dữ liệu ở RDS.' if vi else
+                                 '\nKeep files and data off the server. Use S3 for files and RDS for data.')
+            result['notice'] += ('\nCần cài app sẵn trong AMI hoặc user data để server mới chạy được ngay.' if vi else
+                                 '\nBake the app into the AMI or user data so new servers can run it.')
             result['spec']['resources'] = [describe(actual), 'HTTP']
         result['notice'] += ('\nMã hóa khi lưu, không mở SSH, kho và dữ liệu riêng tư.' if vi else '\nEncrypted storage, no SSH, private buckets and databases.')
         if selected == '1':
@@ -399,6 +418,10 @@ def prepare(engine, text, form, draft, brief, messages, plan):
         editor = [choice(k, True) for k in DOMAINS if d['count'] or k in ('needs','region')]
         result.update(editor=editor, planner=planner)
         summary = [intro]
+        if kept_in_vietnam(original):
+            place = REGIONS.get(d['region'], d['region'])
+            summary.append(f'AWS chưa có Region ở Việt Nam nên bản này đặt ở {place}. Hãy hỏi lại nơi yêu cầu giữ dữ liệu trong nước.' if vi else
+                           f'AWS has no Region in Vietnam, so this design uses {place}. Check with whoever requires the data to stay there.')
         for q in editor:
             if q['id'] in ('visitors', 'region', 'needs'):
                 continue

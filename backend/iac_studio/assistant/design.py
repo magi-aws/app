@@ -198,7 +198,7 @@ def prepare_network(engine, text, draft, brief, messages):
         reply = result['unsupported']
         # Keep the engine's narrower offer, and name unsupported integrations explicitly.
         gaps = [name for name in ('Redis', 'API Gateway', 'Lambda', 'Cognito', 'DynamoDB', 'peering', 'ECS', 'Fargate',
-                                  'ECR', 'Auto Scaling', 'SageMaker', 'CloudWatch')
+                                  'ECR', 'SageMaker', 'CloudWatch')
                 if re.search(r'\b' + name + r'\b', text, re.I)]
         if 'CloudFront' in text and '/api/' in text:
             gaps.append('CloudFront /api/* → EC2')
@@ -234,6 +234,9 @@ def prepare_network(engine, text, draft, brief, messages):
         services.append(f'{nat} × NAT gateway')
     if servers:
         vm = kinds['ec2.instance']
+        if scaling := vm.get('scaling'):
+            servers = scaling['min_size']
+            services.append(f"Auto Scaling ({servers}–{scaling['max_size']})")
         size = vm.get('instance_type', 't3.micro')
         if disk := vm.get('root_block_device'):
             size += f", {disk['volume_size']} GiB"
