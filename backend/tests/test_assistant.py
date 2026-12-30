@@ -29,7 +29,7 @@ class AssistantTests(unittest.TestCase):
             'website_need': ['I need a company website in Tokyo', 'Mình muốn có một trang web', 'Giúp mình làm web bán hàng',
                                     'Tôi cần một website', 'Mình cần website cho cửa hàng',
                                     'Giúp mình một website ở Tokyo', 'I need a website for my bakery',
-                                    'We need a blog', 'Help me host a website', 'I need a landing page'],
+                                    'We need a blog', 'Help me host a website'],
             'server': ['Tôi cần một máy chủ', 'Giúp mình một máy chủ riêng', 'Mình muốn có server',
                        'I need a server', 'We need a private server', 'Help me get a server'],
             'storage': ['Tôi cần chỗ lưu tệp', 'Mình muốn có một kho file', 'Giúp mình lưu trữ ảnh',
@@ -367,9 +367,30 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(original, self.service.repository.get(state['conversation_id'])['draft']['text'])
         self.assertEqual('website_application', state['intake']['readiness']['question']['id'])
 
+    def test_read_only_sites_reach_the_card_and_answer_as_public_sites(self):
+        for text in ('Build a landing page in Tokyo', 'mình muốn làm web giới thiệu quán cà phê ở Sài Gòn',
+                     'minh muon lam web gioi thieu quan ca phe o Sai Gon', 'Create a static website in Singapore, no EC2.'):
+            with self.subTest(text=text):
+                state = self.service.create({'text': text})
+                self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
+                self.assertIsNone(state['run'])
+        tokyo = self.service.create({'text': 'Build a landing page in Tokyo'})
+        self.service.message(tokyo['conversation_id'], dict(text='visitors only read', context=[], expected_version=tokyo['version']))
+        tokyo = self.service.get(tokyo['conversation_id'])
+        self.assertIn('Tokyo', tokyo['card']['region'])
+        self.assertIn('kept this design', tokyo['messages'][-1]['text'])
+        state = self.settle(state)
+        self.assertEqual('SUCCEEDED', state['run']['status'])
+        self.assertIn('upload', [row['id'] for row in state['suggestions']])
+        for text, expected in [('Who can see my files?', 'Anyone with the address'), ('Does the site have HTTPS?', 'Yes'),
+                               ('How do I upload my site?', 'README'), ('Can I use my own domain?', 'does not include'),
+                               ('How much per month?', 'data sent to visitors')]:
+            state = self.send(state, text)
+            self.assertIn(expected, state['messages'][-1]['text'])
+
     def test_website_and_file_storage_requests_choose_different_profiles(self):
         for text in ('Tôi muốn làm web bán hàng', 'Làm website', 'Tạo blog', 'I want a web shop',
-                     'Build a landing page', 'Make a blog', 'Tôi muốn lưu tệp cho website',
+                     'Make a blog', 'Tôi muốn lưu tệp cho website',
                      'I want to store files', 'Create storage to store files for my blog'):
             with self.subTest(text=text):
                 state = self.settle(self.service.create({'text': text}))

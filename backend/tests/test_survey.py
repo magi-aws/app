@@ -68,8 +68,9 @@ class SurveyTests(unittest.TestCase):
                 self.assertIn('chưa có mẫu', state['messages'][-1]['text'])
                 self.assertIsNone(state['card'])
         state = self.chat('Trang giới thiệu (quán, công ty, cá nhân)', 'Xem thông tin rồi đi', 'Việt Nam, Đông Nam Á')
-        self.assertIn('CloudFront', state['messages'][-1]['text'])
-        self.assertIsNone(state['card'])
+        self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
+        self.assertIn('Singapore', state['card']['region'])
+        self.assertFalse(state['card']['cloudformation'])
 
     def test_idea_skip_and_typed_details(self):
         self.assertEqual('idea', self.chat('Mới có ý tưởng thôi')['intake']['steps']['survey']['next'])
@@ -85,7 +86,8 @@ class SurveyTests(unittest.TestCase):
         self.assertIn('recovery', state['card']['notice'])
         state = self.chat('An information site for a cafe, business or myself',
                           'Read the information and leave', 'Japan')
-        self.assertIn('no template', state['messages'][-1]['text'])
+        self.assertIn('Amazon CloudFront', state['card']['services'])
+        self.assertIn('ap-northeast-1', state['card']['region'])
 
     def test_other_region_and_changes(self):
         state = self.chat('Chỗ cất file', 'Chỉ mình tôi', 'Không được phép mất', 'Nơi khác')
@@ -95,7 +97,7 @@ class SurveyTests(unittest.TestCase):
         self.assertIn('us-west-2', state['card']['region'])
         self.assertIn('Giữ bản cũ', state['card']['settings'])
         state = self.message(state, 'giờ muốn trang web chỉ xem')
-        self.assertIsNone(state['card'])
+        self.assertIn('Amazon CloudFront', state['card']['services'])
         self.assertEqual('static', state['intake']['steps']['choice']['id'])
         self.assertEqual(0, self.count())
 

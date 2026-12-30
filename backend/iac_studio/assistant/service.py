@@ -390,7 +390,7 @@ class AssistantService:
                     schema = self.tools.engine.edit_run(run["run_id"], {"action": "schema"})
                     proposal = component_proposal(getattr(self.router, "model", None), body["text"],
                         {**context, "conversation": state["messages"]}, schema["fields"], reasons)
-                if draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|ừ|được|tiếp đi)[.! ]*', body['text'], re.I):
+                if draft.get('design') and re.fullmatch(r'(?:ok(?:ay)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                     changes['draft'] = draft
                     record['missing'] = []
                     replies = [self._reply('Chọn định dạng rồi bấm Tạo code nhé.' if brief['language'] == 'vi'
@@ -516,6 +516,12 @@ class AssistantService:
                         card = readiness.get('question')
                         if card:
                             replies[0].update(kind='question', question=card)
+                new = changes.get('draft') or {}
+                if not replies and draft.get('design') and new.get('spec') == draft.get('spec') and not form:
+                    # The person must never be left without an answer.
+                    replies = [self._reply('Mình giữ nguyên thiết kế này. Muốn đổi gì thì bạn nói cụ thể, hoặc bấm Tạo code.'
+                                           if brief['language'] == 'vi' else
+                                           'I kept this design. Tell me what to change, or press Create the code.')]
         except (RequestError, AgentError) as error:
             route["error_code"] = error.code
             replies = [

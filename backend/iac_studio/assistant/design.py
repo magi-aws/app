@@ -39,6 +39,9 @@ def card(draft, version, vi):
         settings = settings[:2] + ['Chặn truy cập công khai' if vi else 'Public access blocked',
                                   ('Giữ bản cũ' if vi else 'Keep previous versions') if spec['versioning']
                                   else ('Không giữ bản cũ' if vi else 'No previous versions')]
+    if spec.get('default_page'):
+        services.insert(0, 'Amazon CloudFront')
+        settings.extend(['HTTPS', spec['default_page']])
     region = spec['region']
     return dict(revision=version, services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
@@ -93,6 +96,11 @@ def prepare(engine, draft, brief, messages, topic=None):
     if not record['choice']['id']:
         reason = 'Theo cấu hình bạn đã chọn.' if vi else 'Based on the settings you chose.'
     warning = notice(record.get('survey', {}), vi)
+    if result['spec'].get('default_page'):
+        reason = ('Khách chỉ xem nên không cần máy chủ chạy suốt ngày.' if vi else
+                  'A read-only site needs no always-on server.')
+        warning = ('Mẫu này chỉ có Terraform. Chưa hỗ trợ CloudFormation.' if vi else
+                   'Terraform only. CloudFormation is unavailable for this template.')
     if 'delivery' in result['spec']:
         warning += (' Cần đo tải thực tế để chọn cỡ máy.' if vi else ' Test actual traffic before relying on this size.')
     return dict(text=draft['text'], answers=result['design']['answers'], reason=reason, notice=warning, **result), []

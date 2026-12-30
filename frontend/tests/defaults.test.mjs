@@ -130,7 +130,7 @@ test('explicit and default Singapore choices generate identical main.tf', async 
   assert.equal(files[0], files[1]);
 });
 
-test('visitor need has no default and read-only hosting explains the generation limit', async t => {
+test('visitor need has no default and read-only hosting reaches the ready card', async t => {
   const page = await fixture.browser.newPage({ viewport: { width: 820, height: 900 } });
   t.after(() => page.close());
   page.setDefaultTimeout(10000);
@@ -143,7 +143,6 @@ test('visitor need has no default and read-only hosting explains the generation 
   await options.waitFor();
   assert.equal(await options.locator('.default-badge, .delegate').count(), 0);
   await options.getByRole('button', { name: 'Only read' }).click();
-  const turn = page.locator('.assistant-turn').nth(1);
-  await turn.locator('.message-body').waitFor();
-  assert.match(await turn.innerText(), /cannot generate/);
+  await page.getByRole('heading', { name: /Amazon CloudFront \+ Amazon S3/ }).waitFor();
+  assert.equal(await page.locator('.result').count(), 0);
 });

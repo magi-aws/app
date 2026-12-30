@@ -206,7 +206,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
       </section>{!showHistory && <><p className="card-note muted">{t('Deployment uses Terraform only.')}</p><DeploymentPanel key={run?.run_id} run={run} /></>}</div>}
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>{access && <p className="notice">{access.paths.length
         ? [access.paths.join(', '), access.sources.includes('0.0.0.0/0') ? t('Anyone on the Internet') : access.sources.join(', '), t('HTTPS and domain are not configured.')].join(' · ')
-        : t('No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
+        : t(run?.report?.checks.some(check => check.id === 'site.source_arn') ? 'Visitors open the site through Amazon CloudFront over HTTPS.' : 'No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
       {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>

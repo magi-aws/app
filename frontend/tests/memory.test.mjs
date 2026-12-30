@@ -7,12 +7,12 @@ const request = (await readFile(new URL('../../backend/tests/fixtures/multi-regi
 before(async () => { fixture = await startBrowserFixture(); });
 after(async () => { await fixture?.close(); });
 
-test('Context shows actual intake state and graph steps for a static landing page after reload', async () => {
+test('Context shows actual intake state and graph steps for an unsupported static page after reload', async () => {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
     await page.goto(fixture.baseURL);
     await page.locator('.survey .delegate').click();
-    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a static website landing page in Singapore with low hosting costs.');
+    await page.getByRole('textbox', { name: 'Message MAGI' }).fill('Create a static website landing page in Singapore with AWS WAF.');
     const sent = page.waitForResponse(response => response.url().endsWith('/api/v1/conversations') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const value = await (await sent).json();
@@ -30,7 +30,7 @@ test('Context shows actual intake state and graph steps for a static landing pag
       'Propose the next action', 'Check handoff conditions', 'Respond in the conversation']);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-    await dialog.getByText('Static website hosting', { exact: true }).waitFor();
+    await dialog.getByText('Custom IAM / KMS / WAF / GuardDuty', { exact: true }).waitFor();
   } finally { await page.close(); }
 });
 

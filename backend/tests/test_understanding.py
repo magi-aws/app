@@ -171,7 +171,8 @@ class UnderstandingTests(unittest.TestCase):
         state = self.service.create({'text': original})
         self.assertIsNone(state['run'])
         self.assertEqual(original, state['brief']['objective'])
-        self.assertIn('S3', state['messages'][-1]['text'])
+        self.assertIn('Amazon CloudFront', state['card']['services'])
+        self.assertNotIn('Amazon EC2', state['card']['services'])
         self.tools.delegate.assert_not_called()
 
     def test_plain_read_only_company_page_is_recognized_without_static_hosting_jargon(self):
@@ -179,12 +180,7 @@ class UnderstandingTests(unittest.TestCase):
             normalized_request='Create a public EC2 website server in Singapore.', response='', missing_information=[]))
         text = 'Tôi cần đưa trang giới thiệu công ty lên mạng. Khách chỉ xem chữ và hình, không đăng nhập hay lưu dữ liệu. Tôi không biết AWS.'
         state = self.service.create({'text': text})
-        reply = state['messages'][-1]['text']
-        self.assertEqual('advise', state['routes'][-1]['action'])
-        self.assertIn('S3', reply)
-        self.assertIn('CloudFront', reply)
-        self.assertIn('chưa hỗ trợ', reply)
-        self.assertNotIn('đã tạo EC2', reply)
+        self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
         self.assertIsNone(state['run'])
         self.assertEqual(1, model.generate.call_count)
 

@@ -14,6 +14,8 @@ TOPICS = {
     'network': ('Mạng này dùng để làm gì?', 'What is this network for?', 'mang nay dung|network for'),
     'add': ('Thêm máy chủ vào đây thế nào?', 'How do I add a server?', 'them may chu vao|add a server here'),
     'connections': ('Ai kết nối được vào máy?', 'Who can connect to the server?', 'ai ket noi|who can connect'),
+    'upload': ('Đưa trang của mình lên thế nào?', 'How do I upload my site?', 'dua trang|tai trang len|upload my (?:site|page)|how do i upload'),
+    'domain': ('Gắn tên miền riêng được không?', 'Can I use my own domain?', 'ten mien rieng|my own domain|custom domain'),
     'role': ('Role này được làm gì?', 'What can this role do?', 'role nay|this role do'),
     'disk': ('Tắt máy có mất dữ liệu không?', 'Does stopping erase the disk?', 'tat may co mat|erase the disk'),
     'next': ('Giờ mình làm gì tiếp?', 'What do I do next?', 'roi sao nua|lam gi tiep|what next|what do i do next'),
@@ -91,6 +93,15 @@ def answers(state, run, vi):
         elif versioning is False:
             put('loss', 'Hiện xoá là mất luôn. Bạn có thể bật giữ bản cũ để lấy lại được, đổi lại tốn thêm chỗ lưu.', 'Deleted files are lost. Turn on versioning for recovery at the cost of extra storage.')
         put('why', 'Bạn cần lưu file riêng tư nên mình chọn S3 để chặn người lạ.', 'I chose S3 with public access blocked for private files.')
+    if page := spec.get('default_page'):
+        put('cost', 'Bạn trả theo số lượt xem, dữ liệu gửi cho người xem và dung lượng file. Không có máy chủ chạy suốt ngày. Chưa có báo giá chính xác.', 'You pay for visits, data sent to visitors and file storage. There is no always-on server and no verified estimate yet.')
+        put('access', 'Ai có địa chỉ cũng xem được trang. Khách không mở trực tiếp được kho file gốc.', 'Anyone with the address can view the site. Visitors cannot open the bucket directly.')
+        put('safe', 'Người xem chỉ vào được trang, không vào được kho chứa file gốc. Kết nối được mã hoá (HTTPS). Đừng để file riêng tư vào kho này.', 'Visitors can view the site but cannot open the bucket directly. HTTPS encrypts the connection. Do not put private files in this bucket.')
+        put('https', 'Có. Trang dùng HTTPS với địa chỉ có sẵn của CloudFront.', 'Yes. The site uses HTTPS on its CloudFront address.')
+        put('address', 'Sau khi bạn chạy code trên AWS, địa chỉ sẽ hiện ở phần kết quả url. Lúc này chưa có gì được tạo.', 'After you apply the code on AWS, the url output shows the address. Nothing has been created yet.')
+        put('upload', f'Đặt {page} và các file của trang vào thư mục site, rồi chạy hai lệnh có sẵn trong README sau khi đã tạo trên AWS.', f'Put {page} and your files in the site folder, then run the two README commands after creating it on AWS.')
+        put('domain', 'Được, nhưng mẫu này chưa thêm sẵn. Bạn cần tên miền và một chứng chỉ HTTPS miễn phí của AWS, tạo ở us-east-1.', 'Yes, but this template does not include it. You need a domain and an AWS certificate in us-east-1.')
+        put('why', 'Khách chỉ xem nên không cần máy chủ chạy suốt ngày. Đỡ phải trông coi hơn.', 'Visitors only read, so there is no always-on server to maintain.')
     if size:
         put('cost', f'Bạn trả theo giờ máy {size} bật, cộng tiền ổ đĩa. Tắt máy thì vẫn tính tiền ổ đĩa.', f'You pay for the hours {size} runs plus disk space. Disk charges continue while stopped.')
         if 'delivery' in spec:
@@ -144,14 +155,17 @@ def suggest(state, run, vi):
         seen.update(('https', 'internet'))
     said = {m.get('text') for m in messages if m['role'] == 'assistant'}
     last = next((normal(m.get('text', '')) for m in reversed(messages) if m['role'] == 'user'), '')
-    risks = {'loss': spec.get('versioning') is False, 'https': True, 'login': True}
+    risks = {'loss': spec.get('versioning') is False and not spec.get('default_page'), 'https': True, 'login': True}
     groups = {'chat': ['cost', 'safe'] if ready else
+              ['upload', 'address', 'domain', 'next', 'cost', 'loss'] if spec.get('default_page') else
               ['loss', 'access', 'next', 'cost'] if spec.get('s3') else
               ['https', 'address', 'backup', 'next', 'cost'] if 'delivery' in spec else
               ['login', 'internet', 'next', 'cost'] if spec.get('ec2') else ['network', 'add']}
     if not ready:
         groups.update(s3=['loss', 'access', 'cost'], security_group=['connections'], iam_role=['role'],
                       ebs=['disk'], ec2=['https', 'login', 'address', 'disk', 'backup', 'cost'], vpc=['network'])
+    if spec.get('default_page') and not ready:
+        groups.update(cloudfront=['address', 'https', 'domain'], s3=['upload', 'loss'])
     rows = []
     for group, keys in groups.items():
         used = set()

@@ -14,7 +14,7 @@ START = {
     'idea': ('Mới có ý tưởng thôi', 'Just an idea so far'),
 }
 REGIONS = {
-    'ap-southeast-1': 'da nang|ha noi|sai gon|ho chi minh|viet nam|vietnam|dong nam a|southeast asia',
+    'ap-southeast-1': 'da nang|ha noi|sai gon|saigon|ho chi minh|viet nam|vietnam|dong nam a|southeast asia',
     'ap-northeast-1': 'nhat(?: ban)?|japan',
     'us-east-1': 'my|hoa ky|usa|united states|america',
     'eu-central-1': 'chau au|europe',
@@ -171,6 +171,9 @@ def request(record):
     region = data.get('region', '')
     if region == 'other':
         region = ''
+    if record['choice']['id'] == 'static':
+        version = 'enable' if data.get('recovery') in ('prefer', 'required') else 'disable'
+        return f'Create a static website. {version} versioning. {region}'
     if record['choice']['id'] == 'private_s3':
         version = 'enable' if data.get('recovery') in ('prefer', 'required') else 'disable'
         return f'Create a private S3 bucket. {version} versioning. {region}'

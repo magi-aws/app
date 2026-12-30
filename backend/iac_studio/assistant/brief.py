@@ -109,7 +109,7 @@ def capabilities(text):
     )
     found = [label for label, pattern in FEATURES.values() if re.search(pattern, clean)]
     if static_hosting(text):
-        found.append('Static website hosting')
+        found = [label for label in found if label not in ('CloudFront', 'HTTPS')]
     regions = regions_in(text)
     if len(regions) > 1 and "Multi-region architecture" not in found:
         found.insert(0, "Multi-region architecture")
@@ -221,13 +221,14 @@ def from_messages(messages, stored=None, preferences=None, ui_language=None):
 
 def planning_reply(brief, text):
     vi = brief.get("language") == "vi"
-    if 'Static website hosting' in brief.get('unsupported', []) or static_hosting(text):
+    extra = ', '.join(brief.get('unsupported', []))
+    if extra and static_hosting(text):
         return (
-            'Trang chỉ để xem nên không cần máy EC2 chạy suốt ngày. Có thể lưu trang ở kho riêng S3 và dùng '
-            'CloudFront để mở nhanh hơn. MAGI chưa hỗ trợ viết code cho trang này.'
+            f'MAGI viết được code cho trang chỉ để xem, dùng Amazon S3 và CloudFront, nhưng chưa thêm được: {extra}. '
+            'Hãy nhắn lại yêu cầu không có phần đó để tạo trang trước, rồi tự gắn thêm sau.'
             if vi else
-            'A read-only page needs no always-on EC2 server. Store it in private S3 and use CloudFront '
-            'to load it faster. MAGI cannot generate this website yet.'
+            f'MAGI can generate a read-only site with Amazon S3 and CloudFront, but cannot add: {extra}. '
+            'Send the request again without that part to create the site first, then add it yourself.'
         )
     if 'CloudFormation output' in brief.get('unsupported', []):
         return (

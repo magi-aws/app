@@ -23,6 +23,7 @@ from . import steps
 
 
 PROFILES = {
+    'static': (),
     'private_s3': ('region',),
     'isolated_network': ('region',),
     'isolated_ec2': ('region',),

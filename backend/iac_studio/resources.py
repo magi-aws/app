@@ -18,6 +18,9 @@ ResourceAddress = Annotated[str, Path(pattern=r"^[a-z0-9_]+\.[a-z0-9_-]+$", max_
 
 # Auxiliary declarations belong to the referenced node, regardless of local name.
 CHILDREN = {
+    "aws_s3_bucket_policy": ("bucket", "policy"),
+    "aws_s3_bucket_ownership_controls": ("bucket", "ownership"),
+    "aws_s3_object": ("bucket", "object"),
     "aws_s3_bucket_public_access_block": ("bucket", "public_access"),
     "aws_s3_bucket_server_side_encryption_configuration": ("bucket", "encryption"),
     "aws_s3_bucket_versioning": ("bucket", "versioning"),
