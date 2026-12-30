@@ -76,7 +76,7 @@ export function messageCopy(message: ChatMessage, t: Translate = (value) => valu
   const resources = message.workloads.map((type) => t(resourceLabels[type] ?? type));
   const description = resources.length ? new Intl.ListFormat(locale).format(resources) : t('your infrastructure');
   const location = message.region ? t(' in {{region}}', { region: locale.startsWith('vi') ? placeName(message.region, 'vi') : message.region }) : '';
-  return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + ' '
+  return t('I wrote the code for {{description}}{{location}}.', { description, location }) + ' '
     + t('No AWS resources were created.') + (message.choices ? '\n\n' + message.choices : '');
 }
 

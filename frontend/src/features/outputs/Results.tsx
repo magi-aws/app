@@ -2,11 +2,12 @@ import { FormatPicker, OutputFormat, Validation } from './Format';
 import { Source } from "./Source";
 import { Download } from '../../components/Download';
 import { useI18n } from '../../lib/i18n';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getGraph, getTerraform, getIndexedSource, type SourceBlock, type Check, type ContextRef, type Snapshot } from '../../lib/api';
 import { ArchitectureCanvas } from './Architecture';
 import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
+import { resourceName, templateBlocks, type TemplateBlock } from '../../lib/cloudformation';
 import { Icon } from '../../components/Icon';
 import { navigateViewKeys, outputViews, type OutputView } from '../../app/navigation';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
@@ -115,9 +116,14 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
   const yaml = template && 'value' in template ? template.value : undefined;
   const code = cloud ? yaml : file?.text;
   const mismatch = source && 'error' in source && source.error instanceof ApiError && source.error.code === 'SOURCE_MISMATCH';
-  const [selected, select] = useState<{ run: string; node: string; block?: SourceBlock }>();
+  const [selected, select] = useState<{ run: string; node: string; block?: SourceBlock; part?: TemplateBlock }>();
   const current = selected?.run === run?.run_id ? selected : undefined;
   const active = current?.block ?? file?.blocks.find(block => block.node === current?.node && block.role === 'primary');
+  const part = useMemo(() => {
+    const block = yaml && current ? current.part ?? templateBlocks(yaml, current.node, file?.blocks)[0] : undefined;
+    return block && { start_line: block.start, end_line: block.end };
+  }, [yaml, current, file]);
+  const templateState = !cloud ? 'terraform' : yaml !== undefined ? 'ready' : template ? 'error' : templatePath ? 'loading' : 'missing';
   const wasUnavailable = useRef(engineUnavailable);
   useEffect(() => {
     if (wasUnavailable.current && !engineUnavailable) setReload((value) => value + 1);
@@ -165,6 +171,10 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
         {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas onInterrupted={() => setInterrupted(true)} conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
           selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}
+          template={cloud ? yaml : undefined} templateState={templateState} onOpenTemplate={part => {
+            if (current) select({ ...current, part });
+            onView('terraform');
+          }}
           file={file} sourceError={source && 'error' in source}
           onOpen={block => {
             select({ run: run.run_id, node: block.node, block });
@@ -190,7 +200,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
         {copyStatus && <p className="card-note muted" role="status">{t(copyStatus)}</p>}
         {cloud ? yaml ? <>
           <p className="card-note muted"><Validation status={lint && 'value' in lint ? lint.value : undefined} /></p>
-          <Source text={yaml} yaml />
+          <Source text={yaml} yaml active={view === 'terraform' ? part : undefined} />
         </> : !templatePath ? <p className="card-note muted">{t(run?.status === 'SUCCEEDED' ? 'This run has no saved CloudFormation template. Only Terraform is available.' : 'CloudFormation appears here after verification.')}</p>
           : template && 'error' in template ? <ServiceState problem={template.error} onRetry={() => setReload(value => value + 1)} />
           : <LoadingState label={t('Loading CloudFormation…')} />
@@ -207,7 +217,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
       {(visited.has('checklist') || view === 'checklist') && <div className="output-panel" hidden={view !== 'checklist'}>{access && <p className="notice">{access.paths.length
         ? [access.paths.join(', '), access.sources.includes('0.0.0.0/0') ? t('Anyone on the Internet') : access.sources.join(', '), t('HTTPS and domain are not configured.')].join(' · ')
         : t(run?.report?.checks.some(check => check.id === 'site.source_arn') ? 'Visitors open the site through Amazon CloudFront over HTTPS.' : 'No verified inbound Internet path.')}</p>}<Checklist run={run} onAttach={onAttach} /></div>}
-      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
+      {(visited.has('cost') || view === 'cost') && <div className="output-panel" hidden={view !== 'cost'}><MonthlyCost nameOf={address => resourceName(address, cloud ? yaml : undefined, file?.blocks)} menu={view === 'cost' ? menu : null} key={run?.run_id + ':' + run?.report?.candidate_sha256} run={run} /></div>}
       </div>
     </>
   );

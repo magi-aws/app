@@ -27,7 +27,7 @@ const estimateNotice: Record<Cost['status'], string> = {
   PARTIAL: 'Some resources could not be priced. Review the breakdown and exclusions.',
 };
 
-export function MonthlyCost({ run, menu }: { menu: HTMLDivElement | null; run: Snapshot | null }) {
+export function MonthlyCost({ nameOf, run, menu }: { nameOf: (address: string) => string; menu: HTMLDivElement | null; run: Snapshot | null }) {
   const { t, locale, language } = useI18n();
   const [cost, setCost] = useState<Cost>();
   const [usage, setUsage] = useState<MonthlyUsage>();
@@ -147,9 +147,9 @@ export function MonthlyCost({ run, menu }: { menu: HTMLDivElement | null; run: S
             const name = t(resourceLabels[kind]);
             return <tbody key={address}>
               <tr className="cost-service">
-                <th scope="row">{name}<code>{address}</code></th>
+                <th scope="row">{name}<code>{nameOf(address)}</code></th>
                 <td><button type="button" className="button secondary" aria-expanded={open} disabled={busy}
-                  aria-label={t('Edit usage: {{name}}', { name: address })}
+                  aria-label={t('Edit usage: {{name}}', { name: nameOf(address) })}
                   onClick={() => open ? closeEditor() : setEditing(address)}>{t(open ? "Close" : "Edit")}</button></td>
                 <td>{priced.length ? <strong>{dollars(String(priced.reduce((sum, line) => sum + Number(line.monthly_cost), 0)), locale)}</strong>
                   : <span>{t("Not priced yet")}</span>}</td>

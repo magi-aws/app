@@ -594,7 +594,7 @@ export const vi: Record<string, string> = {
   "your infrastructure": "hạ tầng của bạn",
   "in {{region}}": "tại {{region}}",
   "{{passed}} of {{required}} required checks passed.": "{{passed}} trong {{required}} mục kiểm tra bắt buộc đã đạt.",
-  "I generated Terraform for {{description}}{{location}}.": "Đã tạo Terraform cho {{description}}{{location}}.",
+  "I wrote the code for {{description}}{{location}}.": "Đã viết code cho {{description}}{{location}}.",
   "You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.": "Bạn có thể xem sơ đồ, kiểm tra cấu hình, ước tính chi phí tháng hoặc tải gói Terraform.",
   "What would you like to build or run on AWS?": "Bạn muốn xây dựng hoặc chạy hệ thống gì trên AWS?",
   "For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.": "Ví dụ: máy chủ web, lưu trữ riêng tư hoặc mạng. Hãy mô tả mục tiêu; trợ lý sẽ hỏi các thông tin cần làm rõ.",

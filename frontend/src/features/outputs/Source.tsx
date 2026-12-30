@@ -14,7 +14,7 @@ function highlight(line: string, yaml = false): React.ReactNode {
 
 export function Source({ text, label, first = 1, blocks = [], active, onSelect, yaml = false }: {
   text: string; label?: string; first?: number; blocks?: SourceBlock[];
-  yaml?: boolean; active?: SourceBlock; onSelect?: (block: SourceBlock) => void;
+  yaml?: boolean; active?: Pick<SourceBlock, 'start_line' | 'end_line'> & Partial<SourceBlock>; onSelect?: (block: SourceBlock) => void;
 }) {
   const pre = useRef<HTMLPreElement>(null);
   useEffect(() => {

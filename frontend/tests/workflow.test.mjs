@@ -420,7 +420,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await page.reload();
     await page.getByRole('button', { name: 'Tokyo (ap-northeast-1)', exact: true }).click();
     await page.getByRole('button', { name: /^(Create the code|Tạo code)$/ }).click();
-    await page.getByText('Đã tạo Terraform cho Amazon S3 tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
+    await page.getByText('Đã viết code cho Amazon S3 tại Tokyo (ap-northeast-1).', { exact: false }).waitFor();
     await page.getByText('Which AWS region should I use?', { exact: false }).waitFor();
     await send('What is S3?', 'Amazon S3 stores objects');
     await send('Create a new separate package for S3 public', 'The current AWS catalog');

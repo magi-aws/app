@@ -6,6 +6,7 @@ import { useI18n } from '../../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { getResource, type ContextRef, type GraphNode, type IndexedSource, type SourceBlock, type ResourceDetails } from '../../lib/api';
 import { Icon } from '../../components/Icon';
+import { resourceName, templateBlocks, type TemplateBlock } from '../../lib/cloudformation';
 import { placeName, resourceLabels } from '../../lib/words';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 
@@ -84,6 +85,7 @@ function RuleList({ direction, rules }: { direction: 'Inbound' | 'Outbound'; rul
 }
 
 export type SourceProps = {
+  template?: string; templateState: 'terraform' | 'loading' | 'missing' | 'ready' | 'error'; onOpenTemplate: (block: TemplateBlock) => void;
   file?: IndexedSource; sourceError?: boolean; onOpen: (block: SourceBlock) => void;
 };
 
@@ -94,7 +96,27 @@ const roles: Record<string, string> = {
   ingress: 'Inbound rules', egress: 'Outbound rules', security_group_rule: 'Security group rule',
 };
 
-function ResourceCode({ detail, file, sourceError, onOpen }: SourceProps & { detail: ResourceDetails }) {
+function TemplateCode({ blocks, onOpen }: { blocks: TemplateBlock[]; onOpen: (block: TemplateBlock) => void }) {
+  const { t } = useI18n();
+  const [notice, setNotice] = useState('');
+  if (!blocks.length) return <p>{t('No matching declaration.')}</p>;
+  return <>{blocks.map(block => <section key={block.name} className="resource-block">
+    <h4>{block.name}</h4>
+    <div className="small muted">template.yaml · {block.start}–{block.end}</div>
+    <Source text={block.text} first={block.start} label={block.name} yaml />
+    <div className="actions">
+      <button type="button" className="button secondary" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(block.text);
+          setNotice(block.name);
+        } catch { setNotice('error'); }
+      }}>{t(notice === block.name ? 'Copied' : 'Copy')}</button>
+      <button type="button" className="button secondary open-file" onClick={() => onOpen(block)}>{t('Open in full file')}</button>
+    </div>
+  </section>)}{notice === 'error' && <p role="alert">{t('Could not copy.')}</p>}</>;
+}
+
+function ResourceCode({ detail, file, sourceError, onOpen }: Pick<SourceProps, 'file' | 'sourceError' | 'onOpen'> & { detail: ResourceDetails }) {
   const { t } = useI18n();
   const [notice, setNotice] = useState('');
   if (sourceError) return <p role="alert">{t('Unable to verify this source.')}</p>;
@@ -124,13 +146,14 @@ function ResourceCode({ detail, file, sourceError, onOpen }: SourceProps & { det
   })}{notice === 'error' && <p role="alert">{t('Could not copy. You can download the Terraform file instead.')}</p>}</>;
 }
 
-export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onAsk, onClose, onPreview, ...source }: SourceProps & {
+export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onAsk, onClose, onPreview, template, templateState, onOpenTemplate, ...source }: SourceProps & {
   editor: Editor; onPreview: (id: string, value: string) => void;
   runId: string; node: GraphNode; onSelect: (address: string) => void;
   onAttach: (ref: ContextRef) => void; onAsk: (ref: ContextRef, question: string) => void; onClose: () => void;
 }) {
   const { t, language } = useI18n();
   const [tab, setTab] = useState('Configuration');
+  const nameOf = (address: string) => resourceName(address, template, source.file?.blocks);
   const panel = useRef<HTMLElement>(null);
   const [detail, setDetail] = useState<ResourceDetails>();
   const [error, setError] = useState<unknown>(null);
@@ -157,7 +180,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
   return (
     <aside ref={panel} tabIndex={-1} className="resource-inspector" aria-label={t("Resource details")}>
       <header className="resource-inspector-head">
-        <div><h3>{t(resourceLabels[node.type] ?? node.type)}</h3><code>{node.id}</code></div>
+        <div><h3>{t(resourceLabels[node.type] ?? node.type)}</h3><code>{nameOf(node.id)}</code></div>
         <div className="actions">
           <button type="button" className="button primary" onClick={() => ask(`Explain what ${node.id} does in this architecture and how it relates to the other resources.`)}><Icon name="chat" size={14} />{t("Ask MAGI")}</button>
           <button type="button" className="button secondary" onClick={() => onAttach({ kind: 'resource', id: node.id })}>{t("Add to chat")}</button>
@@ -168,12 +191,19 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         {['Configuration', 'Code'].map(label => <button type="button" key={label}
           tabIndex={tab === label ? 0 : -1} aria-current={tab === label} onClick={() => setTab(label)}>{t(label)}</button>)}
       </nav>
-      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <><strong>Terraform</strong><ResourceCode {...source} detail={detail} /></> : <>
+      {error ? <ServiceState problem={error} onRetry={() => setRefresh((value) => value + 1)} /> : !detail ? <LoadingState label={t("Loading resource details…")} /> : tab === 'Code' ? <>
+        <strong>{templateState === 'terraform' || templateState === 'missing' ? 'Terraform' : 'CloudFormation'}</strong>
+        {templateState === 'missing' && <p className="muted small">{t('This run has no saved CloudFormation template. Only Terraform is available.')}</p>}
+        {templateState === 'loading' ? <LoadingState label={t('Loading CloudFormation…')} />
+          : templateState === 'error' ? <p role="alert">{t('Unable to verify this source.')}</p>
+          : template !== undefined ? <TemplateCode blocks={templateBlocks(template, node.id, source.file?.blocks)} onOpen={onOpenTemplate} />
+          : <ResourceCode {...source} detail={detail} />}
+      </> : <>
         {node.blueprint && <p className="muted small">{t('Blueprint components cannot be edited yet.')}</p>}
         {!node.blueprint && <Controls editor={editor} node={node.id} />}
         {hints[detail.type] && <p className="muted small">{t(hints[detail.type])}</p>}
         <dl className="resource-fields">
-          <div><dt>{t(['region', 'cloud'].includes(detail.parent) ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'cloud' ? t('Worldwide, not in one Region') : detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{detail.parent}</button>}</dd></div>
+          <div><dt>{t(['region', 'cloud'].includes(detail.parent) ? 'Location (AWS Region)' : 'Part of')}</dt><dd>{detail.parent === 'cloud' ? t('Worldwide, not in one Region') : detail.parent === 'region' ? placeName(detail.region, language) : <button type="button" className="resource-link" onClick={() => onSelect(detail.parent)}>{nameOf(detail.parent)}</button>}</dd></div>
           {!!object(detail.configuration.tags).Name && <div><dt>{t("Name tag")}</dt><dd>{String(object(detail.configuration.tags).Name)}</dd></div>}
           {properties(detail).filter(([label]) => !Object.values(editor.schema?.fields ?? {}).some(field =>
             field.node === node.id && field.label === label)).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(format(value))}</dd>
@@ -185,7 +215,7 @@ export function ResourceInspector({ editor, runId, node, onSelect, onAttach, onA
         </div>}
         {detail.related.map(({ label, addresses }) => <section className="resource-links" key={label}>
           <h4>{t(label)}</h4>
-          <ul>{addresses.map((address) => <li key={address}><button className="resource-link" type="button" onClick={() => onSelect(address)}>{address}</button></li>)}</ul>
+          <ul>{addresses.map((address) => <li key={address}><button className="resource-link" type="button" onClick={() => onSelect(address)}>{nameOf(address)}</button></li>)}</ul>
         </section>)}
         <Suggestions group={detail.type} send={ask} />
       </>}
