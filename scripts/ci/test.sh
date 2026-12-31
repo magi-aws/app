@@ -7,9 +7,20 @@ export PYTHON_DOTENV_DISABLED=1 IAC_DEPLOYMENT_ENABLED=0 IAC_TRACE_PROVIDER=disa
 export IAC_LLM_PROVIDER=fixture IAC_INTAKE_LLM_PROVIDER=fixture IAC_COST_PROVIDER=disabled
 export IAC_TEST_ENGINE_MODE=http IAC_TEST_AWS_DOCS=0 IAC_TEST_VALIDATION=catalog
 "$IAC_TEST_PYTHON" -c 'import psycopg, jwt, langfuse, iac_agent, boto3'
-"$IAC_TEST_PYTHON" -m unittest discover -s backend/tests
+# CI_PART picks one part for a parallel runner: "backend", or a browser share such as "2/4". Unset runs everything.
+part=${CI_PART:-all}
+[[ $part =~ ^(all|backend|[1-9]/[1-9])$ ]] || { echo "Unknown CI_PART: $part" >&2; exit 1; }
+if [[ $part == all || $part == backend ]]; then
+  "$IAC_TEST_PYTHON" -m unittest discover -s backend/tests
+fi
 cd frontend
 npm run build
-"$IAC_TEST_PYTHON" ../scripts/postgres_flow.py
-# Run one browser suite at a time on the CI runner.
-node --test --test-concurrency=1 tests/*.test.mjs
+if [[ $part == all || $part == backend ]]; then
+  "$IAC_TEST_PYTHON" ../scripts/postgres_flow.py
+fi
+if [[ $part != backend ]]; then
+  shard=()
+  [[ $part == all ]] || shard=(--test-shard="$part")
+  # Run one browser suite at a time on each runner.
+  node --test --test-concurrency=1 "${shard[@]}" tests/*.test.mjs
+fi

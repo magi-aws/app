@@ -12,8 +12,13 @@ permissions:
 
 jobs:
   test:
+    name: test (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [backend, 1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +57,8 @@ jobs:
       - name: Backend, PostgreSQL and Chromium
         if: steps.trusted.outputs.run == 'true'
         working-directory: app
+        env:
+          CI_PART: ${{ matrix.part }}
         run: |
           python -m venv "$RUNNER_TEMP/test"
           export IAC_TEST_PYTHON="$RUNNER_TEMP/test/bin/python"
