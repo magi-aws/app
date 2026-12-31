@@ -64,7 +64,8 @@ test('feedback, admin reply, confirmed announcements and read receipts across po
     await button(dialog, 'Idea').click();
     await dialog.getByLabel('Message', { exact: true }).fill('Export the cost table.');
     await button(dialog, 'Send').click();
-    await dialog.getByText('Export the cost table.', { exact: true }).waitFor();
+    await dialog.getByRole('article').filter({ hasText: 'Export the cost table.' }).waitFor();
+    await dialog.getByRole('article').nth(1).waitFor();
     await checkMessageLayout(dialog);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
