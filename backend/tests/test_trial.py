@@ -58,7 +58,7 @@ class TrialTests(unittest.TestCase):
         run = 'a' * 32
         identifier = self.seed(run)
         params = dict(chat_path=identifier + '/architecture', conversation_id=identifier, run_id=run, project_id='b'*32, deployment_id='d'*32,
-                      commit='c'*40, address='aws_s3_bucket.site', revision='1', filename='main.tf', artifact='main.tf')
+                      commit='c'*40, address='aws_s3_bucket.site', revision='1', filename='main.tf', artifact='main.tf', identifier='e'*32)
         public = {'/', '/home', '/account', '/c/' + identifier + '/architecture', '/assets/test.js', '/unavailable.html', '/healthz', '/docs', '/redoc', '/openapi.json',
                   '/docs/oauth2-redirect', '/api/v1/auth/config'}
         engine = self.app.state.engine
@@ -86,8 +86,18 @@ class TrialTests(unittest.TestCase):
                                 self.assertEqual(401, code)
                             elif path in public and method == 'HEAD' and not admin:
                                 self.assertEqual(200, code)
+                            elif admin and actor == 'admin' and method == 'POST' and path.endswith('/reply'):
+                                self.assertEqual(400, code)
+                            elif admin and actor == 'admin' and method == 'POST' and path == '/api/v1/admin/notifications':
+                                self.assertEqual(400, code)
+                            elif admin and actor == 'admin' and '{identifier}' in route.path:
+                                self.assertEqual(404, code)
                             elif admin:
                                 self.assertEqual(200 if actor == 'admin' or path == '/api/v1/ready' else 403, code)
+                            elif path == '/api/v1/feedback' and method == 'POST':
+                                self.assertEqual(400, code)
+                            elif path == '/api/v1/notifications/read-all':
+                                self.assertEqual(200, code)
                             elif '{' in route.path or path.endswith('/import-zip') or (path.endswith('/conversations') and method == 'POST'):
                                 self.assertEqual(404, code)
                             elif method == 'POST' and path in ('/api/v1/runs', '/api/v1/projects'):
@@ -95,7 +105,8 @@ class TrialTests(unittest.TestCase):
                             elif method == 'POST' and path.startswith('/api/v1/me/memory'):
                                 self.assertIn(code, (400, 409))
                             elif method == 'GET' and path in ('/api/v1/ready', '/api/v1/conversations', '/api/v1/me/memory',
-                                                            '/api/v1/integrations/engine', '/api/v1/integrations/deployments'):
+                                                            '/api/v1/integrations/engine', '/api/v1/integrations/deployments',
+                                                            '/api/v1/feedback', '/api/v1/notifications'):
                                 self.assertEqual(200, code)
                                 self.assertNotIn(identifier, response.text)
                             else:
