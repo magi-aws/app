@@ -15,12 +15,12 @@ from ..contracts import (
 )
 
 from ..chat import _normalize, _resolve
-from . import app_plan, design, forms, topics, plan_model, request_plan, thinking
+from . import app_plan, design, forms, kinds, topics, plan_model, request_plan, thinking
 from .routing import IntentRouter, component_proposal
 from .choices import default_command
 from .text import normal
 from .steps import previous_reply, summary as decision_summary
-from .brief import from_messages, capabilities, planning_reply, regions_in, REGIONS
+from .brief import NEW_SCOPE, from_messages, capabilities, planning_reply, regions_in, REGIONS
 from ..tracing import span, current_update, trace_id
 from ..budget import Budget, Limits
 from .requirements import build as build_requirements, with_evidence
@@ -364,7 +364,20 @@ class AssistantService:
             elif packaged and not (draft or response or special) and re.fullmatch(
                     r'(?:ok(?:ay|e|ê|i)?|yes|ừ|có|được|tiếp đi)[.! ]*', body['text'], re.I):
                 response = request_plan.packaged_reply(packaged, vi)
-            if special and not (llmops and response and topic != 'outside'):
+            # After the code is written, a short change still refers to the same design.
+            finished = bool(run and run['status'] == 'SUCCEEDED' and not draft and previous.get('steps') and not (form or attachments))
+            base = draft.get('text') if draft.get('design') else run.get('text') if finished else None
+            adjusted = design.adjust(base, body['text']) if base and not (form or attachments or confirming) else None
+            if adjusted:
+                brief.update(intake=previous, language=previous_brief['language'])
+                changes['draft'], replies = app_plan.adjust(self.tools.engine, *adjusted, draft, brief, state['messages'], body['text'])
+                route.update(action='prepare')
+            elif finished and design.confirms(body['text']):
+                brief.update(intake=previous, language=previous_brief['language'])
+                replies = [self._reply('Code của thiết kế này đã có sẵn. Muốn đổi gì thì bạn cứ nhắn, ví dụ “1 server”.' if vi else
+                                       'The code for this design is ready. Tell me what to change, for example “1 server”.')]
+                route.update(action='advise')
+            elif special and not (llmops and response and topic != 'outside'):
                 changes['draft'], replies = request_plan.respond(self.tools.engine, plan, brief)
                 route.update(action='prepare' if plan['family'] == 'llmops' else 'advise', planned=True)
             elif response:
@@ -616,6 +629,19 @@ class AssistantService:
                     brief.pop('intake', None)
                     changes['draft'] = summary = None
                     route.update(action='advise')
+                if (finished and design.APP.fullmatch(base or '') and not kinds.matches(body['text'])
+                        and not NEW_SCOPE.search(normal(body['text'])) and '?' not in body['text']
+                        and (new or record.get('ambiguous') or any(r.get('kind') == 'question' for r in replies) or unclear)):
+                    # An unclear change never throws away the design that is already there.
+                    brief['intake'] = previous
+                    changes['draft'], new, summary = None, {}, None
+                    route.update(action='advise')
+                    if app_plan.wants_to_build(body['text']):
+                        replies = [self._reply('Đây có vẻ là một ứng dụng khác. Bạn mở hội thoại mới để thiết kế này không bị đổi nhé.' if vi else
+                                               'That sounds like a different app. Start a new chat so this design stays as it is.')]
+                    else:
+                        replies = [self._reply('Mình vẫn giữ thiết kế đang có. Bạn muốn đổi số server, cỡ server, database, nơi lưu file hay Region?' if vi else
+                                               'I kept your current design. Do you want to change the number of servers, server size, database, file storage or Region?')]
                 if not replies and draft.get('design') and new.get('spec') == draft.get('spec') and not form:
                     # The person must never be left without an answer.
                     replies = [self._reply('Mình vẫn giữ nguyên thiết kế này nhé. Muốn đổi gì bạn cứ nói cụ thể, còn ưng rồi thì bấm Tạo code.'

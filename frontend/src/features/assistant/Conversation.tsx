@@ -90,7 +90,28 @@ export function Composer({ onSend, waiting, followUp, busy, processing, attachme
   );
 }
 
-export function Turn({ message, onReply, answers, pending = false }: { message: ChatMessage; answers?: { question: string; answer: string }[]; onReply?: (text: string) => void; pending?: boolean }) {
+export interface Asked { prompt: string; options: { label: string; chosen: boolean }[] }
+
+/** What the assistant asked, with every option it offered and the ones the person picked. */
+export function askedQuestions(turn: ChatMessage, reply?: ChatMessage): Asked[] | undefined {
+  if (turn.role !== 'assistant' || turn.kind !== 'question') return;
+  const rows = reply?.role === 'user' ? reply.answers : undefined;
+  const same = (value: string, option: { label: string; value: string }) =>
+    [option.value, option.label].some(text => text.toLowerCase() === value.trim().toLowerCase());
+  if (turn.question.fields?.length) {
+    const fields = turn.question.fields.filter(field => rows?.length
+      ? rows.some(row => row.field === field.id) : !field.confirmed && field.id !== 'priorities');
+    return fields.map(field => {
+      const row = rows?.find(item => item.field === field.id);
+      return { prompt: field.prompt, options: (field.options ?? []).map(option => ({ label: option.label,
+        chosen: !!row && [...row.ids, ...(row.labels ?? [])].some(value => same(value, option)) })) };
+    });
+  }
+  if (!turn.question.options?.length || reply?.role !== 'user') return;
+  return [{ prompt: turn.question.prompt, options: turn.question.options.map(option => ({ label: option.label, chosen: same(reply.text, option) })) }];
+}
+
+export function Turn({ message, onReply, answers, asked, pending = false }: { message: ChatMessage; asked?: Asked[]; answers?: { question: string; answer: string }[]; onReply?: (text: string) => void; pending?: boolean }) {
   const { t, language } = useI18n();
   const assistant = message.role === 'assistant';
   const replyLanguage = assistant ? message.language ?? language : language;
@@ -107,6 +128,12 @@ export function Turn({ message, onReply, answers, pending = false }: { message: 
         {assistant && message.overview?.map(line => <p key={line}>{line}</p>)}
         {answers ? <dl className="message-body answered">{answers.map((row, index) => <div key={index}>
           {row.question && <dt>{row.question}</dt>}<dd>{row.answer}</dd></div>)}</dl>
+        : asked ? asked.map(row => <div className="message-body asked" key={row.prompt}>
+          <p>{reply(row.prompt)}</p>
+          {row.options.length > 0 && <ul>{row.options.map(option => <li key={option.label} data-chosen={option.chosen || undefined}>
+            {option.chosen && <Icon name="check" size={14} />}{reply(option.label)}
+            {option.chosen && <span className="visually-hidden"> ({reply('Your choice')})</span>}</li>)}</ul>}
+        </div>)
         : <MessageBody summary={assistant && !!message.language} text={messageCopy(message, reply, replyLanguage)} />}
         {pending && <small className="message-delivery" role="status">{t('Sending…')}</small>}
         {assistant && message.kind === 'question' && onReply && !!message.question.options?.length &&

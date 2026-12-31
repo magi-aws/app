@@ -5,7 +5,7 @@ import { AppQuestions } from '../features/assistant/AppQuestions';
 import { DesignCard, StartSurvey, answeredQuestions } from '../features/assistant/StartSurvey';
 import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
-import { Composer, Turn, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
+import { Composer, Turn, askedQuestions, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
 import { ChatLanguage, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
@@ -13,6 +13,7 @@ import { AccountPage } from '../features/auth/AccountPage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, listConversations, deleteConversation, renameConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
 import { availableViews, Results } from '../features/outputs/Results';
+import { AgentProgress } from '../features/outputs/AgentProgress';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
 import { BrandMark } from '../components/BrandMark';
@@ -55,7 +56,7 @@ function AssistantWorkspace() {
   const [message, setMessage] = useState<string | ApiError>('');
   const connection = useBackendConnection();
   const [busy, setBusy] = useState(false);
-  const [outgoing, setOutgoing] = useState<{ scope: string; before: number; draft: Draft } | null>(null);
+  const [outgoing, setOutgoing] = useState<{ scope: string; before: number; draft: Draft; answers?: FormAnswer[] } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [focusVersion, setFocusVersion] = useState(0);
   const draftKey = history.active ?? 'new';
@@ -111,6 +112,18 @@ function AssistantWorkspace() {
     /[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]|\b(toi|minh|tao|cho|can|muon|dung|lam|chay)\b/i.test(pendingText) ? 'vi'
       : /\b(build|create|use|want|need|run|my|for|the)\b/i.test(pendingText) ? 'en' : language);
   const chatText = (value: string) => translate(value, chatLanguage);
+  const sentTurn: ChatMessage | undefined = outgoing ? { role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments,
+    answers: outgoing.answers?.map(row => ({ ...row, question: '' })) } : undefined;
+  /** The question already stands above this reply, so the reply only repeats the answer. */
+  const shortAnswers = (turn: ChatMessage, before: ChatMessage[]) => {
+    const previous = before.at(-1);
+    const rows = answeredQuestions(turn, before, chatLanguage === 'vi');
+    if (turn.role !== 'user' || !turn.answers || previous?.role !== 'assistant' || previous.kind !== 'question' || !previous.question.fields) return rows;
+    return turn.answers.map(row => {
+      const options = previous.question.fields?.find(field => field.id === row.field)?.options ?? [];
+      return { question: '', answer: row.custom || row.ids.map((id, i) => options.find(option => option.value === id)?.label ?? row.labels?.[i] ?? id).join(', ') };
+    });
+  };
   const onboarding = !entry && !skipped && !outgoingVisible;
   const form = conversation?.intake?.readiness.question?.fields;
   const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
@@ -308,10 +321,6 @@ function AssistantWorkspace() {
   }
 
   const [proposal, setProposal] = useState<import('../lib/api').ConversationSnapshot['proposal']>();
-  function answered(turn: ChatMessage, next?: ChatMessage) {
-    return turn.role === 'assistant' && turn.kind === 'question' && turn.question.fields && next?.role === 'user' && next.answers;
-  }
-
   function reviewProposal(result: import('../lib/api').ConversationSnapshot) {
     setProposal(result.proposal);
     if (result.proposal) navigate({ ...destination, codeHistory: false, panel: 'workspace', output: 'architecture' });
@@ -328,7 +337,7 @@ function AssistantWorkspace() {
     }
     const scope = draftKey;
     const sent: Draft = { text, attachments: [...context] };
-    setOutgoing({ scope, before: turns.length, draft: sent });
+    setOutgoing({ scope, before: turns.length, draft: sent, answers });
     if (context === attachments) setDrafts(current => ({ ...current, [scope]: emptyDraft }));
     let succeeded = false;
     try {
@@ -462,9 +471,9 @@ function AssistantWorkspace() {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
-              {turns.map((turn, index) => (form && index === activeQuestionIndex)
-                || answered(turn, turns[index + 1]) ? null : <Turn key={index}
-                message={turn} answers={answeredQuestions(turn, turns.slice(0, index), chatLanguage === 'vi')}
+              {turns.map((turn, index) => (form && index === activeQuestionIndex && !busy && !processing && !error) ? null : <Turn key={index}
+                message={turn} answers={shortAnswers(turn, turns.slice(0, index))}
+                asked={askedQuestions(turn, turns[index + 1] ?? (outgoingVisible ? sentTurn : undefined))}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
               {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
                 card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
@@ -474,8 +483,7 @@ function AssistantWorkspace() {
               {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
                 send={send} skip={() => void send(chatLanguage === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
               <Suggestions group="chat" send={label => void send(label, undefined, [])} />
-              {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }}
-                answers={answeredQuestions({ role: 'user', text: outgoing.draft.text }, turns, chatLanguage === 'vi')} />}
+              {outgoingVisible && sentTurn && <Turn pending message={sentTurn} answers={shortAnswers(sentTurn, turns)} />}
               {loadingConversation && <LoadingState label={chatText("Loading conversation…")} />}
               {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
                 <span className="assistant-avatar"><BrandMark size={18} /></span>
@@ -510,7 +518,7 @@ function AssistantWorkspace() {
 
           {hasResult && <section className="result" data-status={status} aria-labelledby="result-title">
             <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
-            {snapshot && running && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
+            {snapshot && running && <AgentProgress key={snapshot.run_id} stage={snapshot.stage ?? snapshot.status} activity={snapshot.activity} source={snapshot.draft_source} />}
             {conversation?.project && <section className="card" aria-label={t("Imported Terraform project")}>
               <header className="card-head"><h3>{t("Imported project · revision ")}{conversation.project.revision}</h3></header>
               <p className="card-note">{conversation.project.nodes.length}{t(conversation.project.nodes.length === 1 ? " node · " : " nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>

@@ -40,8 +40,10 @@ def conversation(run: dict) -> list[dict]:
 def snapshot(run: dict) -> dict:
     """Expose engine results through app URLs; never leak engine internals or tokens."""
     fields = ('run_id', 'run_version', 'status', 'stage', 'requirements', 'question_set',
-              'assumptions', 'report', 'error', 'execution')
+              'assumptions', 'report', 'error', 'execution', 'activity')
     result = {key: run[key] for key in fields if key in run}
+    if run.get('draft_source'):
+        result['draft_source'] = run['draft_source']
     result['messages'] = conversation(run)
     if run['status'] == 'SUCCEEDED':
         base = f"/api/v1/runs/{run['run_id']}/artifacts/"

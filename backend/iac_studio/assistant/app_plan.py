@@ -1,11 +1,12 @@
 """Conversation adapter for the application planner. Only confirmed choices reach generation."""
 from concurrent.futures import ThreadPoolExecutor
+import copy
 import re
 
 from . import design, kinds, request_plan
 from .brief import NEW_SCOPE, REGIONS, capabilities
 from .choices import default_command
-from .planning import DOMAINS, DEFAULT, SG, US, extract, options, estimate
+from .planning import RATES, DOMAINS, DEFAULT, SG, US, extract, options, estimate
 from .text import answer_key, normal
 from ..contracts import RequestError
 
@@ -60,7 +61,7 @@ def wants_to_build(text):
     t = normal(text)
     thing = re.sub(BUILD, '', t)
     return thing != t and '?' not in text and not re.fullmatch(
-        r'(?:ha tang|infrastructure|aws|cloud|code|it|that|this|something|gi do|cai (?:do|nay|gi do)|(?:the|sao|gi)(?: .*)?)?', thing) and not re.search(
+        r'(?:ha tang|infrastructure|aws|cloud|code|it|that|this|something|gi do|cai (?:do|nay|gi do)|(?:the|sao|gi|cho|no|lai|nhanh|manh|khoe|lon|nho|re|gon|them|it|bot)(?: .*)?)?', thing) and not re.search(
         r'\b(?:joke|poem|tho|bai tho|chuyen cuoi|bucket|terraform|cloudformation|api|database|mang rieng|network|vpc|iam|role|dns|domain|web(?:site)?|site|page|trang|blog)\b', thing)
 
 
@@ -179,6 +180,87 @@ def supported(d):
     parts = set(d['components']) - {'container', 'https'}
     size = {'small': 't3.micro', 'medium': 't3.small'}.get(d['size'], d['size'])
     return {**d, 'size': size, 'components': sorted(parts | {'server', 'load_balancer'})}
+
+
+NO_HTTPS = ('Chưa có HTTPS, chỉ dùng để thử.', 'No HTTPS yet, for testing only.')
+
+
+def evidence(facts, app, vi):
+    """Each thing the person needs next to the part that answers it. `app` is what will really be built."""
+    i = int(not vi)
+    said = facts.get('explicit') or {}
+    needs, parts = set(facts.get('needs') or ()), app['parts']
+    source = lambda key: 'you' if said.get(key) not in (None, 'unknown', ['unknown']) else 'guess'
+    asked = lambda key: 'you' if key in (said.get('needs') or ()) else 'guess'
+    rows = []
+
+    def add(need, picks, origin):
+        rows.append(dict(need=need, picks=picks, source=origin))
+
+    count = str(app['min']) if app['min'] == app['max'] else f"{app['min']}–{app['max']}"
+    if needs == {'pages'}:
+        add(('Khách chỉ xem trang', 'People only view pages')[i], ['CloudFront', 'S3'], asked('pages'))
+    else:
+        visitors = {'few': ('Vài người dùng thử', 'A few people trying it'), 'small': ('Khoảng 100 người mỗi ngày', 'About 100 people a day'),
+                    'medium': ('Vài trăm đến vài nghìn người mỗi ngày', 'Hundreds to a few thousand people a day'),
+                    'large': ('Rất đông hoặc tăng đột biến', 'Large crowds or sudden peaks')}
+        add(visitors.get(facts.get('visitors'), visitors['small'])[i], [f"{count} × EC2 {app['size']}"], source('visitors'))
+        if facts.get('uptime') == 'must' and app['min'] > 1:
+            add(('Server lỗi thì vẫn phải chạy', 'Keep running if a server fails')[i],
+                [('2 Availability Zone', '2 Availability Zones')[i], 'Application Load Balancer', *(['RDS Multi-AZ'] if 'database_multi_az' in parts else [])],
+                source('uptime'))
+        elif facts.get('uptime') == 'ok' and app['min'] == app['max'] == 1:
+            add(('Server lỗi thì chờ được, ưu tiên rẻ', 'Can wait if the server fails, lower cost first')[i],
+                [('Auto Scaling tạo lại server', 'Auto Scaling replaces the server')[i], 'Application Load Balancer'], source('uptime'))
+        if 'database' in parts:
+            add((('Đăng nhập và lưu dữ liệu', 'Sign in and save data') if 'accounts' in needs else ('Lưu dữ liệu', 'Save data'))[i],
+                ['RDS PostgreSQL' + (' Multi-AZ' if 'database_multi_az' in parts and not any('RDS Multi-AZ' in row['picks'] for row in rows) else ''),
+                 'Secrets Manager'], 'you' if 'you' in (asked('accounts'), asked('data')) else 'guess')
+        if 'bucket_uploads' in parts:
+            add(('Gửi ảnh hoặc file', 'Upload photos or files')[i], [('S3 riêng tư', 'Private S3')[i]], asked('uploads'))
+        if 'queue' in parts:
+            add(('Gửi email hoặc chạy việc nền', 'Send email or run background jobs')[i], ['SQS'], asked('jobs'))
+    if facts.get('region') == app['region'] and app['region'] in QUESTIONS['region'][4]:
+        place = QUESTIONS['region'][4][app['region']][i]
+        add(f'Người dùng ở {place}' if vi else f'Users in {place}', [f"Region {REGIONS.get(app['region'], app['region'])}"], source('region'))
+    return rows
+
+
+def short_cost(text, vi):
+    return re.split(r', (?:chưa gồm|excluding) ', text)[0]
+
+
+def adjust(engine, app, before, draft, brief, messages, text):
+    """Prepare the same design again with one change."""
+    vi = brief['language'] == 'vi'
+    kept = lambda text: ((draft or None), [dict(role='assistant', kind='text', text=text)])
+    if app['max'] > design.MOST_SERVERS:
+        return kept(f'Mình tạo được từ 1 đến {design.MOST_SERVERS} server. Thiết kế cũ vẫn giữ nguyên.' if vi else
+                    f'I can build 1 to {design.MOST_SERVERS} servers. The design is unchanged.')
+    intake = copy.deepcopy(brief['intake'])
+    prepared = design.prepare_network(engine, design.app_task(app), {}, brief, messages)
+    if not prepared or not (prepared[0] or {}).get('design'):
+        brief['intake'] = intake
+        return kept('Mình chưa đổi được như vậy, thiết kế cũ vẫn giữ nguyên.' if vi else
+                    'I could not make that change. The design is unchanged.')
+    result = prepared[0]
+    components = set(app['parts']) | {'load_balancer'} | ({'autoscaling'} if app['max'] > app['min'] else set())
+    shown = dict(count=app['min'], max=app['max'], size=app['size'], region=app['region'], components=components)
+    cost = estimate(shown, vi) if app['region'] in RATES else ''
+    brief['intake']['steps']['estimate'] = cost
+    facts = dict(brief['intake']['steps'].get('app') or intake.get('steps', {}).get('app') or {})
+    # What the person just typed comes first. Older reasons stay only while they still match the design.
+    picks = design.changes(app, before, vi)
+    if resized := (app['min'], app['max'], app['size']) != (before['min'], before['max'], before['size']):
+        count = str(app['min']) if app['min'] == app['max'] else f"{app['min']}–{app['max']}"
+        picks = [f"{count} × EC2 {app['size']}"] + [pick for pick in picks if 'server' not in pick and pick != app['size']]
+    rows = [dict(need=text.strip(), picks=picks, source='you')]
+    if facts:
+        rows += [row for row in evidence(facts, app, vi) if not (resized and 'EC2' in row['picks'][0])]
+    result.update(why=rows, cost=short_cost(cost, vi), alerts=[NO_HTTPS[int(not vi)]])
+    result['spec']['resources'] = [describe(shown), 'HTTP']
+    result['notice'] = '\n'.join(line for line in (cost and cost.rstrip('.') + '.', result.get('notice', '')) if line)
+    return result, [dict(role='assistant', kind='text', text=design.adjusted_reply(app, before, vi))]
 
 
 def prepare(engine, text, form, draft, brief, messages, plan):
@@ -433,6 +515,16 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             result['spec']['resources'] = [describe(actual), 'HTTP']
         if selected == '1' and plans[0]['count'] == 1:
             f['uptime'] = record['app']['uptime'] = facts['uptime'] = 'must'
+        alerts = []
+        if kept_in_vietnam(original):
+            alerts.append('AWS chưa có Region ở Việt Nam. Hãy hỏi lại nơi yêu cầu giữ dữ liệu trong nước.' if vi else
+                          'AWS has no Region in Vietnam. Check with whoever requires the data to stay there.')
+        if d['count']:
+            alerts.append(NO_HTTPS[int(not vi)])
+            if 'container' in parts:
+                alerts.append('Chạy trên EC2, chưa chạy container của bạn.' if vi else 'Runs on EC2, not your container yet.')
+        built = dict(min=d['count'], max=(6 if 'autoscaling' in parts else d['count']), size=actual['size'], region=region, parts=set(parts))
+        result.update(why=evidence(dict(f, explicit=facts), built, vi), cost=short_cost(record['estimate'], vi), alerts=alerts)
         editor = [choice(k, True) for k in DOMAINS if d['count'] or k in ('needs','region')]
         result.update(editor=editor, planner=planner)
         summary = [intro]

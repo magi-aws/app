@@ -1,7 +1,7 @@
 """Questions and answers share one vocabulary in both directions."""
 import re
 from .text import normal
-from . import weights as w
+from . import design, weights as w
 from .brief import REGIONS
 
 TOPICS = {
@@ -333,6 +333,43 @@ def answers(state, run, vi):
     return result
 
 
+def next_changes(state, run, vi):
+    """For an app design, offer changes that fit it. Each label is a message the chat really understands."""
+    draft, run = state.get('draft') or {}, run or {}
+    done = not draft and run.get('status') == 'SUCCEEDED'
+    task = draft.get('text') if draft.get('design') else run.get('text') if done else None
+    match = design.APP.fullmatch(task or '')
+    if not match:
+        return
+    low, high, extras = int(match[4]), int(match[5]), match[6]
+    app = state.get('brief', {}).get('intake', {}).get('steps', {}).get('app', {})
+    must = app.get('uptime') == 'must'
+    pairs = []
+    if low == high and low < 6:
+        top = max(low + 2, 4)
+        pairs.append(('scale', f'Từ {low} đến {top} server khi đông khách', f'{low} to {top} servers when busy'))
+    if ' RDS' in extras and 'multi-az' not in extras:
+        pairs.append(('standby', 'Thêm RDS dự phòng', 'Add a standby RDS'))
+    if 'S3' not in extras:
+        pairs.append(('files', 'Thêm S3 để lưu ảnh và file', 'Add S3 for photos and files'))
+    if not must and low > 1:
+        pairs.append(('one', 'Chỉ dùng 1 server cho rẻ', 'Use only 1 server to save money'))
+    if not must and 'multi-az' in extras:
+        pairs.append(('single', 'Bỏ RDS dự phòng cho rẻ', 'Remove the standby RDS to save money'))
+    said = {normal(m.get('text', '')) for m in state['messages'] if m['role'] == 'user'}
+    rows = [dict(id='change_' + key, group='chat', label=(en, vn)[vi], labels=dict(vi=vn, en=en), parts={})
+            for key, vn, en in pairs if not {normal(vn), normal(en)} & said][:2]
+    if not done:
+        return rows
+    replies = answers(state, run, vi)
+    asked = {identify(text) for text in said} | {route['topic'] for route in state.get('routes', []) if 'topic' in route}
+    for key in ('run', 'https', 'password', 'failover'):
+        if key in replies and key not in asked and len([r for r in rows if r['group'] == 'chat']) < 3:
+            vn, en = TOPICS[key][:2]
+            rows.append(dict(id=key, group='chat', label=(en, vn)[vi], labels=dict(vi=vn, en=en), parts={}))
+    return rows
+
+
 def suggest(state, run, vi):
     if part := state.get('brief', {}).get('suggested_part'):
         return [dict(id='part', group='chat', label=part, parts={})]
@@ -343,6 +380,8 @@ def suggest(state, run, vi):
                       en=offer.replace('S3 riêng tư', 'Private S3').replace('riêng', 'private'))
         return [dict(id='network_offer', group='chat', label=offer, labels=labels, parts={})]
     draft = state.get('draft') or {}
+    if (changes := next_changes(state, run, vi)) is not None:
+        return changes
     ready = draft.get('design')
     intake = state.get('brief', {}).get('intake', {})
     if intake.get('readiness', {}).get('question') or intake.get('steps', {}).get('survey', {}).get('next'):

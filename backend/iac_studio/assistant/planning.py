@@ -140,7 +140,7 @@ def estimate(d, vi):
     if 'static_site' in parts:
         return (f"Ít nhất {r['s3']} USD/tháng cho 1 GB, chưa gồm lượt xem và truyền tải." if vi else
                 f"At least {r['s3']} USD/month for 1 GB, excluding requests and transfer.")
-    rate = r['micro'] * (1 if d['size']=='t3.micro' else 2)
+    rate = r['micro'] * {'t3.micro': 1, 't3.medium': 4, 't3.large': 8}.get(d['size'], 2)
     if 'container' in parts:
         rate = (.25*r['cpu'] + .5*r['gb']) * (1 if d['size']=='small' else 2)
     hourly = rate * d['count']
@@ -158,9 +158,10 @@ def estimate(d, vi):
         excluded.append('điểm kết nối riêng SQS' if vi else 'SQS interface endpoint')
         excluded.append(f"SQS ({r['sqs']} USD/1M)")
     if 'autoscaling' in parts:
-        peak = hourly + (6 - d['count']) * rate
-        return ((f"Bình thường khoảng {hourly*730:.0f} USD/tháng, {peak*730:.0f} USD/tháng nếu chạy 6 server cả tháng, chưa gồm " if vi else
-                 f"Normally about {hourly*730:.0f} USD/month, {peak*730:.0f} USD/month with 6 servers all month, excluding ")
+        most = d.get('max', 6)
+        peak = hourly + (most - d['count']) * rate
+        return ((f"Bình thường khoảng {hourly*730:.0f} USD/tháng, {peak*730:.0f} USD/tháng nếu chạy {most} server cả tháng, chưa gồm " if vi else
+                 f"Normally about {hourly*730:.0f} USD/month, {peak*730:.0f} USD/month with {most} servers all month, excluding ")
                 + ', '.join(excluded))
     return (f"Khoảng {hourly*730:.0f} USD/tháng, chưa gồm " if vi else
             f"About {hourly*730:.0f} USD/month, excluding ") + ', '.join(excluded)

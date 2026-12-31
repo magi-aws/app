@@ -9,6 +9,7 @@ import { checklistLabels } from '../../lib/copy';
 import { MonthlyCost } from './MonthlyCost';
 import { resourceName, templateBlocks, type TemplateBlock } from '../../lib/cloudformation';
 import { Icon } from '../../components/Icon';
+import { AgentProgress } from './AgentProgress';
 import { navigateViewKeys, outputViews, type OutputView } from '../../app/navigation';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
 import { CodeHistory } from './CodeHistory';
@@ -61,6 +62,7 @@ export function availableViews(run: Snapshot | null) {
     if (id === 'architecture') return artifacts?.['architecture.drawio'];
     if (id === 'terraform') return artifacts?.['main.tf'] || artifacts?.['main.tf.json'] || artifacts?.['template.yaml'];
     if (id === 'checklist') return problems(run).length;
+    if (id === 'activity') return artifacts && run?.activity?.length;
     return artifacts?.['monthly-cost.json'];
   });
 }
@@ -153,6 +155,7 @@ export function Results({ proposal, onEdited, run, engineUnavailable, onAttach, 
       {interrupted && <p role="alert" className="notice">{t('The design reloaded. Your pending edits were not applied.')}
         <button className="button secondary" onClick={() => setInterrupted(false)}>{t('Close')}</button></p>}
       <div className="workspace-view" hidden={!available.length}>
+      {view === 'activity' && run && <div className="output-panel"><AgentProgress live={false} stage={run.status} activity={run.activity} /></div>}
       {(visited.has('architecture') || view === 'architecture') && <div className="output-panel" hidden={view !== 'architecture'}><section className="card" aria-label={t("AWS architecture")}>
         {run && xmlPath && xml && 'value' in xml ? <ArchitectureCanvas onInterrupted={() => setInterrupted(true)} conversation={conversationId} proposal={proposal} onEdited={onEdited} version={run.run_version} key={run.run_id} runId={run.run_id}
           selection={current?.node ?? ''} setSelection={node => select({ run: run.run_id, node })}

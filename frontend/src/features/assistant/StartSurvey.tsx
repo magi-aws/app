@@ -297,13 +297,19 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
   if (editing && survey?.fields) return <StartSurvey survey={{ ...survey, missing: survey.fields }} storageKey={storageKey + '.edit.' + card.revision}
     send={send} skip={() => setEditing(false)} />;
   return <section className="design-card" aria-labelledby="design-title">
-    <h2 id="design-title">{card.services.join(' + ')} · {card.region.split(' (')[0]}</h2>
+    <h2 id="design-title">{card.why ? vi ? 'Từ yêu cầu của bạn, mình chọn' : 'From your request, I chose' : `${card.services.join(' + ')} · ${card.region.split(' (')[0]}`}</h2>
     {card.settings.some(item => /Public HTTP|HTTP công khai/.test(item)) && <p>{card.settings[1]}</p>}
     {survey?.defaults?.includes('ap-southeast-1') && <p>{vi ? 'Mình chọn sẵn Singapore.' : 'Singapore was chosen for you.'}</p>}
-    {card.notice && <p>{card.notice}</p>}
-    <Grounds rows={card.grounds} />
+    {card.why ? <>
+      <dl className="evidence">{card.why.map(row => <div key={row.need}>
+        <dt>{row.need}{row.source === 'guess' && <small>{vi ? 'Mình đoán' : 'My guess'}</small>}</dt>
+        <dd><Icon name="arrow" size={14} />{row.picks.map(pick => <span key={pick}>{pick}</span>)}</dd>
+      </div>)}</dl>
+      {card.cost && <strong className="design-cost">{card.cost}</strong>}
+      {card.alerts?.map(text => <p className="design-alert" key={text}><Icon name="shield" size={14} />{text}</p>)}
+    </> : <>{card.notice && <p>{card.notice}</p>}<Grounds rows={card.grounds} /></>}
     {card.editor && <button className="delegate" onClick={() => setEditing(true)}>{vi ? 'Sửa' : 'Edit'}</button>}
-    {!card.llmops && <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>}
+    {!card.llmops && !card.why && <p>{vi ? 'Đủ thông tin rồi. Bạn muốn nhận code dạng nào?' : 'All set. Which code format would you like?'}</p>}
     <div className="survey-actions">
       {!card.llmops && <div className="design-format">
         <button aria-pressed={!cloud || !card.cloudformation} onClick={() => choose(false)} aria-label="Terraform">Terraform <strong className="default-badge">{vi ? 'Gợi ý' : 'Suggested'}</strong>
@@ -319,6 +325,7 @@ export function DesignCard({ card, survey, send, cloud, choose, storageKey }: {
       <summary>{vi ? 'Xem chi tiết' : 'View details'}</summary>
 
       <p>{card.region} · {card.settings.join(' · ')}</p>
+      {card.why && <>{card.notice && <p>{card.notice}</p>}<Grounds rows={card.grounds} /></>}
       {!!defaults.length && <p>{vi ? 'Chọn sẵn' : 'Chosen for you'} · {defaults.map(value => answerLabel(value, vi)).join(' · ')}</p>}
       <button className="delegate" onClick={() => {
         setEditing(true);

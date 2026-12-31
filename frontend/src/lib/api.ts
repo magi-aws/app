@@ -104,7 +104,12 @@ export interface Requirements {
   };
 }
 
+export interface Activity { id: number; agent: 'Planner' | 'Writer' | 'Reviewer' | 'Draw'; kind: 'reason' | 'model' | 'tool' | 'code' | 'check' | 'draw';
+  name: string; status: 'running' | 'done' | 'failed' | 'skipped'; at: number; ms?: number; data?: Record<string, number | string | boolean | null> }
+
 export interface Snapshot extends RunState {
+  activity?: Activity[];
+  draft_source?: string;
   stage?: Status;
   question_set?: { id: string; questions: Question[] };
   requirements?: Requirements;
@@ -150,7 +155,7 @@ export interface Ground { text: string; title: string; url: string }
 export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
   suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
-  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; grounds?: Ground[]; editor?: Question[] };
+  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; cost?: string; alerts?: string[]; why?: { need: string; picks: string[]; source: 'you' | 'guess' }[]; grounds?: Ground[]; editor?: Question[] };
   proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;

@@ -2,7 +2,7 @@ import unittest
 
 import re
 import test_assistant
-from iac_studio.assistant import app_plan, planning, topics
+from iac_studio.assistant import app_plan, design, planning, topics
 from iac_studio.assistant.planning import SG, JP, DE, US
 
 
@@ -186,13 +186,80 @@ class ConversationTests(unittest.TestCase):
         server, = [r for r in resources if r['type']=='ec2.instance']
         self.assertEqual(dict(min_size=2, max_size=2), server['properties']['scaling'])
         self.assertLessEqual({'s3.bucket','sqs.queue'}, {r['type'] for r in resources})
-        chip = state['suggestions'][0]
+        ids = [row['id'] for row in state['suggestions']]
+        self.assertEqual(['change_scale', 'run', 'https'], ids)
         self.assertIn('chat.https', state['routes'][-1]['scores']['chips'])
-        self.assertEqual('https', chip['id'])
+        chip = state['suggestions'][2]
         reply = self.service.message(state['conversation_id'], dict(text=chip['label'],context=[],expected_version=state['version']))
         self.assertIn('ACM', reply['messages'][-1]['text'])
         self.assertEqual('https',reply['routes'][-1]['clicked'])
         self.assertNotIn('https', [r['id'] for r in reply['suggestions']])
+
+    def test_short_changes(self):
+        task = '2 private EC2 t3.micro public ALB 2 zones ap-southeast-1 auto scaling 2 to 2 RDS PostgreSQL multi-az'
+        for text, expected in [
+            ('1 server', task.replace('2 private', '1 private').replace('2 to 2', '1 to 1')),
+            ('chỉ cần một server thôi', task.replace('2 private', '1 private').replace('2 to 2', '1 to 1')),
+            ('thêm 1 server', task.replace('2 private', '3 private').replace('2 to 2', '3 to 3')),
+            ('from 2 to 5 servers', task.replace('2 to 2', '2 to 5')),
+            ('server lớn hơn', task.replace('t3.micro', 't3.small')),
+            ('bỏ database', task.replace(' RDS PostgreSQL multi-az', '')),
+            ('remove multi-az', task.replace(' multi-az', '')),
+            ('thêm S3 lưu file', task + ' private S3 uploads'),
+            ('đổi sang Tokyo', task.replace('ap-southeast-1', 'ap-northeast-1')),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(expected, design.app_task(design.adjust(task, text)[0]))
+        for text in ['1 server có đủ không?', 'tạo web khác với 1 server', '2 server', 'cảm ơn', 'tại sao cần 2 server']:
+            with self.subTest(text=text):
+                self.assertIsNone(design.adjust(task, text))
+        self.assertIsNone(design.adjust('Create a private S3 bucket', '1 server'))
+
+    def test_suggested_changes_fit_the_design_and_work(self):
+        base = '{0} private EC2 t3.micro public ALB 2 zones ap-southeast-1 auto scaling {0} to {1}'
+        seen = set()
+        for low, high in [(1, 1), (2, 2), (2, 5)]:
+            for extras in ['', ' RDS PostgreSQL', ' RDS PostgreSQL multi-az', ' RDS PostgreSQL multi-az private S3 uploads']:
+                for uptime in ['must', 'save']:
+                    task = base.format(low, high) + extras
+                    state = dict(messages=[], draft=dict(design=True, text=task), brief=dict(intake=dict(steps=dict(app=dict(uptime=uptime)))))
+                    for vi in (True, False):
+                        for row in topics.suggest(state, None, vi):
+                            with self.subTest(task=task, label=row['label']):
+                                self.assertNotEqual(task, design.app_task(design.adjust(task, row['label'])[0]))
+                                self.assertFalse(uptime == 'must' and row['id'] in ('change_one', 'change_single'))
+                                seen.add(row['id'])
+        self.assertEqual({'change_scale', 'change_standby', 'change_files', 'change_one', 'change_single'}, seen)
+
+    def test_a_finished_design_is_never_forgotten(self):
+        state = self.service.create(dict(text='muốn làm game realtime'))
+        def say(text, **extra):
+            return self.settle(self.service.message(state['conversation_id'], dict(
+                text=text, context=[], expected_version=state['version'], **extra)))
+        state = self.service.message(state['conversation_id'], dict(text='Tiếp', context=[], expected_version=state['version'],
+            answers=[dict(field='uptime', ids=['must'], custom='', chosen_by_magi=False)]))
+        self.assertEqual([('Khoảng 100 người mỗi ngày', 'guess'), ('Server lỗi thì vẫn phải chạy', 'you'), ('Đăng nhập và lưu dữ liệu', 'guess'),
+                          ('Người dùng ở Việt Nam, Đông Nam Á', 'guess')], [(row['need'], row['source']) for row in state['card']['why']])
+        self.assertEqual(['2 × EC2 t3.micro'], state['card']['why'][0]['picks'])
+        self.assertRegex(state['card']['cost'], r'^Khoảng \d+ USD/tháng$')
+        state = self.settle(state)
+        self.assertEqual(['Planner', 'Writer', 'Reviewer', 'Draw'], list(dict.fromkeys(row['agent'] for row in state['run']['activity'])))
+        self.assertNotIn('draft_source', state['run'])
+        for text, reply in [('làm cho nó khỏe hơn', 'giữ thiết kế'), ('muốn làm karaoke', 'hội thoại mới'),
+                            ('50 server', '1 đến 10'), ('Tạo code', 'đã có sẵn')]:
+            with self.subTest(text=text):
+                run = state['run']['run_id']
+                state = say(text)
+                self.assertIn(reply, state['messages'][-1]['text'])
+                self.assertEqual(run, state['run']['run_id'])
+        run = state['run']['run_id']
+        draft = self.service.message(state['conversation_id'], dict(text='1 server', context=[], expected_version=state['version']))
+        self.assertEqual(dict(need='1 server', picks=['1 × EC2 t3.micro'], source='you'), draft['card']['why'][0])
+        self.assertIn('RDS PostgreSQL Multi-AZ', [pick for row in draft['card']['why'] for pick in row['picks']])
+        state = self.settle(draft)
+        self.assertNotEqual(run, state['run']['run_id'])
+        self.assertIn('Đã đổi: 1 server.', [m.get('text', '') for m in state['messages']][-3])
+        self.assertIn('Singapore', state['messages'][-1]['text'])
 
     def test_every_kind_reaches_a_card(self):
         for kind, phrase, expected in [

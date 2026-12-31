@@ -56,7 +56,7 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     await page.locator('.design-card .delegate').first().click();
     await form.locator('input[name=needs][type=checkbox]').first().check();
     await form.locator('button').click();
-    await page.getByRole('heading', { name: /Amazon CloudFront/ }).waitFor();
+    await page.locator('.design-card .evidence').getByText('CloudFront', { exact: true }).waitFor();
     await page.close();
   }
 });

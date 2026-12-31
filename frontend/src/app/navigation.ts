@@ -6,6 +6,7 @@ export const outputViews = [
   { id: 'terraform', label: 'Source code', icon: 'code' },
   { id: 'checklist', label: 'Problems', icon: 'shield' },
   { id: 'cost', label: 'Monthly cost', icon: 'wallet' },
+  { id: 'activity', label: 'Agents', icon: 'activity' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 export type OutputView = typeof outputViews[number]['id'];
 export interface Destination {
@@ -15,7 +16,7 @@ export interface Destination {
 function readDestination(): Destination {
   const address = location.pathname.replace(/^\/c\/[^/]+/, '#/assistant') + location.search;
   const [path, query = ''] = (location.hash || address).split('?');
-  const output = path.match(/^#\/assistant\/(architecture|terraform|checklist|cost)(\/history)?$/);
+  const output = path.match(/^#\/assistant\/(architecture|terraform|checklist|cost|activity)(\/history)?$/);
   if (!output) return {};
   return { output: output[1] as OutputView,
     codeHistory: output[1] === 'terraform' && !!output[2],

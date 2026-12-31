@@ -32,6 +32,11 @@
 .answered { display: grid; gap: var(--sm); margin: 0; }
 .answered dt { color: var(--muted); font-size: var(--caption); line-height: 1.5; }
 .answered dd { margin: 0; font-weight: 500; }
+.asked + .asked { margin-top: var(--lg); }
+.message-body.asked ul { display: flex; flex-wrap: wrap; gap: var(--xs); margin: var(--sm) 0 0; padding: 0; list-style: none; }
+.message-body.asked li { display: inline-flex; align-items: center; gap: var(--xs); padding: var(--xs) var(--sm); border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); font-size: var(--control); line-height: 1.5; }
+.message-body.asked li[data-chosen] { border-color: var(--primary); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.asked li .icon { color: var(--primary); }
 .user-turn .message-body { font-size: var(--body); line-height: 1.6; }
 .message-delivery { display: block; margin-top: var(--xs); text-align: right; color: var(--muted); font-size: var(--caption); line-height: 1.5; }
 .working { display: flex; align-items: center; gap: var(--sm); min-height: 24px; color: var(--muted); font-size: var(--control); }
@@ -152,6 +157,16 @@
 .survey-actions, .design-format { display: flex; align-items: center; flex-wrap: wrap; gap: var(--md); margin-top: var(--lg); }
 .survey-actions .primary { margin-left: auto; }
 .design-card { background: var(--surface); box-shadow: var(--panel-shadow); border: 1px solid var(--line); border-radius: var(--corner); padding: var(--lg); overflow-wrap: anywhere; }
+.evidence { display: grid; margin: var(--md) 0; }
+.evidence > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--xs) var(--md); padding: var(--sm) 0; border-top: 1px solid var(--light-line); }
+.evidence > div:first-child { border-top: 0; }
+.evidence dt { color: var(--ink); }
+.evidence dt small { display: block; color: var(--subtle); font-size: var(--caption); }
+.evidence dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--xs); margin: 0; }
+.evidence dd .icon { color: var(--primary); flex: none; }
+.evidence dd span { padding: 2px var(--sm); border-radius: var(--radius); background: var(--accent-soft); color: var(--ink); font-size: var(--control); font-weight: 600; }
+.design-cost { display: block; font-size: var(--heading); }
+.design-card .design-alert { display: flex; align-items: center; gap: var(--xs); color: var(--warning); }
 .design-card summary { cursor: pointer; margin-top: var(--md); color: var(--muted); }
 .design-format { gap: 0; margin: 0; }
 .design-format button { padding: var(--sm); border: 1px solid var(--line); color: var(--ink); background: var(--surface); }

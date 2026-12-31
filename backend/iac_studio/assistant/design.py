@@ -51,7 +51,7 @@ def card(draft, version, vi):
     return dict(revision=version, llmops=bool(spec.get('llmops')), services=services or spec.get('resources'), settings=settings,
                 region=f'{REGIONS.get(region, region)} ({region})', reason=draft['reason'],
                 defaults=[a['value'] for a in draft.get('answers', []) if a.get('default')],
-                cloudformation=draft['cloudformation'], notice=draft.get('notice'), grounds=draft.get('grounds'), editor=draft.get('editor'))
+                cloudformation=draft['cloudformation'], notice=draft.get('notice'), **{key: draft[key] for key in ('why', 'cost', 'alerts') if key in draft}, grounds=draft.get('grounds'), editor=draft.get('editor'))
 
 
 def revise(draft, text):
@@ -273,3 +273,99 @@ def prepare_network(engine, text, draft, brief, messages):
         result['reason'] += ' · ' + route
     result['notice'] = '\n'.join(lines)
     return result, replies
+
+
+MOST_SERVERS = 10
+SIZES = ('t3.micro', 't3.small', 't3.medium', 't3.large')
+PARTS = {'database': ' RDS PostgreSQL', 'database_multi_az': ' multi-az', 'bucket_uploads': ' private S3 uploads', 'queue': ' SQS queue'}
+APP = re.compile(r'(\d+) private EC2 (t3\.\w+) public ALB 2 zones (\S+) auto scaling (\d+) to (\d+)(.*)')
+NUMBERS = dict(mot=1, hai=2, ba=3, bon=4, nam=5, sau=6, one=1, two=2, three=3, four=4, five=5, six=6)
+
+
+def app_task(app):
+    """The one sentence the engine builds an app design from."""
+    return (f"{app['min']} private EC2 {app['size']} public ALB 2 zones {app['region']} auto scaling {app['min']} to {app['max']}"
+            + ''.join(words for part, words in PARTS.items() if part in app['parts']))
+
+
+def adjust(task, text):
+    """Apply a short change, such as "1 server", to an app design. Everything not mentioned stays as it is."""
+    match = APP.fullmatch((task or '').strip())
+    clean = normal(text)
+    if not match or '?' in text or len(clean.split()) > 14 or re.search(
+            r'\b(?:tao|create|build|new|moi|khac|another|why|how|what|tai sao|vi sao|bao nhieu|the nao|co nen|la gi|gia)\b', clean):
+        return
+    app = dict(size=match[2], region=match[3], min=int(match[4]), max=int(match[5]),
+               parts={part for part, words in PARTS.items() if words in match[6]})
+    before = dict(app, parts=set(app['parts']))
+    clean = re.sub(r'\b(' + '|'.join(NUMBERS) + r')(?= (?:server|may|instance|replica|ban|ec2))', lambda m: str(NUMBERS[m[1]]), clean)
+    unit = r' ?(?:x )?(?:con |cai )?(?:servers?|may(?: chu)?|instances?|replicas?|ban(?: chay)?|ec2)\b'
+    if both := re.search(r'\b(\d+) ?(?:den|toi|to|-) ?(\d+)' + unit, clean):
+        app['min'], app['max'] = sorted((int(both[1]), int(both[2])))
+    elif most := re.search(r'\b(?:toi da|max(?:imum)?|at most|up to) (\d+)' + unit, clean):
+        app['max'] = int(most[1])
+        app['min'] = min(app['min'], app['max'])
+    elif count := re.search(r'\b(\d+)' + unit, clean):
+        number = int(count[1])
+        lead = clean[:count.start()]
+        step = 1 if re.search(r'\b(?:them|add)(?: \w+)?\s*$', lead) else -1 if re.search(r'\b(?:bot|remove)(?: \w+)?\s*$', lead) else 0
+        number = app['min'] + step * number if step else number
+        # A design without room to grow keeps a fixed number of servers.
+        app['max'] = number if app['max'] == app['min'] else max(app['max'], number)
+        app['min'] = number
+        if number == 1 and before['max'] > 1 and re.search(r'\b(?:chi|only|just|thoi)\b|^\W*\d+' + unit + r'\W*$', clean):
+            app['max'] = 1
+    if size := re.search(r'\bt3\.(?:micro|small|medium|large)\b', clean):
+        app['size'] = size[0]
+    elif re.search(r'\b(?:server|may|instance)s?\b', clean) and app['size'] in SIZES:
+        at = SIZES.index(app['size'])
+        if re.search(r'\b(?:nho hon|yeu hon|smaller)\b', clean):
+            app['size'] = SIZES[max(at - 1, 0)]
+        elif re.search(r'\b(?:lon hon|manh hon|to hon|bigger|larger|stronger)\b', clean):
+            app['size'] = SIZES[min(at + 1, len(SIZES) - 1)]
+    off = re.search(r'\b(?:bo|xoa|tat|khong(?: can| dung)?|remove|drop|without|no|disable|turn off)\b', clean)
+    on = re.search(r'\b(?:them|bat|can|dung|add|enable|use|with|turn on)\b', clean)
+    for part, pattern in [('database_multi_az', r'multi.?az|(?:database|rds) du phong|standby'), ('bucket_uploads', r's3|uploads?|luu (?:file|tep|anh)'),
+                          ('queue', r'sqs|queue|hang doi'), ('database', r'database|rds|postgres(?:ql)?|co so du lieu')]:
+        if not re.search(r'\b(?:' + pattern + r')\b', clean):
+            continue
+        if off:
+            app['parts'].discard(part)
+            if part == 'database':
+                app['parts'].discard('database_multi_az')
+        elif on:
+            app['parts'].add(part)
+            if part == 'database_multi_az':
+                app['parts'].add('database')
+        break
+    places = regions_in(text)
+    if len(places) == 1:
+        app['region'] = places[0]
+    if app == before or app['min'] < 1:
+        return
+    return app, before
+
+
+def changes(app, before, vi):
+    changed = []
+    if (app['min'], app['max']) != (before['min'], before['max']):
+        count = str(app['min']) if app['min'] == app['max'] else f"{app['min']}–{app['max']}"
+        changed.append(f'{count} server' if vi or count == '1' else f'{count} servers')
+    if app['size'] != before['size']:
+        changed.append(app['size'])
+    names = {'database': 'RDS', 'database_multi_az': 'RDS Multi-AZ', 'bucket_uploads': 'S3', 'queue': 'SQS'}
+    added, removed = app['parts'] - before['parts'], before['parts'] - app['parts']
+    if 'database' in removed:
+        removed.discard('database_multi_az')
+    if 'database_multi_az' in added:
+        added.discard('database')
+    changed.extend(('thêm ' if vi else 'added ') + names[part] for part in PARTS if part in added)
+    changed.extend(('bỏ ' if vi else 'removed ') + names[part] for part in PARTS if part in removed)
+    if app['region'] != before['region']:
+        changed.append(f"Region {REGIONS.get(app['region'], app['region'])}")
+    return changed
+
+
+def adjusted_reply(app, before, vi):
+    what = ', '.join(changes(app, before, vi))
+    return (f'Đã đổi: {what}. Các phần khác giữ nguyên.' if vi else f'Changed: {what}. Everything else stays the same.')
