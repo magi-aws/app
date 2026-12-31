@@ -425,7 +425,7 @@ test('reply language follows user messages across UI fallback, reload, advice an
     await box.fill('Create S3. GEMINI_API_KEY=example-secret-value');
     await box.press('Enter');
     await page.getByRole('alert').filter({ hasText: 'Please remove any passwords or API keys' }).waitFor();
-    await send('AWS', 'Bạn muốn đạt kết quả gì với “AWS”');
+    await send('AWS', 'Bạn kể thêm một chút nhé');
     await send('Create a private S3 bucket', 'Which AWS region should I use?');
     await send('S3 la gi?', 'a place on AWS to keep files');
     await page.reload();

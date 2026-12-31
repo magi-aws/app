@@ -93,6 +93,10 @@ class ConversationTests(unittest.TestCase):
         for text, expected in [('Tiệm nail của mẹ mình muốn khách đặt lịch trước', True), ('Diễn đàn hỏi đáp cho cộng đồng', True),
                                ('Gửi mail nhắc lịch cho bệnh nhân mỗi sáng', True), ('A members only recipe club', True),
                                ('A tool where our drivers log their fuel', True),
+                               ('muốn làm game realtime', True), ('hạ tầng để triển khai game reail time', True),
+                               ('build a multiplayer game', True), ('muốn làm mạng xã hội', True),
+                               ('muốn làm karaoke', True), ('muốn làm livestream', True),
+                               ('tạo hạ tầng', False), ('làm thơ', False), ('AWS', False),
                                ('viết cho mình bài thơ về mùa thu', False), ('How much does RDS cost?', False),
                                ('EC2 t3.small ở Tokyo', False), ('Tell me a joke', False), ('S3 là gì?', False)]:
             with self.subTest(text=text):

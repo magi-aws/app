@@ -469,7 +469,8 @@ class AssistantService:
                              and not app_plan.technical(body['text']) and not previous)
                 if not (draft or run or attachments) and (view_only or app_plan.starts(
                         body['text'], form, previous.get('readiness', {}).get('question'),
-                        opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT'))):
+                        opening=not previous, first=not previous and not understanding and plan["family"] == "app" and decision.diagnostic in (None, 'CONTEXT'),
+                        unknown=not previous and not understanding and plan['family'] == 'unknown')):
                     changes['draft'], replies = app_plan.prepare(self.tools.engine, body['text'], form, draft, brief, state['messages'], plan)
                     route.update(action='prepare', planned=True)
                     summary = None
@@ -610,9 +611,8 @@ class AssistantService:
                         'Mình chưa hiểu', 'Mình chưa rõ', 'I’m unsure which')))
                 if (not previous_brief and plan['family'] == 'unknown' and not (run or form or network or attachments)
                         and (new.get('question', {}).get('id') == 'workload' or (unclear and not understanding))):
-                    subject = body['text'][:90]
-                    replies = [self._reply(f'Bạn muốn đạt kết quả gì với “{subject}”?' if vi else
-                                           f'What would you like to achieve with “{subject}”?')]
+                    replies = [self._reply('Bạn kể thêm một chút nhé: ứng dụng này dùng để làm gì và ai sẽ dùng nó?' if vi else
+                                           'Tell me a little more: what does the app do, and who will use it?')]
                     brief.pop('intake', None)
                     changes['draft'] = summary = None
                     route.update(action='advise')

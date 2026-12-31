@@ -133,10 +133,11 @@ class ConversationPlanTests(unittest.TestCase):
         self.assertIn('Amazon VPC', part['card']['services'])
         self.assertIsNone(part['run'])
 
-    def test_unknown_is_quoted_and_open(self):
-        for text in ['Xử lý hóa đơn mỗi tối', 'I need automated invoice reconciliation every night']:
+    def test_unknown_asks_what_the_app_does(self):
+        for text, asked in [('Xử lý hóa đơn mỗi tối', 'ai sẽ dùng nó'),
+                            ('I need automated invoice reconciliation every night', 'who will use it')]:
             state = self.service.create(dict(text=text))
-            self.assertIn(text, state['messages'][-1]['text'])
+            self.assertIn(asked, state['messages'][-1]['text'])
             self.assertNotIn('question', state['messages'][-1])
 
     def test_fine_tune_skips_question_and_returns_result(self):

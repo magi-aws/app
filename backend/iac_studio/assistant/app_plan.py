@@ -51,6 +51,19 @@ def describes(text):
         r'cat (?:file|tep)|kho (?:file|tep|luu)|files? (?:storage|store)|store (?:my )?files|bucket|terraform|cloudformation|api|node ?\.?js|database)\b', t)
 
 
+BUILD = (r'^(?:(?:minh|toi|em|tui|i|we) )?(?:(?:dang )?(?:muon|can|dinh|want to|need to|would like to) )?(?:(?:lam|xay(?: dung)?|tao|dung|build|make|create|host|deploy|trien khai|'
+         r'(?:ha tang|infrastructure)(?: de)?(?: trien khai| cho| for| chay)+) )+(?:(?:mot|1|cai|a|an|the|my) )*')
+
+
+def wants_to_build(text):
+    """Someone names a thing to build that no known kind covers, such as "muốn làm karaoke"."""
+    t = normal(text)
+    thing = re.sub(BUILD, '', t)
+    return thing != t and '?' not in text and not re.fullmatch(
+        r'(?:ha tang|infrastructure|aws|cloud|code|it|that|this|something|gi do|cai (?:do|nay|gi do)|(?:the|sao|gi)(?: .*)?)?', thing) and not re.search(
+        r'\b(?:joke|poem|tho|bai tho|chuyen cuoi|bucket|terraform|cloudformation|api|database|mang rieng|network|vpc|iam|role|dns|domain|web(?:site)?|site|page|trang|blog)\b', thing)
+
+
 def kept_in_vietnam(text):
     """Their data must stay in Vietnam, where AWS has no Region."""
     t = normal(text)
@@ -69,7 +82,7 @@ def technical(text):
         r'luu tep|server|may chu|wordpress|cloudfront|terraform|t3\.|api gateway)\b', t))
 
 
-def starts(text, form, previous=None, first=False, opening=True):
+def starts(text, form, previous=None, first=False, opening=True, unknown=False):
     if form:
         return (form.get('start', ([],))[0] == ['app'] or
                 bool(set(form.get('visitors', ([],))[0]) - {'read_only'}))
@@ -84,7 +97,7 @@ def starts(text, form, previous=None, first=False, opening=True):
         return False
     if re.search(r'\bauto[ -]?scaling\b(?! \d)', t) and not re.search(r'\b(?:without|no|khong(?: can| dung)?) auto', t):
         return True
-    if (opening and kinds.matches(text)) or (first and describes(text)):
+    if (opening and kinds.matches(text)) or (first and describes(text)) or (unknown and wants_to_build(text)):
         return True
     known = extract(text)
     if 'visitors' in known and 'needs' in known:
