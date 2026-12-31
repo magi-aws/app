@@ -9,6 +9,7 @@ from psycopg import sql
 from iac_agent.migrate import migrate
 from iac_studio.assistant.postgres import PostgresConversationRepository
 from iac_studio.memory import UserMemory
+from iac_studio.support import Support
 
 APP = "magi_app"
 ENGINE = "magi_engine"
@@ -18,7 +19,9 @@ def setup(dsn, passwords, prefix="magi"):
     with psycopg.connect(dsn) as db:
         for schema in (APP, ENGINE):
             db.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema)))
-    UserMemory(PostgresConversationRepository(psycopg.conninfo.make_conninfo(dsn, options="-csearch_path=" + APP)))
+    repository = PostgresConversationRepository(psycopg.conninfo.make_conninfo(dsn, options="-csearch_path=" + APP))
+    UserMemory(repository)
+    Support(repository)
     migrate(psycopg.conninfo.make_conninfo(dsn, options="-csearch_path=" + ENGINE), require_tls=False)
     settings = {}
     with psycopg.connect(dsn) as db:
@@ -26,6 +29,8 @@ def setup(dsn, passwords, prefix="magi"):
             (APP, "IAC_CONVERSATION_DATABASE_URL", [
                 "GRANT DELETE ON assistant_conversations, assistant_commands, assistant_plan_calls TO {}",
                 "GRANT SELECT, INSERT, UPDATE ON assistant_conversations, assistant_commands, assistant_plan_calls, user_memory TO {}",
+                "GRANT SELECT, INSERT, UPDATE ON support_feedback, support_notifications TO {}",
+                "GRANT SELECT, INSERT ON support_reads, support_commands TO {}",
             ]),
             (ENGINE, "IAC_ENGINE_DATABASE_URL", [
                 "GRANT DELETE ON runs, idempotency, run_trace_links, run_execution, monthly_cost_estimates TO {}",
