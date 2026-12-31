@@ -34,6 +34,22 @@ test('LLMOps choice generates the confirmed package and explains its limits', as
   await page.getByRole('button', { name: 'Tạo code' }).click();
   await page.getByText(/Bạn cần thay mã đánh giá mẫu/).waitFor();
   assert.equal(await page.locator('.output-format select').count(), 0);
+
+  // Clicking a line lights it up and names the role behind it. Clicking elsewhere clears it.
+  const frame = page.frameLocator('.drawio-frame'), card = frame.locator('.role-card');
+  for (const name of ['AWS Lambda', 'Amazon Bedrock']) await frame.getByText(name, { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const middle = async name => { const box = await frame.getByText(name, { exact: true }).boundingBox(); return [box.x + box.width / 2, box.y]; };
+  const [x1, label] = await middle('AWS Lambda'), [x2] = await middle('Amazon Bedrock');
+  const scale = (x2 - x1) / 220, y = label - 39 * scale;  // The icons stand 220 apart in the drawing.
+  await page.mouse.click((x1 + x2) / 2, y);
+  await card.getByText('IAM role: function').waitFor();
+  assert.deepEqual(await card.locator('code').allTextContents(), ['bedrock:InvokeModel']);
+  assert.equal(await frame.locator('.dimmed').count() > 0, true);
+  if (process.env.ROLE_SHOT) await page.screenshot({ path: process.env.ROLE_SHOT });
+  await page.mouse.click((x1 + x2) / 2, y + 60 * scale);
+  await card.waitFor({ state: 'hidden' });
+  assert.equal(await frame.locator('.dimmed').count(), 0);
   await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
   await page.getByText(/depends on usage/).first().waitFor();
 });

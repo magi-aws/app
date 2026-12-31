@@ -37,3 +37,22 @@ body { background: transparent; }
 }
 
 #diagram .dimmed { opacity: .56; }
+
+.role-card {
+  position: fixed;
+  display: flex;
+  gap: var(--sm);
+  align-items: flex-start;
+  pointer-events: none;
+  padding: var(--sm);
+  border: 1px solid #DD344C;
+  border-radius: var(--radius);
+  background: var(--page, #fff);
+  color: var(--ink);
+  font: var(--caption) system-ui, sans-serif;
+  max-width: 320px;
+}
+.role-card[hidden] { display: none; }
+.role-card svg { width: 28px; flex: none; fill: #DD344C; }
+.role-card :is(strong, code) { display: block; overflow-wrap: anywhere; }
+.role-card code { color: var(--muted); }

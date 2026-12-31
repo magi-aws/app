@@ -297,7 +297,7 @@ export interface DiagramGraph {
   access?: { paths: string[]; sources: string[]; danger: string[] };
   region: string;
   nodes: GraphNode[];
-  edges?: { kind: string }[];
+  edges?: { kind: string; cell?: string; access?: { role: string; actions: string[] } | null }[];
 }
 
 export interface SourceBlock {

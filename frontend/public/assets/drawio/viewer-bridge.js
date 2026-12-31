@@ -5,6 +5,9 @@ let viewer;
 let highlight;
 let drafts = [];
 let selectedId = '';
+let lineId = '';
+let cloudHeight;
+let access = {};
 let manualZoom = false;
 
 let pendingXml;
@@ -36,6 +39,15 @@ function setDetails(visible) {
   try {
     if (layer) model.setVisible(layer, visible);
     else for (const cell of detailCells()) model.setVisible(cell, visible);
+    // The row below the Region only holds detail icons. Close the gap while they are hidden.
+    const cloud = model.getCell('cloud'), region = model.getCell('region');
+    const roles = Object.values(model.cells).some(cell => cell.vertex && cell.parent === cloud && /^aws_iam_/.test(cell.id));
+    if (cloud?.geometry && region?.geometry && layer && !roles && region.parent === cloud) {
+      cloudHeight ??= cloud.geometry.height;
+      const size = cloud.geometry.clone();
+      size.height = visible ? cloudHeight : region.geometry.y + region.geometry.height + 12;
+      model.setGeometry(cloud, size);
+    }
   }
   finally { model.endUpdate(); }
   if (!manualZoom) fitDiagram();
@@ -70,7 +82,75 @@ async function exportImage(format) {
 const valueLabel = document.createElement('span');
 valueLabel.className = 'node-value';
 document.body.append(valueLabel);
+const roleCard = document.createElement('div');
+roleCard.className = 'role-card';
+roleCard.setAttribute('role', 'status');
+document.body.append(roleCard);
+function positionRole() {
+  const state = viewer?.graph.view.getState(viewer.graph.getModel().getCell(lineId));
+  roleCard.hidden = !state || !access[lineId];
+  if (roleCard.hidden) return;
+  // Sit on the middle of the longest stretch, inside the frame.
+  const points = state.absolutePoints, box = container.getBoundingClientRect();
+  let best = 0;
+  const length = i => Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+  for (let i = 1; i < points.length - 1; i++) if (length(i) > length(best)) best = i;
+  const x = (points[best].x + points[best + 1].x) / 2 - container.scrollLeft + box.left;
+  const y = (points[best].y + points[best + 1].y) / 2 - container.scrollTop + box.top;
+  const { offsetWidth: w, offsetHeight: h } = roleCard;
+  // Beside an upright stretch, above a level one, so the line itself stays in view.
+  const upright = Math.abs(points[best].x - points[best + 1].x) < 2;
+  const left = !upright ? x - w / 2 : x + w + 20 < innerWidth ? x + 12 : x - w - 12;
+  const top = upright ? y - h / 2 : y - h < 18 ? y + 10 : y - h - 10;
+  roleCard.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + 'px';
+  roleCard.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
+}
+
+// Lines can share a stretch. Clicking there again moves on to the next one.
+function lineAt(event, first) {
+  const box = container.getBoundingClientRect(), graph = viewer.graph;
+  const x = event.clientX - box.left + container.scrollLeft, y = event.clientY - box.top + container.scrollTop;
+  const near = Object.values(graph.getModel().cells).filter(cell => cell.edge && graph.isCellVisible(cell)
+    && graph.view.getState(cell)?.absolutePoints?.some((p, i, all) => i && p && all[i - 1]
+      && mxUtils.ptSegDistSq(all[i - 1].x, all[i - 1].y, p.x, p.y, x, y) <= 64)).map(cell => cell.id);
+  return near.includes(lineId) ? near[(near.indexOf(lineId) + 1) % near.length] : first;
+}
+
+// One line at a time: light it up with both ends and show the role that allows it.
+function highlightLine(id) {
+  const graph = viewer.graph, cell = graph.getModel().getCell(id);
+  if (!cell?.edge) return;
+  lineId = id;
+  const ends = [cell.source?.id, cell.target?.id];
+  for (const item of Object.values(graph.getModel().cells)) {
+    if (!item.vertex || !item.id.startsWith('aws_') || ends.includes(item.id)) continue;
+    const state = graph.view.getState(item);
+    for (const shape of [state?.shape, state?.text]) shape?.node.classList.add('dimmed');
+  }
+  highlight.highlight(graph.view.getState(cell));
+  roleCard.replaceChildren();
+  const { title, actions = [] } = access[id] ?? {};
+  if (title) {
+    if (actions.length) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 60 60');
+      for (const d of iconPaths().role ?? []) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+      }
+      roleCard.append(svg);
+    }
+    const text = document.createElement('div'), name = document.createElement('strong');
+    name.textContent = title;
+    text.append(name, ...actions.map(action => Object.assign(document.createElement('code'), { textContent: action })));
+    roleCard.append(text);
+  }
+  positionRole();
+}
+
 function positionValue() {
+  positionRole();
   for (const {id, marker} of drafts) {
     const box = viewer?.graph.view.getState(viewer.graph.getModel().getCell(id))?.shape?.node?.getBoundingClientRect();
     marker.hidden = !box;
@@ -110,6 +190,7 @@ function iconPaths() {
 }
 
 function highlightCell(id) {
+  lineId = '';
   if (id !== selectedId) valueLabel.textContent = '';
   const cell = viewer?.graph.getModel().getCell(id);
   selectedId = cell?.vertex ? id : '';
@@ -163,9 +244,11 @@ function openDiagram(xml) {
       border: 18,
       lightbox: false,
     });
-    selectedId = '';
+    selectedId = lineId = '';
+    roleCard.hidden = true;
     valueLabel.textContent = '';
     manualZoom = false;
+    cloudHeight = undefined;
     setDetails(false);
     for (const cell of Object.values(viewer.graph.getModel().cells)) {
       const element = viewer.graph.view.getState(cell)?.shape?.node;
@@ -176,12 +259,13 @@ function openDiagram(xml) {
       title.textContent = cell.tooltip;
       element.append(title);
     }
+    viewer.graph.setTolerance(8);  // Thin lines need a wider target.
     highlight = new mxCellHighlight(viewer.graph, '#4d8ee8', 2, false);
     let lastClick;
     viewer.graph.addMouseListener({
       mouseDown() {},
       mouseMove(_sender, mouse) {
-        container.style.cursor = mouse.getCell()?.vertex ? 'pointer' : '';
+        container.style.cursor = mouse.getCell()?.vertex || mouse.getCell()?.edge ? 'pointer' : '';
       },
       mouseUp(_sender, mouse) {
         const event = mouse.getEvent();
@@ -198,7 +282,9 @@ function openDiagram(xml) {
         const cell = gateway ?? mouse.getCell();
         const id = double ? lastClick.id : cell?.vertex ? cell.id : '';
         lastClick = double ? null : { id, time: event.timeStamp, x: event.screenX, y: event.screenY };
+        const line = cell?.edge ? lineAt(event, cell.id) : '';
         highlightCell(id);
+        if (line) highlightLine(line);
         send('magi.drawio.cell', { id, double: !!double });
       },
     });
@@ -213,7 +299,9 @@ function openDiagram(xml) {
 }
 
 window.addEventListener('keydown', event => {
-  if (event.key === 'Escape') send('magi.drawio.cell', { id: '' });
+  if (event.key !== 'Escape') return;
+  if (viewer) highlightCell('');
+  send('magi.drawio.cell', { id: '' });
 });
 window.addEventListener('message', async (event) => {
   if (event.origin !== origin || event.source !== window.parent || !event.data) return;
@@ -223,6 +311,8 @@ window.addEventListener('message', async (event) => {
     for (const [key, value] of Object.entries(event.data.colors)) document.documentElement.style.setProperty(key, value);
   } else if (type === 'magi.drawio.open' && typeof xml === 'string') {
     openDiagram(xml);
+  } else if (type === 'magi.drawio.access') {
+    access = event.data.lines;
   } else if (type === 'magi.drawio.draft' && Array.isArray(event.data.ids)) {
     drafts.forEach(item => item.marker.remove());
     drafts = [...new Set(event.data.ids)].map(id => {
@@ -235,6 +325,7 @@ window.addEventListener('message', async (event) => {
     });
     positionValue();
   } else if (type === 'magi.drawio.select' && viewer && typeof event.data.id === 'string') {
+    if (!event.data.id && lineId) return;  // Clearing the resource must not clear the line just clicked.
     const cell = viewer.graph.getModel().getCell(event.data.id);
     if (cell && !viewer.graph.isCellVisible(cell) || cell?.parent?.id === 'details' && !cell.parent.visible) {
       setDetails(true);
@@ -277,9 +368,11 @@ function resizeDiagram() {
         viewportWidth = width;
         viewportHeight = height;
         if (manualZoom || selectedId) {
+          const line = lineId;
           viewer.centerGraph(true, true);
           highlightCell(selectedId);
-        } else fitDiagram();
+          if (line) highlightLine(line);
+        } else { fitDiagram(); positionRole(); }
       }
     }
   });

@@ -178,6 +178,7 @@ export const vi: Record<string, string> = {
   "Storage": "Lưu trữ",
   "Network": "Mạng",
   "Access": "Truy cập",
+  "No IAM role": "Không cần IAM role",
   "Security": "Bảo mật",
   "Tags": "Thẻ tên",
   "Files": "File",

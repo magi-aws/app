@@ -82,6 +82,12 @@ export function ArchitectureCanvas({ conversation, proposal, version, onEdited, 
   }, [editor.preview, editor.changes, editor.schema, ready, graph, t]);
 
   useEffect(() => {
+    // Lines say which role allows them, read from the policies in the code.
+    send({ type: 'magi.drawio.access', lines: Object.fromEntries((graph?.edges ?? []).filter(edge => edge.cell).map(({ cell, access }) =>
+      [cell, access ? { title: 'IAM role: ' + access.role.split('.')[1], actions: access.actions } : { title: t('No IAM role') }])) });
+  }, [ready, graph, t]);
+
+  useEffect(() => {
     if (editor.preview && selection) {
       const blocks = editor.review.current?.querySelectorAll<HTMLElement>('[data-diff]');
       blocks?.forEach(block => { if (block.dataset.diff === selection) {

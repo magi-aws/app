@@ -74,7 +74,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     const index = await api(`/api/v1/runs/${run.run_id}/source-index`);
     assert.equal(index.blocks.length, artifacts['main.tf'].split('\n').filter(line => line.startsWith('resource "')).length);
     const lines = artifacts['main.tf'].split('\n');
-    for (const node of graph.nodes.filter(n => n.type !== 'internet')) {
+    for (const node of graph.nodes.filter(n => !['internet', 'visitor'].includes(n.type))) {
       const detail = await api(`/api/v1/runs/${run.run_id}/resources/${node.id}`);
       assert.equal(detail.source_blocks.find(b => b.role === 'primary').address, node.id);
       for (const block of detail.source_blocks) {
@@ -122,7 +122,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
       await frame.locator('svg').getByText('Internet', { exact: true }).click();
       assert.equal(await page.getByRole('complementary', { name: 'Resource details' }).count(), 0);
     } else {
-      assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, 0);
+      assert.equal(graph.edges.filter((edge) => edge.kind === 'traffic').length, example.expected.traffic ?? 0);
     }
     await page.screenshot({ path: join(output, file('workspace.png')) });
     await page.locator('.drawio-frame').screenshot({ path: join(output, file('diagram.png')) });
@@ -136,7 +136,7 @@ for (const example of cases) test(example.title, { timeout: 60_000 }, async () =
     await inspector.locator(`.resource-card[aria-current=true] h3[title="${example.expected.selected}"]`).waitFor();
     await inspector.getByText('Loading resource details…', { exact: true }).first().waitFor({ state: 'hidden' });
     const cards = inspector.locator('.resource-card');
-    assert.equal(await cards.count(), 1 + graph.nodes.filter(n => n.type !== 'internet').length);
+    assert.equal(await cards.count(), 1 + graph.nodes.filter(n => !['internet', 'visitor'].includes(n.type)).length);
     for (const card of await cards.all()) {
       const rows = await card.locator('dt').count();
       assert.ok(rows > 0 && rows <= 3, await card.innerText());
