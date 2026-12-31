@@ -165,7 +165,7 @@ test('view controls support arrow keys, Home and End with visible button feedbac
     await page.keyboard.press('ArrowRight');
     assert.equal(await views.getByRole('button', { name: 'Source code', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('End');
-    assert.equal(await views.getByRole('button', { name: 'Monthly cost', exact: true }).getAttribute('aria-current'), 'true');
+    assert.equal(await views.getByRole('button', { name: 'Agents', exact: true }).getAttribute('aria-current'), 'true');
     await page.keyboard.press('Home');
     assert.equal(await views.getByRole('button', { name: 'Architecture', exact: true }).getAttribute('aria-current'), 'true');
     await page.getByRole('textbox', { name: 'Write a message' }).fill('Draft message');

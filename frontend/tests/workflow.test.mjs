@@ -208,7 +208,7 @@ test('complete a run, inspect its artifacts, and ask about the selected context'
     await page.getByRole('button', { name: 'Source code', exact: true }).click();
     await page.getByRole('button', { name: 'Add to chat', exact: true }).click();
     assert.match(await page.locator('.code:visible').innerText(), /aws_s3_bucket_versioning/);
-    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button').count(), 3, 'No checks tab when nothing is wrong');
+    assert.equal(await page.getByRole('navigation', { name: 'Workspace views' }).getByRole('button', { name: 'Problems' }).count(), 0, 'No checks tab when nothing is wrong');
     assert.equal(await page.getByLabel('Ngữ cảnh đính kèm').locator('.context-chip').count(), 2);
     await page.getByRole('textbox', { name: 'Nhập tin nhắn' }).fill('What does this configuration verify?');
     const history = page.getByRole('navigation', { name: 'Chat history' });

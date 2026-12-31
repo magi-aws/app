@@ -231,6 +231,12 @@ class ConversationTests(unittest.TestCase):
                                 seen.add(row['id'])
         self.assertEqual({'change_scale', 'change_standby', 'change_files', 'change_one', 'change_single'}, seen)
 
+    def test_the_card_quotes_the_number_of_people_given(self):
+        state = self.service.create(dict(text='Mình muốn làm app đặt hàng cho 15 nhân viên ở Hà Nội'))
+        state = self.service.message(state['conversation_id'], dict(text='Tiếp', context=[], expected_version=state['version'],
+            answers=[dict(field='uptime', ids=['must'], custom='', chosen_by_magi=False)]))
+        self.assertEqual(dict(need='15 nhân viên', picks=['2 × EC2 t3.micro'], source='you'), state['card']['why'][0])
+
     def test_a_finished_design_is_never_forgotten(self):
         state = self.service.create(dict(text='muốn làm game realtime'))
         def say(text, **extra):

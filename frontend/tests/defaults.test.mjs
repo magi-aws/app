@@ -154,7 +154,7 @@ test('a company website offers an editable read-only design immediately', async 
   await page.locator('.survey .delegate').click();
   await page.fill('#message', 'I need a company website in Singapore');
   await page.press('#message', 'Enter');
-  await page.getByRole('heading', { name: /Amazon CloudFront \+ Amazon S3/ }).waitFor();
+  await page.locator('.design-card .evidence').getByText('CloudFront', { exact: true }).waitFor();
   assert.equal(await page.getByLabel('Suggested answers').count(), 0);
   await page.locator('.design-card .delegate').first().click();
   assert.ok(await page.locator('input[name=needs]').first().isChecked());

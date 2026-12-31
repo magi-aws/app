@@ -51,7 +51,7 @@ test('app facts survive reload and the chosen fallback requires confirmation', a
     const saved = await page.locator('.chat-log').innerText();
     assert.doesNotMatch(saved, /lưu ý thêm|Anything else/);
     assert.equal(saved.split(vi ? 'Khi server bị lỗi' : 'If a server fails').length, 2);
-    assert.match(saved, /Mình đoán|My guess/);
+    assert.match(await page.locator('.evidence').innerText(), /15 (?:nhân viên|staff|people|users)/);
     await capture('summary');
     await page.locator('.design-card .delegate').first().click();
     await form.locator('input[name=needs][type=checkbox]').first().check();

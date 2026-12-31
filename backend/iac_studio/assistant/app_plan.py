@@ -204,7 +204,7 @@ def evidence(facts, app, vi):
         visitors = {'few': ('Vài người dùng thử', 'A few people trying it'), 'small': ('Khoảng 100 người mỗi ngày', 'About 100 people a day'),
                     'medium': ('Vài trăm đến vài nghìn người mỗi ngày', 'Hundreds to a few thousand people a day'),
                     'large': ('Rất đông hoặc tăng đột biến', 'Large crowds or sudden peaks')}
-        add(visitors.get(facts.get('visitors'), visitors['small'])[i], [f"{count} × EC2 {app['size']}"], source('visitors'))
+        add(facts.get('crowd') or visitors.get(facts.get('visitors'), visitors['small'])[i], [f"{count} × EC2 {app['size']}"], source('visitors'))
         if facts.get('uptime') == 'must' and app['min'] > 1:
             add(('Server lỗi thì vẫn phải chạy', 'Keep running if a server fails')[i],
                 [('2 Availability Zone', '2 Availability Zones')[i], 'Application Load Balancer', *(['RDS Multi-AZ'] if 'database_multi_az' in parts else [])],
@@ -380,19 +380,20 @@ def prepare(engine, text, form, draft, brief, messages, plan):
     if f['region'] == SG and ('viet nam' in t or 'vietnam' in t or 'region' not in facts):
         place = 'Việt Nam' if vi else 'Vietnam'
     size = QUESTIONS['visitors'][4][f['visitors']][i].lower()
+    quoted = None
     if f['visitors'] == 'large':
         size = 'lượng khách tăng đột biến' if vi else 'sudden peaks'
     if 'visitors' not in facts:
         size = 'khoảng 100 người mỗi ngày' if vi else 'about 100 people a day'
     elif count := re.search(r'\b\d[\d,.]*\s*(?:người|nhân viên|khách|users?|visitors?|staff|people)\b', original, re.I):
-        size = count.group()
+        size = quoted = count.group()
     intro += (f' Mình tạm tính {size}, chủ yếu ở {place}.' if vi else f' I’ll plan for {size}, mainly in {place}.')
     if 'jobs' in needs:
         intro += ' ' + request_plan.COPY['background'][i]
     if plan['reason'] == 'hold' and needs != {'pages'}:
         intro += ' ' + request_plan.COPY['hold'][i]
     record['app'] = dict(f, needs=list(f['needs']), kind='+'.join(keys) or ('generic' if needs else 'unknown'),
-                         priorities=priorities, explicit=facts)
+                         priorities=priorities, explicit=facts, crowd=quoted)
     record['parts'] = {}
     planner = dict(app=facts, generic=bool(needs and not keys), kinds=keys, login=login, edited=edited, priorities=priorities, text=original, answers=[])
 
@@ -524,7 +525,7 @@ def prepare(engine, text, form, draft, brief, messages, plan):
             if 'container' in parts:
                 alerts.append('Chạy trên EC2, chưa chạy container của bạn.' if vi else 'Runs on EC2, not your container yet.')
         built = dict(min=d['count'], max=(6 if 'autoscaling' in parts else d['count']), size=actual['size'], region=region, parts=set(parts))
-        result.update(why=evidence(dict(f, explicit=facts), built, vi), cost=short_cost(record['estimate'], vi), alerts=alerts)
+        result.update(why=evidence(record['app'], built, vi), cost=short_cost(record['estimate'], vi), alerts=alerts)
         editor = [choice(k, True) for k in DOMAINS if d['count'] or k in ('needs','region')]
         result.update(editor=editor, planner=planner)
         summary = [intro]
