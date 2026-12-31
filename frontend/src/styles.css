@@ -3,8 +3,8 @@
 @import './styles/shell.css';
 @import './styles/assistant.css';
 @import './styles/outputs.css';
-@import './styles/operations.css';
 @import './styles/feedback.css';
 @import './styles/responsive.css';
 
 @import './styles/memory.css';
+@import './styles/soft.css';

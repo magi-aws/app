@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import patch
 import uuid
 
@@ -71,6 +72,22 @@ class PostgresTests(unittest.TestCase):
                 PostgresConversationRepository(dsn, initialize_schema=False, require_tls=True)
 
     def test_ten_owners_generate_replay_and_reopen_after_restart(self):
+        self._ten_owners("")
+
+    def test_ten_owners_with_postgres_engine(self):
+        from iac_agent.migrate import migrate
+        engine = self.schema + "_engine"
+        with self.driver.connect(DSN) as db:
+            db.execute(self.driver.sql.SQL("CREATE SCHEMA {}").format(self.driver.sql.Identifier(engine)))
+        try:
+            dsn = self.driver.conninfo.make_conninfo(DSN, options="-csearch_path=" + engine)
+            migrate(dsn, require_tls=False)
+            self._ten_owners(dsn)
+        finally:
+            with self.driver.connect(DSN) as db:
+                db.execute(self.driver.sql.SQL("DROP SCHEMA {} CASCADE").format(self.driver.sql.Identifier(engine)))
+
+    def _ten_owners(self, engine):
         from iac_studio.identity.context import Actor
         from iac_studio.identity.cognito import CognitoAuth
 
@@ -79,6 +96,7 @@ class PostgresTests(unittest.TestCase):
         chats = "/api/v1/conversations"
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
             "IAC_CONVERSATION_DATABASE_URL": self.dsn, "IAC_LLM_PROVIDER": "fixture",
+            "IAC_ENGINE_DATABASE_URL": engine,
             "IAC_ENGINE_MODE": "embedded", "IAC_DEPLOYMENT_ENABLED": "0", "IAC_COST_PROVIDER": "disabled",
             "IAC_AUTH_PROVIDER": "cognito", "IAC_COGNITO_POOL_ID": "us-east-1_Test",
             "IAC_COGNITO_CLIENT_ID": "testclient", "IAC_COGNITO_DOMAIN_PREFIX": "magi-test",
@@ -89,6 +107,7 @@ class PostgresTests(unittest.TestCase):
                 status, state = call(base, chats, body, token=owner, key="same-key")
                 self.assertIn(status, (200, 201, 202), state.get("error"))
                 path = chats + "/" + state["conversation_id"]
+                call(base, path + '/messages', confirmation(state), token=owner)
                 deadline = time.monotonic() + 20
                 while time.monotonic() < deadline:
                     status, current = call(base, path, token=owner)
@@ -103,6 +122,7 @@ class PostgresTests(unittest.TestCase):
                 results = list(workers.map(generate, owners))
                 self.assertEqual(10, len({conversation for conversation, _ in results}))
                 self.assertEqual(10, len({run for _, run in results}))
+                self.assertEqual(not engine, database.exists())
 
             with serve(create_web_app(database, None)) as base:
                 for i, (conversation, run) in enumerate(results):
@@ -113,6 +133,10 @@ class PostgresTests(unittest.TestCase):
                     zip_path = "/api/v1/runs/" + run + "/artifacts/terraform.zip"
                     self.assertEqual(200, call(base, zip_path, token=owner, raw=True)[0])
                     self.assertEqual(404, call(base, zip_path, token=other, raw=True)[0])
+                    for name in ("cloudformation.zip", "template.yaml", "cfn-lint.json"):
+                        path = zip_path.replace("terraform.zip", name)
+                        self.assertEqual(200, call(base, path, token=owner, raw=True)[0])
+                        self.assertEqual(404, call(base, path, token=other, raw=True)[0])
                     self.assertEqual(404, call(base, chats + "/" + conversation, token=other)[0])
 
     def test_prepared_generation_receipt_and_budget_recover_transactionally(self):
@@ -323,7 +347,8 @@ class PostgresTests(unittest.TestCase):
                     {"text": "Create a private S3 bucket with versioning in Tokyo."},
                 )
                 path = "/api/v1/conversations/" + value["conversation_id"]
-                for _ in range(200):
+                call(base, path + '/messages', confirmation(value))
+                for _ in range(1500):
                     _, value = call(base, path)
                     if value["run"] and value["run"]["status"] == "SUCCEEDED":
                         break

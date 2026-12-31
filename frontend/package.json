@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:admin": "IAC_BACKEND_URL=http://127.0.0.1:8002 vite --config vite.admin.config.ts",
+    "build": "tsc --noEmit && vite build && vite build --config vite.admin.config.ts",
     "test:proxy": "node --test tests/dev-proxy.test.mjs",
     "test:e2e": "npm run build && node --test tests/workflow.test.mjs",
     "test:architecture": "npm run build && node --test tests/architecture.test.mjs",

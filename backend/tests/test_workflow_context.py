@@ -77,9 +77,10 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual("advise", state["routes"][-1]["action"])
 
     def test_enterprise_restatement_is_not_an_answer_to_a_pending_small_task(self):
-        state = self.settle(
-            self.service.create({"text": "Create a private S3 bucket."})
-        )
+        # Adopt an existing pre-upgrade run that is already waiting for input.
+        run = self.runs.create({"text": "Create a private S3 bucket."}, None)
+        saved, _ = self.service.repository.create({}, None, dict(active_run_id=run['run_id'], runs=[run['run_id']]))
+        state = self.settle(saved)
         run_id = state["run"]["run_id"]
         questions = state["run"]["question_set"]
         state = self.send(state, REQUEST)
@@ -115,7 +116,7 @@ class ConversationContextTests(unittest.TestCase):
         correction = "Cần sửa sơ đồ: Route Table phải associate với Subnet; Security Group gắn ENI của EC2. S3 ở ngoài VPC; truy cập private cần S3 Gateway VPC Endpoint."
         state = self.send(state, correction)
         reply = state["messages"][-1]["text"]
-        for term in ["Route Table", "ENI", "S3", "Endpoint", "chưa"]:
+        for term in ["route table", "ENI", "S3", "Endpoint", "haven’t changed"]:
             self.assertIn(term, reply)
         self.assertEqual([correction], state["brief"]["updates"])
         self.assertEqual(run_id, state["run"]["run_id"])

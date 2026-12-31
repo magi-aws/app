@@ -11,7 +11,7 @@ import json
 
 from ..contracts import RequestError
 from ..identity import current_actor
-from .repository import ConversationRepository
+from .repository import ConversationRepository, PLAN_TABLE
 
 
 class Connection:
@@ -76,6 +76,7 @@ class PostgresConversationRepository(ConversationRepository):
             db.execute(
                 "CREATE INDEX IF NOT EXISTS assistant_owner ON assistant_conversations(owner_id)"
             )
+            db.execute(PLAN_TABLE)
             db.execute("""CREATE TABLE IF NOT EXISTS assistant_commands (
                 scope TEXT NOT NULL, key TEXT NOT NULL, request_hash TEXT NOT NULL,
                 conversation_id TEXT NOT NULL REFERENCES assistant_conversations(id), response TEXT,
@@ -102,18 +103,11 @@ class PostgresConversationRepository(ConversationRepository):
         except (self.driver.Error, RequestError):
             raise OSError("Conversation storage is unavailable.") from None
 
-    def list_owned(self):
-        with closing(self.connect()) as db:
-            rows = db.execute(
-                """SELECT id,payload FROM assistant_conversations
-                WHERE owner_id IS NOT DISTINCT FROM ? ORDER BY sequence DESC LIMIT 20""",
-                (current_actor.get().id,),
-            ).fetchall()
-        return self._history_entries(rows)
+    activity = "coalesce(payload::jsonb->>'updated_at',payload::jsonb->>'created_at','')"
 
     def authorize_engine(self, kind, identifier):
         actor = current_actor.get()
-        if not actor.id or actor.role == "admin":
+        if not actor.id:
             return
         with closing(self.connect()) as db:
             if kind == "runs":

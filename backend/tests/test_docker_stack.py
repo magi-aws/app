@@ -79,6 +79,17 @@ class DockerModelConfigurationTests(unittest.TestCase):
             stack.main()
         self.assertEqual('deepseek', apply.call_args.args[2]['IAC_LLM_PROVIDER'])
 
+    def test_database_credentials_stay_private_across_compose_runs(self):
+        settings = stack.database_settings()
+        self.assertEqual(3, len(set(settings.values())))
+        self.assertTrue(settings == stack.database_settings())
+        self.assertEqual(0o600, (stack.APP / 'backend/.env.postgres.json').stat().st_mode & 0o777)
+        with patch.object(stack.subprocess, 'run') as run:
+            stack.runtime_compose(['wsl.exe', '--exec', 'docker'], ['up', '-d'], {})
+        args, kwargs = run.call_args
+        self.assertFalse(any(value in str(args) for value in settings.values()))
+        self.assertTrue(settings == json.loads(base64.b64decode(kwargs['input']))['database'])
+
     def test_observability_credentials_are_private_stable_and_excluded_from_build(self):
         path = stack.APP / 'backend/.env.observability.json'
         first = stack.observability_settings(path, create=True)

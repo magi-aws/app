@@ -1,20 +1,27 @@
+import { HelpDialog, NotificationBell } from '../features/support/WorkspaceSupport';
+import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
+import type { FormAnswer } from '../lib/api';
+import { AppQuestions } from '../features/assistant/AppQuestions';
+import { DesignCard, StartSurvey, answeredQuestions } from '../features/assistant/StartSurvey';
+import { OutputFormat } from '../features/outputs/Format';
 import { MemoryDialog } from '../features/memory/MemoryDialog';
-import { ThemePicker } from './theme';
-import { Composer, Turn, Progress, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
+import { Composer, Turn, askedQuestions, emptyDraft, progressText, type Draft } from '../features/assistant/Conversation';
 import { Download } from '../components/Download';
-import { LanguagePicker, useI18n } from '../lib/i18n';
+import { ChatLanguage, translate, useI18n } from '../lib/i18n';
 import { useAuth } from '../features/auth/AuthProvider';
-import { AccountControl } from '../features/auth/AccountControl';
+import { AccountPage } from '../features/auth/AccountPage';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, listConversations, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
-import { Results } from '../features/outputs/Results';
+import { ApiError, listConversations, deleteConversation, renameConversation, createConversation, sendConversationMessage, type ChatMessage, type ContextRef } from '../lib/api';
+import { availableViews, Results } from '../features/outputs/Results';
+import { AgentProgress } from '../features/outputs/AgentProgress';
 import { errorMessage, isRunning, readHistory, STORAGE_KEY, useRun, useConversation } from './run-state';
 import { Icon } from '../components/Icon';
+import { BrandMark } from '../components/BrandMark';
 import { QuickGuide } from '../components/QuickGuide';
 import { Sidebar, statusLabel, Welcome } from '../components/WorkspaceChrome';
-import { Observability } from '../features/operations/Observability';
+import { chatTitle } from '../lib/chat-list';
 import { QuickSearch } from '../components/QuickSearch';
-import { navigateViewKeys, operationViews, outputViews, useNavigation } from './navigation';
+import { navigateViewKeys, outputViews, useNavigation } from './navigation';
 import { useBackendConnection } from './connection';
 import { LoadingState, ServiceState } from '../components/ServiceState';
 import { WorkspaceLoading } from '../components/WorkspaceLoading';
@@ -24,37 +31,73 @@ const DemoConsole = import.meta.env.DEV || import.meta.env.MODE === 'demo'
   : null;
 
 function AssistantWorkspace() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { user } = useAuth();
   const historyKey = user ? STORAGE_KEY + '.' + user.id : STORAGE_KEY;
-  const [history, setHistory] = useState(() => readHistory(historyKey));
+  const addressId = () => location.pathname.match(/^\/c\/([^/]+)/)?.[1] ?? null;
+  const [history, setHistory] = useState(() => {
+    const saved = readHistory(historyKey);
+    const runs = saved.runs.filter(row => row.kind !== 'conversation');
+    const legacyLink = location.hash.startsWith('#/assistant') || location.search === '?demo=console';
+    const active = legacyLink || runs.some(row => row.id === saved.active) ? saved.active : null;
+    return { active: addressId() ?? active, runs };
+  });
+  // The address the settings page was opened from: going back there keeps what was on screen.
+  const beforeAccount = useRef<string | null>(null);
+  const [accountOpen, setAccountOpen] = useState(location.pathname === '/account');
+  useEffect(() => {
+    const restore = () => {
+      setAccountOpen(location.pathname === '/account');
+      setHistory(current => location.hash || location.pathname === '/account' || location.pathname === beforeAccount.current ? current : ({ ...current, active: addressId() }));
+    };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
   const [message, setMessage] = useState<string | ApiError>('');
   const connection = useBackendConnection();
   const [busy, setBusy] = useState(false);
-  const [outgoing, setOutgoing] = useState<{ scope: string; before: number; draft: Draft } | null>(null);
+  const [outgoing, setOutgoing] = useState<{ scope: string; before: number; draft: Draft; answers?: FormAnswer[] } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [focusVersion, setFocusVersion] = useState(0);
   const draftKey = history.active ?? 'new';
   const { text: draftText, attachments } = drafts[draftKey] ?? emptyDraft;
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [destination, navigate] = useNavigation();
-  const { page, view: observabilityView } = destination;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('magi.sidebar.collapsed') === 'true'; } catch { return false; }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  function openHelp() { setNavigationOpen(false); setHelpOpen(true); }
   const [memoryView, setMemoryView] = useState<'conversation' | 'account' | null>(null);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const [chatHidden, setChatHidden] = useState(false);
+  const [width, setWidth] = useState(() => {
+    try { return Number(localStorage.getItem('magi.chat.width')) || 360; }
+    catch { return 360; }
+  });
+  function resizeChat(next: number) {
+    const size = Math.round(Math.min(640, Math.max(280, next)));
+    setWidth(size);
+    try { localStorage.setItem('magi.chat.width', String(size)); } catch { /* Session only. */ }
+  }
   const [mobilePanel, setMobilePanel] = useState<'conversation' | 'workspace'>('conversation');
   const closeNavigation = useCallback(() => setNavigationOpen(false), []);
+  const deletion = useRef<HTMLDialogElement>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deletingEntry = history.runs.find(run => run.id === deleting);
   const guide = useRef<HTMLDialogElement>(null);
   const activeMutation = useRef(false);
   const pending = useRef<{ signature: string; key: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
-  const entry = history.runs.find((run) => run.id === history.active);
+  const entry = history.runs.find((run) => run.id === history.active) ?? (history.active
+    ? { id: history.active, kind: 'conversation', prompt: '' } : undefined);
   const legacy = useRun(entry?.kind !== 'conversation' ? history.active : null);
   const assistant = useConversation(entry?.kind === 'conversation' ? history.active : null);
   const conversation = assistant.conversation;
+  const [skipped, setSkipped] = useState(false);
+  const [surveyKey, resetSurvey] = useState(0);
+  const survey = conversation?.intake?.steps?.survey;
   const snapshot = conversation?.run ?? (entry?.kind !== 'conversation' ? legacy.snapshot : null);
   const error = entry?.kind === 'conversation' ? assistant.error : legacy.error;
   const loadProblem = entry?.kind === 'conversation' ? assistant.problem : legacy.problem;
@@ -64,24 +107,58 @@ function AssistantWorkspace() {
   const turns: ChatMessage[] = conversation?.messages ?? snapshot?.messages ?? (entry ? [{ role: 'user', text: entry.prompt }] : []);
   const outgoingVisible = outgoing?.scope === draftKey && !turns.slice(outgoing.before).some(turn =>
     turn.role === 'user' && turn.text === outgoing.draft.text);
-  const questionId = questionSet?.questions[0]?.id;
+  const pendingText = outgoingVisible ? outgoing?.draft.text ?? '' : '';
+  const chatLanguage = conversation?.brief?.language ?? (
+    /[à-ãè-êìíò-õùúýăđĩũơưạ-ỹ]|\b(toi|minh|tao|cho|can|muon|dung|lam|chay)\b/i.test(pendingText) ? 'vi'
+      : /\b(build|create|use|want|need|run|my|for|the)\b/i.test(pendingText) ? 'en' : language);
+  const chatText = (value: string) => translate(value, chatLanguage);
+  const sentTurn: ChatMessage | undefined = outgoing ? { role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments,
+    answers: outgoing.answers?.map(row => ({ ...row, question: '' })) } : undefined;
+  /** The question already stands above this reply, so the reply only repeats the answer. */
+  const shortAnswers = (turn: ChatMessage, before: ChatMessage[]) => {
+    const previous = before.at(-1);
+    const rows = answeredQuestions(turn, before, chatLanguage === 'vi');
+    if (turn.role !== 'user' || !turn.answers || previous?.role !== 'assistant' || previous.kind !== 'question' || !previous.question.fields) return rows;
+    return turn.answers.map(row => {
+      const options = previous.question.fields?.find(field => field.id === row.field)?.options ?? [];
+      return { question: '', answer: row.custom || row.ids.map((id, i) => options.find(option => option.value === id)?.label ?? row.labels?.[i] ?? id).join(', ') };
+    });
+  };
+  const onboarding = !entry && !skipped && !outgoingVisible;
+  const form = conversation?.intake?.readiness.question?.fields;
+  const questionId = questionSet?.questions[0]?.id ?? conversation?.intake?.readiness.question?.id;
   const activeQuestionIndex = questionId ? turns.map((turn) =>
     turn.role === 'assistant' && turn.kind === 'question' ? turn.question.id : null).lastIndexOf(questionId) : -1;
-  const processing = Boolean(conversation?.busy || (!conversation?.engine_error && status && isRunning(status)) || (entry && !snapshot && !conversation));
+  const running = !!status && isRunning(status) && !conversation?.engine_error;
+  const processing = Boolean(conversation?.busy || running || (entry && !snapshot && !conversation));
   const followUp = Boolean(conversation) || status === 'SUCCEEDED' || status === 'FAILED';
-  const zip = snapshot?.artifacts?.['terraform.zip'];
+  const formatKey = historyKey + '.cloudformation';
+  const llmops = snapshot?.requirements?.profile === 'llmops';
+  const [preferredCloud, setCloud] = useState(() => {
+    try { return !!entry && localStorage.getItem(formatKey) === 'true'; } catch { return false; }
+  });
+  const cloud = !llmops && preferredCloud;
+  function choose(value: boolean) {
+    setCloud(value);
+    try { localStorage.setItem(formatKey, String(value)); } catch { /* Session only. */ }
+  }
+  const zip = snapshot?.artifacts?.[cloud ? 'cloudformation.zip' : 'terraform.zip'];
+  const hasResult = Boolean(running || conversation?.project || availableViews(snapshot).length);
+  const settings = useRef<HTMLDivElement>(null);
+  function openMemory(view: 'conversation' | 'account') {
+    settings.current?.hidePopover();
+    if (view === 'conversation') assistant.reload();
+    setMemoryView(view);
+  }
   const serviceGate = !connection.hasConnected && !connection.available;
-  const canObserve = connection.role === 'admin';
   const loadingConversation = Boolean(entry && !snapshot && !conversation && !error);
 
-  function setPage(next: 'assistant' | 'observability') { navigate({ page: next, view: observabilityView, ...(next === 'assistant' ? { panel: 'conversation' as const } : {}) }); }
-  useEffect(() => { if (destination.page === 'assistant' && destination.panel) setMobilePanel(destination.panel); }, [destination.page, destination.panel]);
+  function showConversation() { navigate({ panel: 'conversation' }); }
+  useEffect(() => { if (destination.panel) setMobilePanel(destination.panel); }, [destination.panel]);
   useEffect(() => {
-    const section = page === 'observability'
-      ? `${t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview')} | ${t('Observability')}`
-      : `${t(destination.output === 'terraform' && destination.codeHistory ? 'Version history' : outputViews.find((item) => item.id === destination.output)?.label ?? 'Assistant')} | ${t(entry ? 'Conversation' : 'New conversation')}`;
-    document.title = `${section} | MAGI-AWS`;
-  }, [page, observabilityView, destination.output, destination.codeHistory, entry?.id, t]);
+    const section = `${t(destination.output === 'terraform' && destination.codeHistory ? 'Version history' : outputViews.find((item) => item.id === destination.output)?.label ?? 'Assistant')} | ${t(entry ? 'Conversation' : 'New conversation')}`;
+    document.title = `MAGI · ${section}`;
+  }, [destination.output, destination.codeHistory, entry?.id, t]);
   useEffect(() => {
     try { localStorage.setItem('magi.sidebar.collapsed', String(sidebarCollapsed)); } catch { /* Navigation still works. */ }
   }, [sidebarCollapsed]);
@@ -89,7 +166,7 @@ function AssistantWorkspace() {
     let sequence = 0;
     function shortcuts(event: KeyboardEvent) {
       const target = event.target as HTMLElement;
-      const editing = target.closest('input, textarea, select, [contenteditable="true"]');
+      const editing = target.closest('input, textarea, select, [role=combobox], [contenteditable="true"]');
       if (event.isComposing || event.repeat || document.querySelector('dialog[open]')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setNavigationOpen(false); setSearchOpen(true); return;
@@ -112,14 +189,22 @@ function AssistantWorkspace() {
   }, [history, historyKey]);
 
   useEffect(() => {
-    if (!user || !connection.available) return;
-    const controller = new AbortController();
-    void listConversations(controller.signal).then((runs) => {
-      if (!controller.signal.aborted) setHistory((current) => ({ ...current,
-        runs: [...current.runs, ...runs.filter((item) => !current.runs.some((saved) => saved.id === item.id))].slice(0, 20),
-      }));
-    }).catch(() => { /* Existing chats remain available; readiness handles connection errors. */ });
-    return () => controller.abort();
+    if (!connection.available) return;
+    let controller: AbortController;
+    function refresh() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void listConversations(signal).then(runs => {
+        if (signal.aborted) return;
+        if (addressId() && !runs.some(row => row.id === addressId())) assistant.reload();
+        setHistory(current => ({ ...current, runs: [...runs,
+          ...current.runs.filter(row => (row.kind !== 'conversation' || row.id === current.active) && !runs.some(item => item.id === row.id))] }));
+      }).catch(() => { /* Keep the current list on connection errors. */ });
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { controller.abort(); window.removeEventListener('focus', refresh); };
   }, [user?.id, connection.available]);
 
   useEffect(() => {
@@ -131,27 +216,87 @@ function AssistantWorkspace() {
   }, [entry?.id, status, conversation?.conversation_id]);
 
   useEffect(() => {
+    const form = log.current?.querySelector('.survey');
+    if (form && turns.length) {
+      form.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (log.current) log.current.scrollTop = turns.length || outgoingVisible || processing || busy ? log.current.scrollHeight : 0;
-  }, [history.active, turns.length, processing, busy, outgoingVisible]);
+  }, [history.active, turns.length, processing, busy, outgoingVisible, hasResult, mobilePanel, chatHidden]);
+
+  function askToDelete(id: string) {
+    setDeleting(id);
+    deletion.current?.showModal();
+  }
+
+  async function renameChat(id: string, title: string) {
+    const before = history.runs.find(run => run.id === id)?.title;
+    const apply = (value?: string) => setHistory(current => ({ ...current, runs: current.runs.map(run => run.id === id ? { ...run, title: value } : run) }));
+    apply(title);
+    try {
+      await renameConversation(id, title);
+    } catch (problem) {
+      apply(before);
+      setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
+    }
+  }
+
+  async function removeConversation() {
+    if (!deleting) return;
+    try {
+      await deleteConversation(deleting);
+      try { localStorage.removeItem('magi.events.' + deleting); } catch { /* Optional. */ }
+      // Deleting another chat keeps the open one on screen.
+      if (deleting === history.active) selectRun(null);
+      setHistory(current => ({ ...current, runs: current.runs.filter(item => item.id !== deleting) }));
+    } catch (problem) {
+      setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
+    }
+  }
+
+  function clearSurvey() {
+    try { sessionStorage.removeItem('magi.survey.' + historyKey + '.new'); } catch { /* Storage can be disabled. */ }
+  }
+
+  function openAccount() {
+    settings.current?.hidePopover();
+    setNavigationOpen(false);
+    if (location.pathname !== '/account') {
+      beforeAccount.current = location.pathname;
+      window.history.pushState(null, '', '/account');
+    }
+    setAccountOpen(true);
+  }
+
+  function closeAccount() {
+    if (beforeAccount.current === null) return selectRun(history.active);
+    window.history.pushState(null, '', beforeAccount.current);
+    setAccountOpen(false);
+  }
 
   function selectRun(id: string | null) {
-    setPage('assistant');
+    beforeAccount.current = null;
+    setAccountOpen(false);
+    const saved = history.runs.find(row => row.id === id);
+    window.history.pushState(null, '', id && saved?.kind === 'conversation' ? '/c/' + id : '/');
+    window.dispatchEvent(new Event('hashchange'));
+    setSkipped(false);
+    if (!id) {
+      clearSurvey();
+      resetSurvey(value => value + 1);
+      choose(false);
+    }
     setMessage('');
+    setProposal(undefined);
     pending.current = null;
     setNavigationOpen(false);
+    setChatHidden(false);
     setMobilePanel('conversation');
     setHistory((current) => ({ ...current, active: id }));
   }
 
   function updateDraft(update: (draft: Draft) => Draft) {
     setDrafts((current) => ({ ...current, [draftKey]: update(current[draftKey] ?? emptyDraft) }));
-  }
-
-  function openSavedConversation(id: string) {
-    setHistory((current) => current.runs.some((item) => item.id === id) ? current : {
-      ...current, runs: [{ id, prompt: 'Saved conversation', status: 'READY' as const, kind: 'conversation' as const }, ...current.runs].slice(0, 20),
-    });
-    selectRun(id);
   }
 
   async function submit<T>(signature: string, operation: (key: string) => Promise<T>): Promise<T | null> {
@@ -167,7 +312,7 @@ function AssistantWorkspace() {
     } catch (problem) {
       if (problem instanceof ApiError && problem.status >= 400 && problem.status < 500 && ![408, 429].includes(problem.status)) pending.current = null;
       setMessage(problem instanceof ApiError ? problem : errorMessage(problem));
-      if (problem instanceof ApiError && ['STALE_QUESTIONS', 'STALE_CONVERSATION'].includes(problem.code)) reload();
+      if (problem instanceof ApiError && ['STALE_QUESTIONS', 'STALE_CONVERSATION', 'TURN_IN_PROGRESS'].includes(problem.code)) reload();
       return null;
     } finally {
       activeMutation.current = false;
@@ -175,34 +320,51 @@ function AssistantWorkspace() {
     }
   }
 
-  async function send(text: string) {
+  const [proposal, setProposal] = useState<import('../lib/api').ConversationSnapshot['proposal']>();
+  function reviewProposal(result: import('../lib/api').ConversationSnapshot) {
+    setProposal(result.proposal);
+    if (result.proposal) navigate({ ...destination, codeHistory: false, panel: 'workspace', output: 'architecture' });
+  }
+
+  async function send(text: string, answers?: FormAnswer[], context = attachments) {
     if (!connection.available || activeMutation.current) return;
+    if (conversation?.card && !conversation.card.cloudformation) choose(false);
+    if ((conversation || snapshot) && /^(?:xuất|give me|export)\s+cloudformation[.!?]?$/i.test(text.trim())) {
+      choose(true);
+      setDrafts(current => ({ ...current, [draftKey]: emptyDraft }));
+      navigate({ ...destination, output: 'terraform', panel: 'workspace', codeHistory: false });
+      return;
+    }
     const scope = draftKey;
-    const sent: Draft = { text, attachments: [...attachments] };
-    setOutgoing({ scope, before: turns.length, draft: sent });
-    setDrafts(current => ({ ...current, [scope]: emptyDraft }));
+    const sent: Draft = { text, attachments: [...context] };
+    setOutgoing({ scope, before: turns.length, draft: sent, answers });
+    if (context === attachments) setDrafts(current => ({ ...current, [scope]: emptyDraft }));
     let succeeded = false;
     try {
       if (conversation) {
-        const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, attachments]);
-        const result = await submit(signature, (key) => sendConversationMessage(conversation, text, attachments, key));
+        const signature = JSON.stringify([conversation.conversation_id, conversation.version, text, context, answers]);
+        const result = await submit(signature, (key) => sendConversationMessage(conversation, text, context, key, answers));
         if (result) {
           succeeded = true;
-          assistant.accept(result);
+          setHistory(current => ({ ...current, runs: [...current.runs].sort((a, b) =>
+            Number(b.id === result.conversation_id) - Number(a.id === result.conversation_id)) }));
+          assistant.accept(result); reviewProposal(result);
           assistant.reload();
         }
         return;
       }
-      const result = await submit(JSON.stringify([text, snapshot?.run_id, attachments]),
-        (key) => createConversation(text, attachments, key, snapshot?.run_id));
+      const result = await submit(JSON.stringify([text, snapshot?.run_id, context, answers]),
+        (key) => createConversation(text, context, key, snapshot?.run_id, answers));
       if (!result) return;
       succeeded = true;
+      clearSurvey();
+      window.history.replaceState(null, '', '/c/' + result.conversation_id);
       setHistory((current) => ({
         active: result.conversation_id,
-        runs: [{ id: result.conversation_id, prompt: entry?.prompt ?? text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
-          ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)].slice(0, 20),
+        runs: [{ id: result.conversation_id, prompt: entry?.prompt || text, status: result.run?.status ?? 'READY', kind: 'conversation' as const },
+          ...current.runs.filter((run) => run.id !== entry?.id && run.id !== result.conversation_id)],
       }));
-      assistant.accept(result);
+      assistant.accept(result); reviewProposal(result);
     } finally {
       setOutgoing(null);
       if (!succeeded) setDrafts(current => ({ ...current, [scope]: sent }));
@@ -210,7 +372,7 @@ function AssistantWorkspace() {
   }
 
   function attach(reference: ContextRef) {
-    if (busy || !followUp) return;
+    if (!followUp) return;
     if (!attachments.some((item) => item.kind === reference.kind && item.id === reference.id)) {
       if (attachments.length === 3) {
         setMessage('Remove an attachment before adding another.');
@@ -219,130 +381,172 @@ function AssistantWorkspace() {
         updateDraft((current) => ({ ...current, attachments: [...current.attachments, reference] }));
       }
     }
+    setChatHidden(false);
     setMobilePanel('conversation');
     window.requestAnimationFrame(() => document.getElementById('message')?.focus());
   }
 
   function askResource(reference: ContextRef, question: string) {
     if (busy || processing || !followUp) return;
+    if (conversation?.suggestions?.some(row => row.label === question || row.labels?.[language] === question)) {
+      void send(question, undefined, [reference]);
+      setMobilePanel('conversation');
+      return;
+    }
     // Each suggested question must resolve against its own selected resource.
-    updateDraft(() => ({ text: question, attachments: [reference] }));
+    updateDraft(() => ({ text: question, attachments: reference.id === "region" ? [] : [reference] }));
     setFocusVersion((version) => version + 1);
     setMessage('');
+    setChatHidden(false);
     setMobilePanel('conversation');
   }
 
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        page={page} onPage={(next) => { setPage(next); setNavigationOpen(false); }}
-        view={observabilityView} onView={(view) => { navigate({ page: 'observability', view }); setNavigationOpen(false); }}
+        account={user?.email} onAccount={openAccount} onHelp={accountOpen ? undefined : openHelp} onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
-        canObserve={canObserve}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
-        onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }} />
+        onRename={renameChat} onDelete={askToDelete} />
 
-      <div className="shell">
+      {accountOpen && <div className="shell">
+        <button type="button" className="icon-button menu-toggle account-menu-toggle" aria-label={t("Open navigation")} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
+        <AccountPage onHelp={openHelp} chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={closeAccount} onMemory={() => openMemory('account')}
+          onDeleted={ids => setHistory(current => ({ active: current.active && ids.includes(current.active) ? null : current.active, runs: current.runs.filter(run => !ids.includes(run.id)) }))} /></div>}
+      <div className="shell" hidden={accountOpen}>
         <header className="topbar">
           <div className="topbar-start"><button type="button" className="icon-button menu-toggle" aria-label={t("Open navigation")}
             aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
-            <div className="breadcrumb"><Icon name="layers" size={17} /><button type="button" className="breadcrumb-root" onClick={() => setPage('assistant')}>{t("Personal workspace")}</button><Icon name="chevron" size={12} />
-              {page === 'observability' && <><button type="button" className="breadcrumb-parent" onClick={() => navigate({ page: 'observability', view: 'overview' })}>{t("Observability")}</button><Icon name="chevron" size={12} /></>}
-              <strong>{page === 'observability' ? t(operationViews.find((item) => item.id === observabilityView)?.label ?? 'Overview') : entry ? t("Conversation") : t("New conversation")}</strong></div></div>
-          <div className="topbar-actions"><button type="button" className="icon-button topbar-search" aria-label={t("Open quick search")} title={t("Quick search (/)")} onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /></button>
-            <span className="cloud-chip"><Icon name="cloud" size={17} />{t("AWS")}</span>
-            <LanguagePicker /><ThemePicker /><AccountControl onMemory={() => setMemoryView('account')} />
-            <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
-              {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>
-            <button type="button" className="icon-button guide-toggle" aria-label={t("Open quick guide")} onClick={() => guide.current?.showModal()}><Icon name="help" /></button>
+            <div className="breadcrumb">
+              <h1 title={entry?.prompt}>{entry?.prompt ? chatTitle(entry) : t("New chat")}</h1></div></div>
+          <div className="topbar-actions">
+            {(!connection.available || error || loadingConversation || running || status === 'FAILED' || conversation?.engine_error) && <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
+              {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error || conversation?.engine_error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>}
+            <NotificationBell />
+            <button className="icon-button" popoverTarget="settings" aria-label={t("Chat options")} title={t("Chat options")}><Icon name="more" /></button>
+            <div popover="auto" id="settings" className="action-menu" ref={settings}>
+              <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
+              {conversation && <button className="button secondary" disabled={processing || busy} onClick={() => { settings.current?.hidePopover(); askToDelete(conversation.conversation_id); }}>{t("Delete conversation")}</button>}
+            </div>
           </div>
         </header>
 
         {serviceGate && (connection.phase === 'checking' ? <WorkspaceLoading /> : <main className="service-gate"><ServiceState variant="page" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt}
           onRetry={connection.retry} onSecondary={() => guide.current?.showModal()} /></main>)}
-        {!serviceGate && page === 'observability' && !canObserve && <main className="service-gate"><ServiceState kind="forbidden" variant="page"
-          onRetry={connection.retry} onSecondary={() => setPage('assistant')} secondaryLabel={t("Return to assistant")} /></main>}
-        {!serviceGate && !connection.available && page === 'assistant' && <ServiceState variant="banner" problem={connection.problem}
+        {!serviceGate && !connection.available && <ServiceState variant="banner" problem={connection.problem}
           busy={connection.checking} retryAt={connection.retryAt} onRetry={connection.retry} />}
-        <main className="workspace" data-panel={mobilePanel} data-output={destination.output ?? 'architecture'} hidden={page !== 'assistant' || serviceGate}>
-          <header className="workspace-heading"><div>
-            <h1>{t("Infrastructure")}</h1>
-            <p>{t("Describe requirements, review the architecture, and export Terraform.")}</p></div>
-            <button type="button" className="button secondary workspace-guide" onClick={() => guide.current?.showModal()}><Icon name="book" size={16} />{t("Quick guide")}</button>
-          </header>
-          <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
+        <SuggestionContext.Provider value={busy || processing || error || questionId || survey?.next ? null : conversation}>
+        <main className="workspace" data-panel={hasResult ? mobilePanel : 'conversation'} data-output={destination.output ?? 'architecture'} hidden={serviceGate}>
+          {hasResult && <nav className="mobile-panels" aria-label={t("Main panels")} onKeyDown={navigateViewKeys}>
             <button type="button" aria-pressed={mobilePanel === 'conversation'} onClick={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); }}><Icon name="chat" size={17} />{t("Conversation")}</button>
             <button type="button" aria-pressed={mobilePanel === 'workspace'} onClick={() => { setMobilePanel('workspace'); navigate({ ...destination, output: destination.output ?? 'architecture', panel: 'workspace' }); }}><Icon name="layers" size={17} />{t("Results")}{zip && <span className="artifact-dot" />}</button>
-          </nav>
-          <div className="workspace-panels">
+          </nav>}
+          <div className="workspace-panels" data-results={hasResult} data-chat-hidden={hasResult && chatHidden} style={{ '--chat-width': width + 'px' } as React.CSSProperties}>
+          {hasResult && <>
+          <button type="button" className="icon-button chat-toggle" aria-label={t("Toggle chat")} title={t("Toggle chat")}
+            aria-expanded={!chatHidden} onClick={() => setChatHidden(!chatHidden)}><Icon name="chat" size={16} /></button>
+          <div className="chat-resize" role="separator" tabIndex={0} aria-label={t("Chat width")} aria-orientation="vertical"
+            aria-valuemin={280} aria-valuemax={640} aria-valuenow={width}
+            onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerMove={event => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                resizeChat(event.clientX - event.currentTarget.parentElement!.getBoundingClientRect().left);
+              }
+            }}
+            onKeyDown={event => {
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                resizeChat(width + (event.key === 'ArrowLeft' ? -16 : 16));
+              }
+            }} />
+          </>}
+          <ChatLanguage language={chatLanguage}>
           <section className="assistant" aria-labelledby="assistant-title">
-            <header className="section-header"><div className="panel-title"><span className="panel-icon"><Icon name="sparkles" size={19} /></span>
-              <div><h2 id="assistant-title">{t("Assistant")}</h2><p>{t("Plan your next build")}</p></div></div>
-              <button type="button" className="button secondary context-control" aria-label={t("Conversation context")} onClick={() => { assistant.reload(); setMemoryView('conversation'); }}><Icon name="book" size={15} />{t("Context")}</button></header>
-            <div className="chat-log" ref={log} role="log" aria-label={t("Conversation")}>
-              {!entry && !outgoingVisible && <Welcome disabled={busy} onChoose={(text) => {
+            <h2 className={hasResult ? 'section-header' : 'visually-hidden'} id="assistant-title">{chatText("Assistant")}</h2>
+            <div className="chat-log" ref={log} role="log" aria-label={chatText("Conversation")}>
+              {onboarding && !serviceGate && <StartSurvey key={surveyKey} initial storageKey={historyKey + '.new'} send={send}
+                skip={() => { setSkipped(true); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />}
+              {!entry && !outgoingVisible && skipped && <Welcome disabled={busy} onChoose={(text) => {
                 updateDraft((current) => ({ ...current, text }));
                 setFocusVersion((version) => version + 1);
               }} />}
-              {turns.map((turn, index) => <Turn key={index} message={turn}
+              {turns.map((turn, index) => (form && index === activeQuestionIndex && !busy && !processing && !error) ? null : <Turn key={index}
+                message={turn} answers={shortAnswers(turn, turns.slice(0, index))}
+                asked={askedQuestions(turn, turns[index + 1] ?? (outgoingVisible ? sentTurn : undefined))}
                 onReply={index === activeQuestionIndex && !busy && !processing && !error && connection.available ? (text) => { void send(text); } : undefined} />)}
-              {outgoingVisible && outgoing && <Turn pending message={{ role: 'user', text: outgoing.draft.text, context: outgoing.draft.attachments }} />}
-              {loadingConversation && <LoadingState label={t("Loading conversation…")} />}
-              {(processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
-                <span className="assistant-avatar"><Icon name="logo" size={18} /></span>
-                <div className="turn-content"><strong className="speaker">MAGI-AWS</strong>
+              {!busy && !processing && !error && conversation?.card && <DesignCard key={conversation.version}
+                card={conversation.card} storageKey={draftKey} survey={survey} send={send} cloud={cloud} choose={choose} />}
+              {!busy && !processing && !error && form && (form[0]?.selected || form[0]?.id === 'plan'
+                ? <AppQuestions key={conversation?.version} fields={form} storageKey={draftKey + '.' + conversation?.version} send={send} />
+                : <StartSurvey key={conversation?.version} catalog={form} storageKey={draftKey} send={send} />)}
+              {!busy && !processing && !error && survey?.next && <StartSurvey key={conversation?.version} survey={survey} storageKey={draftKey}
+                send={send} skip={() => void send(chatLanguage === 'vi' ? 'Bỏ qua, để mình gõ' : "Skip, I'll type")} />}
+              <Suggestions group="chat" send={label => void send(label, undefined, [])} />
+              {outgoingVisible && sentTurn && <Turn pending message={sentTurn} answers={shortAnswers(sentTurn, turns)} />}
+              {loadingConversation && <LoadingState label={chatText("Loading conversation…")} />}
+              {!running && (processing || busy) && !error && !loadingConversation && <div className="chat-turn assistant-turn">
+                <span className="assistant-avatar"><BrandMark size={18} /></span>
+                <div className="turn-content"><strong className="visually-hidden">{chatText("Assistant")}</strong>
                   <div className="working" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
-                    {busy ? t('Preparing a reply…') : t(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
+                    {busy ? <PlanningStatus /> : chatText(progressText[status ?? 'RECEIVED'] ?? 'Processing…')}
                   </div>
                 </div>
               </div>}
             </div>
-            {message && (typeof message === 'string' ? <p className="notice" role="alert">{t(message)}</p> : <ServiceState problem={message}
+            {message && (typeof message === 'string' ? <p className="notice" role="alert">{chatText(message)}</p>
+              : message.language && ['INPUT_BLOCKED', 'INVALID_INPUT'].includes(message.code)
+                ? <p className="notice" role="alert" lang={message.language}>{translate(errorMessage(message), message.language)}</p>
+                : <ServiceState problem={message}
               onRetry={draftText.trim() && connection.available ? () => { void send(draftText); } : undefined} />)}
+            {conversation?.code_version_error?.code === 'HISTORY_MISSING' && <p role="alert" className="notice">{chatText("Code history is missing. Restore the matching backup.")}</p>}
             {conversation?.engine_error && <div className="notice" role="status">
-              <p>{errorMessage(new ApiError(503, conversation.engine_error.code, conversation.engine_error.message ?? ''))}</p>
-              <button className="button secondary" type="button" onClick={reload}>{t("Retry engine connection")}</button>
+              <p>{translate(errorMessage(new ApiError(503, conversation.engine_error.code, '')), conversation.brief?.language ?? language)}</p>
+              <button className="button secondary" type="button" onClick={reload}>{chatText("Retry engine connection")}</button>
             </div>}
-            {error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={t("New chat")} />}
-            <Composer key={draftKey} onSend={send}
-              waiting={!!questionSet} followUp={followUp} busy={busy} processing={processing || !!error}
+            {error && loadProblem instanceof ApiError && [404, 422].includes(loadProblem.status)
+              ? <p role="alert">{chatLanguage === 'vi' ? 'Không tìm thấy đoạn chat này' : 'Chat not found'} <button onClick={() => selectRun(null)}>{chatText('New chat')}</button></p>
+              : error && <ServiceState problem={loadProblem} onRetry={reload} onSecondary={() => selectRun(null)} secondaryLabel={chatText("New chat")} />}
+            {!onboarding && <Composer key={draftKey} onSend={send}
+              waiting={!!questionId} followUp={followUp} busy={busy} processing={processing || !!error}
               unavailable={!connection.available} text={draftText} focusVersion={focusVersion} onChange={(text) => updateDraft((current) => ({ ...current, text }))}
               attachments={attachments} onRemove={(index) => updateDraft((current) => ({
                 ...current, attachments: current.attachments.filter((_, position) => position !== index),
-              }))} />
+              }))} />}
           </section>
+          </ChatLanguage>
 
-          <section className="result" aria-labelledby="result-title">
-            <header className="result-heading">
-              <div className="panel-title"><span className="panel-icon neutral"><Icon name="layers" size={19} /></span>
-                <div><h2 id="result-title">{t("Results")}</h2><p>{t("Inspect before you deploy")}</p></div></div>
-              {zip && <Download className="export-button" href={zip} label={t("Download Terraform ZIP")}><Icon name="download" size={15} /><span>{t("Download Terraform ZIP")}</span></Download>}
-            </header>
-            {snapshot && <Progress run={snapshot} />}
-            {snapshot && isRunning(snapshot.status) && <p className="run-stage-summary" role="status"><Icon name="refresh" size={15} />{t(progressText[snapshot.stage ?? snapshot.status] ?? 'Processing…')}</p>}
+          {hasResult && <section className="result" data-status={status} aria-labelledby="result-title">
+            <h2 className="visually-hidden" id="result-title">{t("Results")}</h2>
+            {snapshot && running && <AgentProgress key={snapshot.run_id} stage={snapshot.stage ?? snapshot.status} activity={snapshot.activity} source={snapshot.draft_source} />}
             {conversation?.project && <section className="card" aria-label={t("Imported Terraform project")}>
               <header className="card-head"><h3>{t("Imported project · revision ")}{conversation.project.revision}</h3></header>
-              <p className="card-note">{conversation.project.nodes.length}{t(" nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>
+              <p className="card-note">{conversation.project.nodes.length}{t(conversation.project.nodes.length === 1 ? " node · " : " nodes · ")}{conversation.project.parsed ? t("Parsed") : t("Partial inspection")}{t(" · Terraform validation not run.")}</p>
               <div className="actions card-note">{Object.entries(conversation.project.artifacts).map(([name, href]) =>
                 <Download key={name} href={href}>{name}</Download>)}</div>
             </section>}
             {conversation?.output_scope_mismatch && <p className="notice" role="status">{t("Current artifacts cover a smaller scope. They do not complete the goal saved in this conversation.")}</p>}
-            <Results key={snapshot?.run_id ?? history.active ?? 'new'} run={snapshot} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
+            <OutputFormat.Provider value={{ cloud, choose, terraformOnly: llmops }}><Results proposal={proposal} onEdited={() => { setProposal(undefined); reload(); }} key={history.active ?? 'new'} run={snapshot} engineUnavailable={!!conversation?.engine_error} conversationId={entry?.kind === 'conversation' ? entry.id : undefined}
               view={destination.output ?? 'architecture'} onView={(output) => navigate({ ...destination, output, codeHistory: false, panel: 'workspace' })}
               showHistory={destination.codeHistory ?? false} onHistory={(codeHistory) => navigate({ ...destination, output: 'terraform', codeHistory, panel: 'workspace' })} onAttach={attach} onAsk={askResource}
-              onStart={() => { setMobilePanel('conversation'); navigate({ ...destination, panel: 'conversation' }); requestAnimationFrame(() => document.getElementById('message')?.focus()); }} />
-          </section>
+            /></OutputFormat.Provider>
+          </section>}
           </div>
-        </main>
-        {page === 'observability' && !serviceGate && canObserve && <Observability onOpenConversation={openSavedConversation} onAssistant={() => setPage('assistant')}
-          view={observabilityView} onView={(view) => navigate({ page: 'observability', view })} />}
+        </main></SuggestionContext.Provider>
       </div>
+      {helpOpen && <HelpDialog conversationId={conversation?.conversation_id} close={() => setHelpOpen(false)} />}
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
+      <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
+        {deletingEntry && <strong>{chatTitle(deletingEntry)}</strong>}
+        <p>{t("Delete this conversation, its runs, costs and code history? Existing backups retain copies until expiry.")}</p>
+        <form method="dialog" className="actions">
+          <button className="button secondary" autoFocus>{t("Cancel")}</button>
+          <button className="button primary" onClick={() => void removeConversation()}>{t("Delete conversation")}</button>
+        </form>
+      </dialog>
       <QuickGuide ref={guide} />
       <QuickSearch open={searchOpen} onClose={closeSearch} history={history} busy={busy}
-        canObserve={canObserve}
-        onNavigate={(next) => navigate(next.page === 'assistant' ? { ...next, panel: 'conversation' } : next)} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />
+        onAssistant={showConversation} onSelectRun={selectRun} onGuide={() => guide.current?.showModal()} />
     </div>
   );
 }
@@ -352,4 +556,9 @@ export default function App() {
     return <Suspense fallback={<WorkspaceLoading />}><DemoConsole /></Suspense>;
   }
   return <AssistantWorkspace />;
+}
+
+function PlanningStatus() {
+  const { language } = useI18n();
+  return language === 'vi' ? 'Đang đọc yêu cầu…' : 'Reading your request…';
 }

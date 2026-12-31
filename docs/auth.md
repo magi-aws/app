@@ -1,11 +1,34 @@
-# Optional Supabase Auth
+# Sign-in
+
+MAGI supports Amazon Cognito (used by the public site) and Supabase. Sign-in is off by default.
+
+## Amazon Cognito
+
+1. Create a stack from `infra/stacks/identity.yml`. Its outputs are not secrets.
+2. Start the backend with:
+
+```dotenv
+IAC_AUTH_PROVIDER=cognito
+IAC_COGNITO_POOL_ID=<PoolId>
+IAC_COGNITO_CLIENT_ID=<ClientId>
+IAC_COGNITO_DOMAIN_PREFIX=<DomainPrefix>
+IAC_COGNITO_GOOGLE=1   # only when the stack was given a Google client
+```
+
+Cognito hosts the sign-up, sign-in and password pages; MAGI never sees a password. The backend checks
+each access token against the pool's public keys, so it needs no AWS credentials. Each person can only
+open their own conversations. Members of the `admins` group can open the admin app.
+
+`infra/aws/identity.yml` is the invite-only variant with required MFA.
+
+## Supabase
 
 The backend verifies access tokens and enforces ownership/roles. It currently has no
 login/refresh endpoint or HttpOnly-cookie session store: refresh-token lifecycle is
 owned by the frontend Supabase SDK. Chat `conversation_id` and login sessions are
 separate identifiers. See [local stack verification](local-stack-verification.md).
 
-## Enable or disable
+### Enable or disable
 
 Auth defaults to `IAC_AUTH_PROVIDER=disabled`. This keeps local development and the
 existing API-token mode available; no Supabase client is created and no Supabase
@@ -71,7 +94,9 @@ has a 64 KiB response limit, follows no redirects and returns safe errors:
 | --- | --- |
 | Missing/invalid/expired token | `401 UNAUTHORIZED` |
 | Identity service unavailable, malformed or oversized response | `503 AUTH_UNAVAILABLE` |
-| User requests monitoring/status | `403 ADMIN_REQUIRED` |
+| Member requests operations, status or MCP on the admin host | `403 ADMIN_REQUIRED` |
+| Operations, status or MCP on the workspace host | `404` |
+| Conversation routes on the admin host as an administrator | `404` |
 | Cross-account conversation/version/run/project | `404` to avoid exposing existence |
 
 Remote verification is uncached and depends on Supabase Auth availability. The browser never decides its authoritative backend role. Set an admin's
@@ -138,10 +163,10 @@ instead of loading every conversation payload into Python. Both SQLite and the P
 application-enforced predicates; PostgreSQL RLS is not enabled.
 
 Frontend recent history is namespaced by user ID. Logout unmounts drafts and removes
-the account's recent-history cache. Server messages and versions persist. An admin
-can diagnose other accounts through APIs; the normal recent-history list still shows
-that admin's own conversations. Team/workspace membership and shared projects are
-future features, not inferred from email domains.
+the account's recent-history cache. Server messages and versions persist. The workspace API
+retains its existing administrator permissions. The separate admin app shows activity
+metadata and has no conversation routes. Use `IAC_ADMIN_ALLOWED_HOSTS` and
+`IAC_ADMIN_ALLOWED_ORIGIN` for its own host and origin.
 
 When Auth is disabled, `IAC_API_TOKEN` grants normal API access and
 `IAC_ADMIN_API_TOKEN` grants admin access; they must differ. Token mode is a shared

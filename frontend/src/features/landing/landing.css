@@ -1,0 +1,90 @@
+.landing { --canvas: #fff; --dot: #d3dae6; --wire: #3d4e63; --cloud-line: #232f3e; height: 100dvh; overflow-y: auto; background: var(--canvas); color: var(--ink); font-size: 16px; line-height: 1.55; }
+:root[data-theme='dark'] .landing { --canvas: #1b1b1b; --dot: #343434; --wire: #b9bfc9; --cloud-line: #e6e6e6; }
+.landing main { overflow-x: clip; }
+.landing-bar, .landing-hero, .landing-tools, .landing-features { padding-inline: clamp(16px, 3vw, 48px); }
+.landing-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px; }
+.landing-bar nav { display: flex; align-items: center; gap: 4px; }
+.landing-brand { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-size: 16px; font-weight: 700; text-decoration: none; }
+.landing-bar .picker { min-height: 28px; padding: 0 6px; background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); font-size: 13px; }
+.landing-bar .picker .icon:last-child { display: none; }
+.landing-bar .picker + .picker span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.landing-bar .picker:hover { background: var(--hover); }
+.landing button { font: inherit; cursor: pointer; }
+.landing-solid, .landing-plain { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; font-weight: 600 !important; font-size: 13px !important; white-space: nowrap; }
+.landing-solid { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--primary); color: var(--on-primary); }
+.landing-solid:hover { background: var(--primary-hover); }
+.landing-plain { background: transparent; color: inherit; }
+.landing-plain:hover { background: var(--hover); }
+.landing :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.landing-alert { margin: 0 clamp(16px, 3vw, 48px) 12px; padding: 12px 16px; border-radius: 8px; background: var(--danger-surface); color: var(--danger); font-size: 15px; }
+.landing-hero { padding-block: 28px 24px; }
+.landing-hero h1 { font-size: clamp(30px, 3.4vw, 48px); font-weight: 700; line-height: 1.12; letter-spacing: -.035em; text-wrap: balance; }
+
+/* The architecture is the page: edge to edge, on the same dotted canvas as the editor. */
+.landing-stage { border-block: 1px solid var(--line); }
+.landing-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; border-bottom: 1px solid var(--line); }
+.landing-tools > div { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.landing-tools :is(button, a) { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.landing-tools :is(button, a):hover { color: var(--ink); }
+.landing-tools button[aria-pressed=true] { border-color: var(--primary); color: var(--ink); }
+.landing-canvas { overflow-x: auto; background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0 / 22px 22px; }
+.landing-canvas svg { display: block; width: 100%; min-width: 1080px; height: auto; padding: 16px clamp(0px, 1vw, 16px); }
+.landing-canvas [stroke='#3d4e63'] { stroke: var(--wire); }
+.landing-canvas [stroke='#232f3e'] { stroke: var(--cloud-line); }
+.landing-canvas path[fill='#232f3e'], .landing-canvas g[fill='#232F3E'] { fill: var(--cloud-line); }
+.landing-canvas rect[fill='#ffffff'] { fill: var(--canvas); }
+@media (prefers-reduced-motion: no-preference) {
+  /* The design draws itself once: frames, then services, then the traffic between them. */
+  .landing-canvas .frame { animation: landing-in .35s ease-out calc(var(--i) * 25ms) backwards; }
+  .landing-canvas .icon { animation: landing-in .3s ease-out calc(.3s + var(--i) * 18ms) backwards; }
+  .landing-canvas .wire { animation: landing-in .15s linear calc(1s + var(--i) * 45ms) backwards; }
+  .landing-canvas .wire path[pathLength] { stroke-dasharray: 1; animation: landing-draw .6s ease-in-out calc(1s + var(--i) * 45ms) backwards; }
+}
+@keyframes landing-in { from { opacity: 0; } }
+@keyframes landing-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.landing-features { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px 48px; padding-block: 72px 88px; }
+.landing-features h2 { max-width: 10ch; font-size: clamp(28px, 3vw, 40px); font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
+.landing-features dl { margin: 0; }
+.landing-features dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 32px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.landing-features dl > div:first-child { border-top: 1px solid var(--line); }
+.landing-features dt { font-size: 17px; font-weight: 650; }
+.landing-features dd { margin: 0; color: var(--muted); text-wrap: pretty; }
+@media (max-width: 900px) {
+  .landing-features { grid-template-columns: minmax(0, 1fr); }
+  .landing-features h2 { max-width: none; }
+}
+@media (max-width: 420px) { .landing-brand { font-size: 0; } .landing-bar .picker { padding: 0 4px; } }
+@media (max-width: 560px) {
+  .landing-bar { gap: 4px; }
+  .landing-google { display: none; }
+  .landing-bar :is(.landing-solid, .landing-plain) { padding: 0 8px; }
+    .landing-canvas svg { min-width: 1000px; }
+  .landing-features dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+/* Every service opens its own code beside it. */
+.landing-arch { position: relative; }
+.landing-canvas .part { cursor: pointer; outline: 0; transition: opacity .2s; }
+.landing-canvas .part:is(:hover, :focus-visible, [data-active]) text { fill: var(--primary); }
+.landing-canvas .part:focus-visible > :first-child { outline: 2px solid var(--focus); outline-offset: 4px; }
+.landing-canvas svg[data-open] :is(.wire, .part:not([data-active], :hover, :focus-visible)) { opacity: .35; }
+.landing-canvas .wire { transition: opacity .2s; }
+.landing-code { position: absolute; z-index: 2; display: flex; flex-direction: column; width: min(440px, calc(100% - 24px)); overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--code-surface); box-shadow: 0 2px 4px #0b14271a, 0 16px 40px #0b142733; }
+.landing-code header { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 0 14px; font-size: 14px; }
+.landing-code header button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.landing-code header button:hover { background: var(--hover); color: var(--ink); }
+.landing-code [role=group] { display: flex; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.landing-code [role=group] button { min-height: 32px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; }
+.landing-code [role=group] button[aria-pressed=true] { border-color: var(--primary); color: var(--ink); }
+.landing-code .code.source { --gutter: calc(3ch + 12px); flex: 1; min-height: 0; max-height: none; padding: 10px 12px 14px 4px; font-size: 12.5px; line-height: 1.65; }
+.landing-code .source-line::before { margin-right: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .landing-code { animation: landing-open .28s cubic-bezier(.2, .8, .2, 1); transform-origin: left 60px; }
+  .landing-code[data-side=right] { transform-origin: right 60px; }
+  .landing-code .source code { display: block; animation: landing-type .7s ease-out .1s backwards; }
+}
+@keyframes landing-open { from { opacity: 0; transform: scale(.86); } }
+@keyframes landing-type { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+
+/* The drawing is wider than the screen, so its labels need a larger size to stay readable. */
+.landing-canvas text { font-size: 14px; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round; }

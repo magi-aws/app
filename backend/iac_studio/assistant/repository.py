@@ -8,12 +8,18 @@ from pathlib import Path
 import sqlite3
 import uuid
 
+from . import forms
 from ..contracts import RequestError
 from ..identity import current_actor
 
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+PLAN_TABLE = """CREATE TABLE IF NOT EXISTS assistant_plan_calls (
+    day TEXT NOT NULL, person TEXT NOT NULL, calls INTEGER NOT NULL, PRIMARY KEY(day,person)
+)"""
 
 
 class ConversationRepository:
@@ -33,6 +39,7 @@ class ConversationRepository:
                     PRIMARY KEY(scope,key)
                 );
             ''')
+            db.execute(PLAN_TABLE)
             columns = {row[1] for row in db.execute('PRAGMA table_info(assistant_conversations)')}
             if 'owner_id' not in columns:
                 db.execute('ALTER TABLE assistant_conversations ADD COLUMN owner_id TEXT')
@@ -40,6 +47,20 @@ class ConversationRepository:
 
     def connect(self, lock_key=None):
         return sqlite3.connect(self.path, timeout=15)
+
+    def reserve_plan_call(self, personal, total):
+        day = datetime.now(timezone.utc).date().isoformat()
+        person = digest(current_actor.get().id)
+        with closing(self.connect('daily-plan-calls')) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('DELETE FROM assistant_plan_calls WHERE day < ?', (day,))
+            used, mine = db.execute('SELECT SUM(calls), SUM(CASE WHEN person=? THEN calls ELSE 0 END) '
+                                    'FROM assistant_plan_calls WHERE day=?', (person, day)).fetchone()
+            if (used or 0) >= total or (mine or 0) >= personal:
+                return False
+            db.execute('INSERT INTO assistant_plan_calls(day,person,calls) VALUES(?,?,1) '
+                       'ON CONFLICT(day,person) DO UPDATE SET calls=assistant_plan_calls.calls+1', (day, person))
+            return True
 
     def check_health(self):
         # A missing database must be reported, never recreated by a status probe.
@@ -49,7 +70,7 @@ class ConversationRepository:
     def _read(self, db, identifier):
         actor = current_actor.get()
         query, args = 'SELECT payload FROM assistant_conversations WHERE id=?', [identifier]
-        if actor.id and actor.role != 'admin':
+        if actor.id:
             query += ' AND owner_id=?'
             args.append(actor.id)
         row = db.execute(query, args).fetchone()
@@ -57,11 +78,14 @@ class ConversationRepository:
             raise RequestError(404, 'CONVERSATION_NOT_FOUND', 'Conversation is unavailable.')
         return json.loads(row[0])
 
-    def _save(self, db, state):
+    def _save(self, db, state, *, touch=False):
+        # Only new messages count as activity. Opening or syncing a chat must not move it up the list.
         actor = current_actor.get()
+        if touch:
+            state['updated_at'] = datetime.now(timezone.utc).isoformat()
         query = 'UPDATE assistant_conversations SET version=?,payload=? WHERE id=?'
         args = [state['version'], json.dumps(state, ensure_ascii=False), state['conversation_id']]
-        if actor.id and actor.role != 'admin':
+        if actor.id:
             query += ' AND owner_id=?'
             args.append(actor.id)
         if db.execute(query, args).rowcount != 1:
@@ -71,26 +95,83 @@ class ConversationRepository:
         with closing(self.connect()) as db:
             return self._read(db, identifier)
 
-    def list_owned(self):
+    def record_version(self, identifier, commit):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            state['code_head'] = commit
+            self._save(db, state)
+
+    def rename(self, identifier, title):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            state = self._read(db, identifier)
+            state['title'] = title
+            self._save(db, state)
+
+    def active_candidates(self):
+        with closing(self.connect()) as db:
+            rows = db.execute('SELECT payload FROM assistant_conversations WHERE owner_id=?',
+                              (current_actor.get().id,)).fetchall()
+        for row in rows:
+            state = json.loads(row[0])
+            run_id = state.get('active_run_id')
+            cached = state.get('last_run') or {}
+            if run_id and (cached.get('run_id') != run_id or cached.get('status') not in {'SUCCEEDED', 'FAILED'}):
+                yield run_id
+
+    def other_runs(self, identifier):
         actor = current_actor.get()
         with closing(self.connect()) as db:
-            rows = db.execute('SELECT id,payload FROM assistant_conversations WHERE owner_id IS ? ORDER BY rowid DESC LIMIT 20',
-                              (actor.id,)).fetchall()
-        return self._history_entries(rows)
+            rows = db.execute("SELECT payload FROM assistant_conversations WHERE id<>? "
+                              "AND (owner_id=? OR (owner_id IS NULL AND CAST(? AS TEXT) IS NULL))",
+                              (identifier, actor.id, actor.id)).fetchall()
+        return {run for row in rows for run in json.loads(row[0])['runs']}
+
+    def delete(self, identifier):
+        with closing(self.connect('conversation:' + identifier)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            self._read(db, identifier)
+            db.execute('DELETE FROM assistant_commands WHERE conversation_id=?', (identifier,))
+            db.execute('DELETE FROM assistant_conversations WHERE id=?', (identifier,))
+
+    activity = "coalesce(json_extract(payload,'$.updated_at'),json_extract(payload,'$.created_at'),'')"
+
+    def list_owned(self, cursor=None, *, paged=False):
+        page = self.history_page(cursor)
+        return page if paged else page["conversations"]
+
+    def history_page(self, cursor=None):
+        owner = current_actor.get().id
+        args = [owner, owner]
+        where = '(owner_id=? OR (owner_id IS NULL AND CAST(? AS TEXT) IS NULL))'
+        if cursor:
+            stamp, _, identifier = cursor.partition('|')
+            where += f' AND ({self.activity}, id) < (?, ?)'
+            args.extend([stamp, identifier])
+        with closing(self.connect()) as db:
+            rows = db.execute(f'SELECT id,payload,{self.activity} FROM assistant_conversations '
+                              f'WHERE {where} ORDER BY 3 DESC, id DESC LIMIT 21', args).fetchall()
+        page = {'conversations': self._history_entries(rows[:20])}
+        if len(rows) > 20:
+            page['cursor'] = f'{rows[19][2]}|{rows[19][0]}'
+        return page
 
     @staticmethod
     def _history_entries(rows):
         result = []
-        for identifier, payload in rows:
+        for identifier, payload, updated in rows:
             state = json.loads(payload)
             prompt = next((message['text'] for message in state['messages'] if message['role'] == 'user'), 'Conversation')
             status = (state.get('last_run') or {}).get('status', 'READY')
-            result.append({'id': identifier, 'prompt': prompt, 'status': status, 'kind': 'conversation'})
+            result.append({'id': identifier, 'prompt': prompt, 'status': status, 'kind': 'conversation',
+                           **({'updated_at': updated} if updated else {}),
+                           **({'title': state['title']} if state.get('title') else {})})
         return result
 
     def authorize_engine(self, kind, identifier):
         actor = current_actor.get()
-        if not actor.id or actor.role == 'admin':
+        if not actor.id:
             return
         with closing(self.connect()) as db:
             if kind == 'runs':
@@ -160,7 +241,7 @@ class ConversationRepository:
                         raise RequestError(409, 'IDEMPOTENCY_CONFLICT', 'This key was used for another conversation.')
                     return self._read(db, row[1]), False
             identifier = uuid.uuid4().hex
-            state = {'conversation_id': identifier, 'version': 1, 'messages': [], 'runs': [],
+            state = {'conversation_id': identifier, 'version': 1, 'messages': [], 'runs': [], 'code_head': None,
                      'active_run_id': None, 'run_cursor': 0, 'routes': [], 'project': None, 'pending': None,
                      'created_at': datetime.now(timezone.utc).isoformat()}
             state.update(seed or {})
@@ -194,9 +275,10 @@ class ConversationRepository:
                 raise RequestError(409, 'TURN_INTERRUPTED', 'The previous message was interrupted; start a new conversation.')
             token = uuid.uuid4().hex
             state['pending'] = {'token': token, 'key': key, 'expires_at': (datetime.now(timezone.utc) + timedelta(minutes=3)).isoformat()}
-            state['messages'].append({'role': 'user', 'text': body['text'], 'context': body.get('context', [])})
+            state['messages'].append({'role': 'user', 'text': body['text'], 'context': body.get('context', []),
+                                      **forms.answered(body.get('answers'), state.get('draft') or {})})
             state['version'] += 1
-            self._save(db, state)
+            self._save(db, state, touch=True)
             db.execute('INSERT INTO assistant_commands VALUES(?,?,?,?,NULL)', (scope, key, request_hash, identifier))
             return state, token
 
@@ -212,7 +294,7 @@ class ConversationRepository:
             state['messages'].extend(messages)
             state['routes'].append(route)
             state['version'] += 1
-            self._save(db, state)
+            self._save(db, state, touch=True)
             db.execute('UPDATE assistant_commands SET response=? WHERE scope=? AND key=?',
                        (json.dumps(state, ensure_ascii=False), 'message:' + identifier, key))
             return state
@@ -254,7 +336,7 @@ class ConversationRepository:
             if accepted['request_sha256'] != receipt['request_sha256']:
                 raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'Generation receipt does not match this request.')
             run_id = accepted['run_id']
-            state.update(active_run_id=run_id, run_cursor=1, pending=None)
+            state.update(active_run_id=run_id, run_cursor=1, pending=None, draft=None)
             if run_id not in state['runs']:
                 state['runs'].append(run_id)
             state['action_receipt'] = {**receipt, 'status': 'accepted', 'run_id': run_id, 'recovered': True}
@@ -277,11 +359,22 @@ class ConversationRepository:
             cache_changed = run is not None and (not cached or cached.get('run_id') != run_id
                                                  or cached.get('run_version', 0) < run.get('run_version', 0))
             if changed:
-                state['messages'].extend(messages[state['run_cursor']:cursor])
+                appended = messages[state['run_cursor']:cursor]
+                record = state.get('brief', {}).get('intake', {}).get('steps')
+                if record and appended and appended[-1]['role'] == 'assistant':
+                    from .steps import engine_reply
+                    appended[-1] = engine_reply(record, appended[-1], state['messages'], state['brief']['language'] == 'vi')
+                state['messages'].extend(appended)
                 state['run_cursor'] = cursor
                 state['version'] += 1
             if cache_changed:
                 state['last_run'] = run
+            if (changed or cache_changed) and run and run['status'] == 'SUCCEEDED' and state['routes']:
+                # An asynchronous run finishes after the generation route was saved.
+                from .topics import suggest
+                picks = suggest(state, run, state.get('brief', {}).get('language') == 'vi')
+                state['routes'][-1].setdefault('scores', {})['chips'] = {
+                    row['group'] + '.' + row['id']: row['parts'] for row in picks}
             if changed or cache_changed:
-                self._save(db, state)
+                self._save(db, state, touch=changed and bool(appended))
             return state

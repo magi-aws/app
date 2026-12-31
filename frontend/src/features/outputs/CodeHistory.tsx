@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { OutputFormat } from './Format';
+import { Source } from './Source';
+import { useContext, useEffect, useState } from 'react';
 import { getCodeDiff, getCodeHistory, getCodeVersion, saveCodeVersion, type CodeHistory as History, type Snapshot } from '../../lib/api';
 import { Icon } from '../../components/Icon';
 import { LoadingState, ServiceState } from '../../components/ServiceState';
@@ -18,14 +20,17 @@ function diffRows(diff: string) {
 
 export function CodeHistory({ conversationId, run }: { conversationId: string; run: Snapshot | null }) {
   const { t, locale } = useI18n();
+  const { cloud } = useContext(OutputFormat);
   const [history, setHistory] = useState<History>();
   const [problem, setProblem] = useState<unknown>(null);
   const [detailProblem, setDetailProblem] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [detailRefresh, setDetailRefresh] = useState(0);
-  const [selected, setSelected] = useState('');
-  const [base, setBase] = useState('');
+  const [comparison, setComparison] = useState<{ selected: string; base: string }>();
+  const selected = comparison?.selected ?? history?.versions[0]?.commit ?? '';
+  const base = comparison?.base ?? history?.versions[1]?.commit ?? '';
+  const canCompare = (history?.versions.length ?? 0) > 1;
   const [view, setView] = useState<'diff' | 'source'>('diff');
   const [diff, setDiff] = useState<string>();
   const [files, setFiles] = useState<Record<string, string>>();
@@ -37,29 +42,32 @@ export function CodeHistory({ conversationId, run }: { conversationId: string; r
     void getCodeHistory(conversationId, controller.signal).then((value) => {
       if (controller.signal.aborted) return;
       setHistory(value);
-      setSelected((current) => value.versions.some((version) => version.commit === current) ? current : value.versions[0]?.commit ?? '');
-      setBase((current) => value.versions.some((version) => version.commit === current) ? current : value.versions[1]?.commit ?? '');
+      const commits = new Set(value.versions.map((version) => version.commit));
+      setComparison((current) => current && commits.has(current.selected) && (!current.base || commits.has(current.base)) ? current : undefined);
     }).catch((error) => { if (!controller.signal.aborted) setProblem(error); });
     return () => controller.abort();
   }, [conversationId, run?.run_id, run?.status, refresh]);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || (view === 'diff' && !canCompare)) return;
     const controller = new AbortController();
     setDetailProblem(null); setDiff(undefined); setFiles(undefined);
-    const request = view === 'diff' ? getCodeDiff(conversationId, base, selected, controller.signal).then((value) => {
+    const request = view === 'diff' ? getCodeDiff(conversationId, base, selected, controller.signal, cloud).then((value) => {
       if (!controller.signal.aborted) setDiff(value.diff);
     }) : getCodeVersion(conversationId, selected, controller.signal).then((value) => {
-      if (!controller.signal.aborted) { setFiles(value.files); setFile(Object.keys(value.files).includes('main.tf') ? 'main.tf' : Object.keys(value.files)[0]); }
+      if (!controller.signal.aborted) {
+        const sources = Object.fromEntries(Object.entries(value.files).filter(([path]) => (path === 'template.yaml') === cloud));
+        setFiles(sources);
+        setFile('main.tf' in sources ? 'main.tf' : Object.keys(sources)[0]);
+      }
     });
     void request.catch((error) => { if (!controller.signal.aborted) setDetailProblem(error); });
     return () => controller.abort();
-  }, [conversationId, selected, base, view, detailRefresh]);
+  }, [conversationId, selected, base, canCompare, view, detailRefresh, cloud]);
   async function save() {
     if (!run || run.status !== 'SUCCEEDED' || busy) return;
     setBusy(true); setProblem(null); setNotice('');
     try {
       const value = await saveCodeVersion(conversationId, run.run_id);
-      setSelected(value.version.commit);
       setNotice(value.created ? t("Code version saved.") : t("No code changes since the latest version."));
       setRefresh((value) => value + 1);
     } catch (error) { setProblem(error); }
@@ -79,22 +87,24 @@ export function CodeHistory({ conversationId, run }: { conversationId: string; r
     {history?.versions.length === 0 && <div className="code-history-empty"><Icon name="git" size={28} /><h4>{t('No saved code versions')}</h4>
       <p>{t(run?.status === 'SUCCEEDED' ? 'No code version was saved. Save the current version to try again.' : 'Complete a generation run to create the first code version. Versions contain source files, not deployed infrastructure.')}</p></div>}
     {history && history.versions.length > 0 && <>
-      <div className="code-version-controls"><label>{t('Version')}<select aria-label={t('Code version')} value={selected} onChange={(event) => setSelected(event.target.value)}>
+      <div className="code-version-controls"><label>{t('Version')}<select aria-label={t('Code version')} value={selected} onChange={(event) =>
+        setComparison({ selected: event.target.value, base: event.target.value === base ? selected : base })}>
         {history.versions.map((version) => <option key={version.commit} value={version.commit}>{version.commit.slice(0, 7)} · {new Date(version.created_at).toLocaleString(locale)}</option>)}
       </select></label>
-      {view === 'diff' && <label>{t('Compare with')}<select aria-label={t('Compare code version')} value={base} onChange={(event) => setBase(event.target.value)}>
-        <option value="">{t('Empty version')}</option>{history.versions.map((version) => <option key={version.commit} value={version.commit}>{version.commit.slice(0, 7)} · {new Date(version.created_at).toLocaleString(locale)}</option>)}
+      {view === 'diff' && canCompare && <label>{t('Compare with')}<select aria-label={t('Compare code version')} value={base} onChange={(event) => setComparison({ selected, base: event.target.value })}>
+        <option value="">{t('Empty version')}</option>{history.versions.map((version) => <option key={version.commit} value={version.commit} disabled={version.commit === selected}>{version.commit.slice(0, 7)} · {new Date(version.created_at).toLocaleString(locale)}</option>)}
       </select></label>}
       <div className="code-view-switch"><button type="button" aria-pressed={view === 'diff'} onClick={() => setView('diff')}>{t('Diff')}</button>
         <button type="button" aria-pressed={view === 'source'} onClick={() => setView('source')}>{t('Source')}</button></div></div>
-      {detailProblem ? <ServiceState problem={detailProblem} onRetry={() => setDetailRefresh((value) => value + 1)} /> : view === 'diff' ? diff === undefined ? <LoadingState label={t("Loading code diff…")} /> : <>
+      {view === 'diff' && !canCompare ? <p className="card-note muted" role="status">{t('Only one version is available. There is nothing to compare yet.')}</p>
+        : detailProblem ? <ServiceState problem={detailProblem} onRetry={() => setDetailRefresh((value) => value + 1)} /> : view === 'diff' ? diff === undefined ? <LoadingState label={t("Loading code diff…")} /> : <>
         <div className="diff-summary"><span className="diff-added">+{added} {t('added')}</span><span className="diff-removed">−{removed} {t('removed')}</span></div>
-        {diff ? <pre className="code-diff" tabIndex={0} aria-label={t('Generated Terraform diff')}><code>{rows.map((row, index) => <span key={index} className={`diff-line diff-${row.kind}`}>
+        {diff ? <pre className="code-diff" tabIndex={0} aria-label={t(cloud ? 'Generated CloudFormation diff' : 'Generated Terraform diff')}><code>{rows.map((row, index) => <span key={index} className={`diff-line diff-${row.kind}`}>
           <span className="diff-gutter" aria-hidden="true">{row.before}</span><span className="diff-gutter" aria-hidden="true">{row.after}</span><span>{row.text || ' '}</span></span>)}</code></pre>
           : <p className="card-note muted">{t('These versions contain identical code.')}</p>}
-      </> : !files ? <LoadingState label={t("Loading saved code…")} /> : <>
+      </> : !files ? <LoadingState label={t("Loading saved code…")} /> : !file ? <p>{t('This run has no saved CloudFormation template. Only Terraform is available.')}</p> : <>
         <label className="code-file-picker"><span>{t('File')}</span><select aria-label={t('Version file')} value={file} onChange={(event) => setFile(event.target.value)}>{Object.keys(files).map((name) => <option key={name}>{name}</option>)}</select></label>
-        <pre className="code" tabIndex={0} aria-label={t('Saved Terraform source')}><code>{files[file]}</code></pre>
+        <Source label={t(cloud ? 'Saved CloudFormation source' : 'Saved Terraform source')} text={files[file]} />
       </>}
     </>}
   </section>;

@@ -1,27 +1,24 @@
 import { useI18n } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
-import { operationViews, type Destination } from '../app/navigation';
 import type { History } from '../app/run-state';
+import { chatTitle } from '../lib/chat-list';
 
 type SearchItem = { id: string; label: string; description: string; group: string; icon: IconName; disabled?: boolean; choose: () => void };
 
-export function QuickSearch({ open, onClose, history, busy, onNavigate, onSelectRun, onGuide, canObserve }: {
+export function QuickSearch({ open, onClose, history, busy, onAssistant, onSelectRun, onGuide }: {
   open: boolean; onClose: () => void; history: History; busy: boolean;
-  onNavigate: (destination: Destination) => void; onSelectRun: (id: string | null) => void; onGuide: () => void;
-  canObserve: boolean;
+  onAssistant: () => void; onSelectRun: (id: string | null) => void; onGuide: () => void;
 }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const items: SearchItem[] = [
-    { id: 'assistant', label: 'Assistant', description: 'Return to your conversation', group: 'Pages', icon: 'sparkles', choose: () => onNavigate({ page: 'assistant', view: 'overview' }) },
-    ...(canObserve ? operationViews : []).map((view): SearchItem => ({ id: view.id, label: view.label, description: 'Observability', group: 'Pages', icon: view.icon,
-      choose: () => onNavigate({ page: 'observability', view: view.id }) })),
+    { id: 'assistant', label: 'Assistant', description: 'Return to your conversation', group: 'Pages', icon: 'sparkles', choose: onAssistant },
     { id: 'new', label: 'New chat', description: 'Start a new conversation', group: 'Actions', icon: 'plus', disabled: busy, choose: () => onSelectRun(null) },
     { id: 'guide', label: 'Quick guide', description: 'Usage and keyboard shortcuts', group: 'Actions', icon: 'book', choose: onGuide },
-    ...history.runs.map((run): SearchItem => ({ id: `run-${run.id}`, label: run.prompt, description: 'Saved conversation', group: 'Recent conversations', icon: 'chat', disabled: busy, choose: () => onSelectRun(run.id) })),
+    ...history.runs.map((run): SearchItem => ({ id: `run-${run.id}`, label: chatTitle(run), description: run.prompt, group: 'Recent conversations', icon: 'chat', disabled: busy, choose: () => onSelectRun(run.id) })),
   ];
   const filtered = items.filter((item) => !item.disabled && `${item.id.startsWith('run-') ? item.label : t(item.label)} ${t(item.label)} ${t(item.description)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const selected = Math.min(active, Math.max(0, filtered.length - 1));

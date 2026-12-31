@@ -1,5 +1,5 @@
 export type Status = 'RECEIVED' | 'REQUIREMENTS' | 'WAITING_FOR_INPUT' | 'DESIGN' | 'GENERATING'
-  | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
+  | 'WAITING_TERRAFORM' | 'VALIDATING' | 'REPAIRING' | 'FINALIZING' | 'SUCCEEDED' | 'FAILED' | 'READY';
 
 export interface SystemHealth {
   status: 'healthy' | 'degraded';
@@ -40,15 +40,21 @@ interface RunState {
 }
 
 export interface Question {
+  fields?: Question[];
+  selected?: string[];
+  confirmed?: boolean;
+  inferred?: boolean;
+  intro?: string;
   id: string;
   prompt: string;
   reason: string;
-  options: { label: string; value: string; description?: string }[];
+  grounds?: Ground[];
+  options: { label: string; value: string; description?: string; recommended?: boolean; fallback?: boolean }[];
 }
 
 export interface Check {
   id: string;
-  status: 'PASS' | 'FAIL' | 'SKIPPED' | 'UNKNOWN';
+  status: 'PASS' | 'FAIL' | 'SKIPPED' | 'UNKNOWN' | 'WARNING';
   required: boolean;
   description?: string;
   evidence?: { file?: string; terraform_address?: string; reason?: string };
@@ -65,11 +71,18 @@ export interface ContextRef {
   id: string;
 }
 
-export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[] } | (
-  { role: 'assistant' } & (
+export interface Thinking {
+  goal: string; known: { text: string; assumed: boolean }[]; needs: { name: string; why: string }[];
+  missing: string[]; options: { name: string; why: string; chosen: boolean }[];
+}
+
+export type ChatMessage = { role: 'user'; text: string; context?: ContextRef[];
+  answers?: { field: string; question: string; ids: string[]; labels?: string[]; custom: string }[] } | (
+  { role: 'assistant'; language?: 'en' | 'vi';
+    thinking?: Thinking; overview?: string[]; why?: { need: string; label: string; reason: string; rejected: string[] } } & (
     { kind: 'question'; question: Question }
     | { kind: 'error'; error: RunError }
-    | { kind: 'result'; region: string | null; workloads: string[]; passed: number; required: number }
+    | { kind: 'result'; choices?: string; region: string | null; workloads: string[]; passed: number; required: number }
     | { kind: 'text'; text: string }
   )
 );
@@ -81,6 +94,7 @@ interface Assumption {
 }
 
 export interface Requirements {
+  profile?: string;
   assumptions: Assumption[];
   dod?: { id: string; required: boolean }[];
   spec: {
@@ -90,12 +104,17 @@ export interface Requirements {
   };
 }
 
+export interface Activity { id: number; agent: 'Planner' | 'Writer' | 'Reviewer' | 'Draw'; kind: 'reason' | 'model' | 'tool' | 'code' | 'check' | 'draw';
+  name: string; status: 'running' | 'done' | 'failed' | 'skipped'; at: number; ms?: number; data?: Record<string, number | string | boolean | null> }
+
 export interface Snapshot extends RunState {
+  activity?: Activity[];
+  draft_source?: string;
   stage?: Status;
   question_set?: { id: string; questions: Question[] };
   requirements?: Requirements;
   assumptions?: Assumption[];
-  report?: { checks: Check[]; profile: string };
+  report?: { checks: Check[]; profile: string; candidate_sha256?: string };
   artifacts?: Record<string, string>;
   error?: RunError;
   messages?: ChatMessage[];
@@ -110,14 +129,17 @@ export interface ProjectInspection {
   artifacts: Record<string, string>;
 }
 
+export interface Survey { questions?: {field: string; ids: string[]; prompt: string; example?: string}[]; noun?: string; goal: string; history: string[]; next?: string; access?: string; link?: boolean; recovery?: string; region?: string; traffic?: string; missing?: string[]; fields?: string[]; defaults?: string[] }
 export interface IntakeSnapshot {
+  steps?: { survey?: Survey };
   runtime: 'langgraph'; native_checkpointer: boolean; persistence: string; path: string[];
   spec: { revision: number; sha256: string; goal: string; request: string; workload: string; profile: string | null;
     facts: { name: string; quote: string; source_turn: number }[]; assumptions: string[]; changed_fields: string[] };
-  readiness: { status: string; branch: string; proposed_action: string; blocking_questions: string[];
+  readiness: { question?: Question; status: string; branch: string; proposed_action: string; blocking_questions: string[];
     design_questions?: string[]; capability_gaps: string[]; checks: { field: string; status: string }[] };
 }
 export interface ConversationBrief {
+  language?: 'en' | 'vi';
   intake?: IntakeSnapshot;
   objective?: string; objective_source?: 'conversation' | 'saved_preference';
   interpreted_request?: string; missing_information?: string[];
@@ -129,7 +151,12 @@ export interface UserMemory {
   preferences: { preferred_language?: 'en' | 'vi'; preferred_regions?: string[];
     communication_style?: 'concise' | 'detailed'; project_context?: string };
 }
+export interface Ground { text: string; title: string; url: string }
+export interface FormAnswer { field: string; ids: string[]; custom: string; chosen_by_magi: boolean }
 export interface ConversationSnapshot {
+  suggestions?: { group: string; labels?: Record<string, string>; label: string; id: string }[];
+  card?: { llmops?: boolean; revision: number; services: string[]; defaults?: string[]; region: string; settings: string[]; reason: string; cloudformation: boolean; notice?: string; cost?: string; alerts?: string[]; why?: { need: string; picks: string[]; source: 'you' | 'guess' }[]; grounds?: Ground[]; editor?: Question[] };
+  proposal?: { scope: string; reasons?: Record<string, string>; changes: Record<string, string | boolean | number>; version: number };
   intake?: IntakeSnapshot;
   brief?: ConversationBrief;
   output_scope_mismatch?: boolean;
@@ -145,21 +172,31 @@ export interface ConversationSnapshot {
   routes: { action: string; source: string; run_id?: string; error_code?: string; warning_code?: string; elapsed_ms: number }[];
 }
 
+export async function renameConversation(id: string, title: string) {
+  await request(`/api/v1/conversations/${id}/title`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
+  });
+}
+
+export async function deleteConversation(id: string) {
+  await request(`/api/v1/conversations/${id}`, { method: 'DELETE' });
+}
+
 export async function getConversation(id: string, signal: AbortSignal): Promise<ConversationSnapshot> {
   return (await request(`/api/v1/conversations/${id}`, { signal })).json();
 }
 
-export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string): Promise<ConversationSnapshot> {
+export async function createConversation(text: string, context: ContextRef[], key: string, runId?: string, answers?: FormAnswer[]): Promise<ConversationSnapshot> {
   return (await request('/api/v1/conversations', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify({ text, context, ...(runId ? { run_id: runId } : {}) }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': document.documentElement.lang },
+    body: JSON.stringify({ text, context, answers, ...(runId ? { run_id: runId } : {}) }),
   })).json();
 }
 
-export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string): Promise<ConversationSnapshot> {
+export async function sendConversationMessage(current: ConversationSnapshot, text: string, context: ContextRef[], key: string, answers?: FormAnswer[]): Promise<ConversationSnapshot> {
   return (await request(`/api/v1/conversations/${current.conversation_id}/messages`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-    body: JSON.stringify({ text, context, expected_version: current.version }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'Accept-Language': current.brief?.language ?? document.documentElement.lang },
+    body: JSON.stringify({ text, context, answers, expected_version: current.version }),
   })).json();
 }
 
@@ -182,6 +219,8 @@ export interface MonthlyCost {
   usage: MonthlyUsage;
   has_ec2: boolean;
   has_s3: boolean;
+  /** False when every server's disk size is already set in the code. */
+  root_disk_editable?: boolean;
   assumptions: string[];
   exclusions: string[];
   message?: string;
@@ -253,26 +292,56 @@ export async function approveDeployment(value: DeploymentSnapshot): Promise<Depl
 }
 
 export interface GraphNode {
+  blueprint?: boolean;
   id: string;
   parent: string;
   type: string;
 }
 
 export interface DiagramGraph {
+  access?: { paths: string[]; sources: string[]; danger: string[] };
   region: string;
   nodes: GraphNode[];
-  edges?: { kind: string }[];
+  edges?: { kind: string; cell?: string; access?: { role: string; actions: string[] } | null }[];
+}
+
+export interface SourceBlock {
+  address: string; node: string; role: string;
+  start_column: number; end_column: number; start_line: number; end_line: number; start_byte: number; end_byte: number;
+  pointer?: string;
+}
+
+export interface IndexedSource {
+  provider?: SourceBlock;
+  path: string; sha256: string; blocks: SourceBlock[]; text: string;
+}
+
+export async function getIndexedSource(path: string, signal: AbortSignal): Promise<IndexedSource> {
+  const [source, response] = await Promise.all([
+    request(path, { signal }),
+    request(path.split('/artifacts/')[0] + '/source-index', { signal }),
+  ]);
+  const index: Omit<IndexedSource, 'text'> = await response.json();
+  const bytes = await source.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  if (!path.endsWith('/' + index.path) || index.sha256 !== Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')) {
+    throw new ApiError(409, 'SOURCE_MISMATCH', 'Published source does not match the architecture.');
+  }
+  return { ...index, text: new TextDecoder().decode(bytes) };
 }
 
 export interface ResourceDetails extends GraphNode {
+  source_blocks: (SourceBlock & { path: string; sha256: string })[];
   region: string;
   configuration: Record<string, unknown>;
   related: { label: string; addresses: string[] }[];
+  children?: Record<string, Record<string, unknown>>;
+  lookups?: Record<string, string>;
   bucket_settings?: { public_access_blocked: boolean | null; encryption: string | null; versioning: string };
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 0, readonly requestId = '') {
+  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter = 0, readonly requestId = '', readonly language?: 'en' | 'vi') {
     super(message);
   }
 }
@@ -280,7 +349,7 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 export function setAccessToken(value: string | null) { accessToken = value; }
 
-async function request(path: string, options?: RequestInit): Promise<Response> {
+export async function request(path: string, options?: RequestInit): Promise<Response> {
   if (!path.startsWith('/api/v1/')) throw new ApiError(400, 'INVALID_ENDPOINT', '');
   let response: Response;
   const token = accessToken;
@@ -301,17 +370,18 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   const retry = response.headers.get('Retry-After') ?? '';
   const retryAfter = Math.min(300, Math.max(0, /^\d+$/.test(retry) ? Number(retry) : (Date.parse(retry) - Date.now()) / 1000 || 0));
   const requestId = response.headers.get('X-Request-ID') ?? '';
+  const language = response.headers.get('Content-Language');
   const failure = new ApiError(response.status, error?.code ?? 'HTTP_ERROR', error?.message ?? `The API returned HTTP ${response.status}.`, retryAfter,
-    /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '');
-  if (path !== '/api/v1/ready' && ([401, 403, 429].includes(response.status) || error?.code === 'MAINTENANCE_MODE'
-      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION)_/.test(failure.code))) {
+    /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '', language === 'vi' || language === 'en' ? language : undefined);
+  if (path !== '/api/v1/ready' && ([401, 403].includes(response.status) || response.status === 429 && failure.code !== 'FEEDBACK_LIMIT' || error?.code === 'MAINTENANCE_MODE'
+      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION|HISTORY|SUPPORT)_/.test(failure.code))) {
     window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: failure }));
   }
   if (response.status === 401 && token && token === accessToken) window.dispatchEvent(new Event('magi:session-invalid'));
   throw failure;
 }
 
-export async function getReadiness(signal: AbortSignal): Promise<{ status: 'ready'; engine_mode: string; role: 'admin' | 'user'; capabilities: { observability: boolean } }> {
+export async function getReadiness(signal: AbortSignal): Promise<{ status: 'ready'; engine_mode: string; role: 'admin' | 'user' }> {
   const response = await request('/api/v1/ready', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
   const value = await response.json().catch(() => null);
   if (value?.status !== 'ready' || !['admin', 'user'].includes(value?.role)) throw new ApiError(502, 'INVALID_RESPONSE', '');
@@ -330,8 +400,8 @@ export async function saveCodeVersion(conversationId: string, runId: string): Pr
 export async function getCodeVersion(conversationId: string, commit: string, signal: AbortSignal): Promise<{ commit: string; files: Record<string, string> }> {
   return (await request(`/api/v1/conversations/${conversationId}/versions/${commit}`, { signal })).json();
 }
-export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal): Promise<{ diff: string }> {
-  const query = new URLSearchParams({ target, ...(base ? { base } : {}) });
+export async function getCodeDiff(conversationId: string, base: string, target: string, signal: AbortSignal, cloud = false): Promise<{ diff: string }> {
+  const query = new URLSearchParams({ target, ...(cloud ? { cloud: "true" } : {}), ...(base ? { base } : {}) });
   return (await request(`/api/v1/conversations/${conversationId}/versions/diff?${query}`, { signal })).json();
 }
 
@@ -353,8 +423,15 @@ export async function getTerraform(path: string, signal: AbortSignal): Promise<s
 }
 
 export async function listConversations(signal: AbortSignal): Promise<import('../app/run-state').RunEntry[]> {
-  const value = await (await request('/api/v1/conversations', { signal })).json();
-  return value.conversations;
+  const rows = new Map<string, import('../app/run-state').RunEntry>();
+  let cursor = '';
+  do {
+    const path = '/api/v1/conversations' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '');
+    const value = await (await request(path, { signal })).json();
+    for (const row of value.conversations) rows.set(row.id, row);
+    cursor = value.cursor;
+  } while (cursor);
+  return [...rows.values()];
 }
 
 export async function downloadArtifact(path: string) {
@@ -384,4 +461,14 @@ export async function saveUserMemory(value: UserMemory): Promise<UserMemory> {
 export async function clearUserMemory(version: number): Promise<UserMemory> {
   return (await request('/api/v1/me/memory/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ expected_version: version }) })).json();
+}
+
+export async function getEditSchema<T>(runId: string): Promise<T> {
+  return (await request(`/api/v1/runs/${runId}/edits`)).json();
+}
+
+export async function editRun<T>(runId: string, body: object): Promise<T> {
+  return (await request(`/api/v1/runs/${runId}/edits`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).json();
 }

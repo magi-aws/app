@@ -1,5 +1,6 @@
 import type { ChatMessage, ContextRef, RunError } from './api';
 import type { Translate } from './i18n';
+import { placeName, resourceLabels, friendlyName } from './words';
 
 const questions: Record<string, [string, string]> = {
   workload: ['What would you like to build or run on AWS?', 'For example, a server for your website, private storage, or a network. Describe your goal; I will ask for the details we need.'],
@@ -56,26 +57,32 @@ export function errorCopy({ code, message, status }: RunError & { status?: numbe
   return errors[code] ?? (status ? `The API returned HTTP ${status}.` : 'I could not complete this request.');
 }
 
-const workloadLabels: Record<string, string> = {
-  vpc: 'an isolated VPC', ec2: 'an EC2 instance', s3: 'a private S3 bucket',
-};
-
 export function messageCopy(message: ChatMessage, t: Translate = (value) => value, locale = 'en-US') {
   if (message.role === 'user' || message.kind === 'text') return message.text;
   if (message.kind === 'question') {
-    const wording = questions[message.question.id];
+    if (message.question.fields?.length) return message.question.fields.filter(q => !q.confirmed).map(q => q.prompt).join('\n');
+    const wording = !message.language && questions[message.question.id];
     return wording ? wording.map((value) => t(value)).join('\n\n') : [message.question.prompt, message.question.reason].filter(Boolean).map((value) => t(value!)).join('\n\n');
   }
-  if (message.kind === 'error') return t(errorCopy(message.error));
-  const resources = message.workloads.map((type) => t(workloadLabels[type] ?? type));
+  if (message.kind === 'error') {
+    // The engine already names the unsupported parts in the reply language.
+    if (message.error.code === 'UNSUPPORTED_REQUIREMENT' && /^(?:Danh mục AWS hiện tại chưa hỗ trợ: |The current AWS catalog does not support: )/.test(message.error.message ?? '')) {
+      return message.error.message!;
+    }
+    if (message.error.code === 'UNSUPPORTED_REQUIREMENT' && locale.startsWith('vi')) {
+      return t('The current AWS catalog does not cover this request. I can build isolated VPC and EC2 layouts or a private S3 bucket.');
+    }
+    return t(errorCopy(message.error));
+  }
+  const resources = message.workloads.map((type) => t(resourceLabels[type] ?? type));
   const description = resources.length ? new Intl.ListFormat(locale).format(resources) : t('your infrastructure');
-  const location = message.region ? t(' in {{region}}', { region: message.region }) : '';
-  const verified = message.required ? t('{{passed}} of {{required}} required checks passed. ', { passed: message.passed, required: message.required }) : '';
-  return t('I generated Terraform for {{description}}{{location}}.', { description, location }) + '\n\n' + verified
-    + t('You can inspect the architecture, review the checklist, estimate monthly cost in the Monthly cost tab, or download the Terraform package.');
+  const location = message.region ? t(' in {{region}}', { region: placeName(message.region, locale.startsWith('vi') ? 'vi' : 'en') }) : '';
+  return t('I wrote the code for {{description}}{{location}}.', { description, location }) + ' '
+    + t('No AWS resources were created.') + (message.choices ? '\n\n' + message.choices : '');
 }
 
 export const checklistLabels: Record<string, string> = {
+  'blueprint.coverage': 'Blueprint resources, counts, properties and links',
   'terraform.hcl': 'Valid Terraform HCL',
   'catalog.preflight': 'Supported resources and provider',
   'terraform.init': 'Terraform provider initialized',
@@ -91,10 +98,25 @@ export const checklistLabels: Record<string, string> = {
   's3.private': 'S3 public access blocked and encryption enabled',
   's3.name': 'Requested bucket name',
   's3.versioning': 'Requested bucket versioning',
+  'web.region': 'Right region',
+  'web.network': 'Network and Internet path ready',
+  'web.http_only': 'Only web traffic can come in, SSH stays closed',
+  'web.instance': 'Right server size and encrypted disk',
+  'web.ssm_access': 'Server is managed through Session Manager',
+  'web.structure': 'All web server parts present',
+  'web.ami_source': 'Official Amazon Linux image',
+  'site.bucket': 'Bucket settings match your request',
+  'site.private': 'Bucket closed to the public',
+  'site.encryption': 'Files encrypted at rest',
+  'site.pages': 'Home page and 404 page ready',
+  'site.signed_origin': 'CloudFront signs every request to the bucket',
+  'site.distribution': 'HTTPS, compression and security headers on',
+  'site.source_arn': 'Only this CloudFront can read the bucket',
+  'site.contract': 'No unexpected resources or settings',
   tflint: 'TFLint scan',
   checkov: 'Checkov scan',
 };
 
 export function attachmentLabel(reference: ContextRef) {
-  return reference.kind === 'check' ? checklistLabels[reference.id] ?? reference.id : reference.id;
+  return reference.kind === 'check' ? checklistLabels[reference.id] ?? reference.id : friendlyName(reference.id);
 }

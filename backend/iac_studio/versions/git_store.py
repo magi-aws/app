@@ -4,6 +4,7 @@ from collections import defaultdict
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import threading
 from typing import Protocol
@@ -11,20 +12,26 @@ from typing import Protocol
 
 from ..contracts import RequestError
 
-FILES = {"main.tf", "main.tf.json", "README.md"}
+FILES = {"main.tf", "main.tf.json", "README.md", "template.yaml"}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class VersionStore(Protocol):
+    name: str
+    def lock(self, identifier: str): ...
+    def has_commit(self, identifier: str, commit: str) -> bool: ...
+    def delete(self, identifier: str) -> None: ...
     def history(self, conversation_id: str) -> list[dict]: ...
     def save(
         self, conversation_id: str, run_id: str, files: dict[str, bytes]
     ) -> dict: ...
     def read(self, conversation_id: str, commit: str) -> dict: ...
-    def diff(self, conversation_id: str, base: str | None, target: str) -> str: ...
+    def diff(self, conversation_id: str, base: str | None, target: str, cloud: bool = False) -> str: ...
 
 
 class LocalGitVersionStore:
+    name = "local-git"
+
     def __init__(self, directory: Path):
         self.directory = directory
         self.locks = defaultdict(threading.RLock)
@@ -84,6 +91,23 @@ class LocalGitVersionStore:
                 "Code version storage could not complete this operation.",
             )
         return result
+
+    def lock(self, identifier):
+        return self.locks[identifier]
+
+    def delete(self, identifier):
+        path = self._path(identifier)
+        try:
+            if path.exists():
+                shutil.rmtree(path)
+        except OSError:
+            raise RequestError(503, "VERSION_STORAGE_UNAVAILABLE", "Could not delete code history.") from None
+
+    def has_commit(self, identifier, commit):
+        path = self._path(identifier)
+        return (path / ".git").is_dir() and self._git(
+            path, "merge-base", "--is-ancestor", commit, "HEAD", allow_empty=True
+        ).returncode == 0
 
     def history(self, conversation_id):
         repository = self._path(conversation_id)
@@ -233,7 +257,7 @@ class LocalGitVersionStore:
             }
             return {"commit": commit, "files": files}
 
-    def diff(self, conversation_id, base, target):
+    def diff(self, conversation_id, base, target, cloud=False):
         repository = self._path(conversation_id)
         with self.locks[conversation_id]:
             self._verify(repository, target)
@@ -248,5 +272,5 @@ class LocalGitVersionStore:
                 base or EMPTY_TREE,
                 target,
                 "--",
-                *sorted(FILES),
+                *sorted({"template.yaml"} if cloud else FILES - {"template.yaml"}),
             ).stdout.decode("utf-8")

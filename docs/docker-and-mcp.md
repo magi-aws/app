@@ -21,7 +21,7 @@ python3 scripts/docker-stack.py down --wsl Ubuntu
 
 The definitions live in `infra/docker/`. `down` preserves named data volumes. Do not
 use `down -v` on data you want to keep. Open **http://127.0.0.1:8088/** for the complete
-Docker app. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
+Docker workspace and **http://127.0.0.1:8089/** for administration. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
 `frontend/.env.local`, then start/restart Vite; the UI remains at port 5173.
 
 ## Services and ownership
@@ -29,15 +29,18 @@ Docker app. For Vite development, set `IAC_BACKEND_URL=http://127.0.0.1:8088` in
 | Service | Host port | Responsibility / persistence |
 | --- | --- | --- |
 | app | 127.0.0.1:8088 | API and built frontend; generated-code Git repositories on `app-data` |
-| engine | Internal only | Independent generation runs, artifacts, project revisions and costs; SQLite on `engine-data` |
-| postgres | 127.0.0.1:55432 | Conversations, ownership and idempotent commands on `postgres-data` |
+| admin | 127.0.0.1:8089 | Service status, activity metadata and connections |
+| engine | Internal only | Generation runs, artifacts, project revisions and costs in schema `magi_engine` |
+| postgres | 127.0.0.1:55434 | PostgreSQL 17, separate `magi_app` and `magi_engine` roles and schemas on `postgres-data` |
 | terraform-mcp | 127.0.0.1:8765 | Official HashiCorp documentation MCP; only two documentation tools enabled |
 | aws-api-mcp | 127.0.0.1:8766 | AWS API MCP transport in read-only mode; no credentials supplied by default |
 | AWS Knowledge | Public HTTPS | Official AWS documentation MCP; no AWS account required |
 | tests | No published port | Backend + engine suites and an actual HTTP/PostgreSQL/MCP/Git smoke flow |
 
-This is an isolated **development/test** stack: Auth is disabled, shared engine
-credentials and the database password are explicitly test values. Model output uses
+The helper generates three passwords once in ignored `backend/.env.postgres.json`
+(mode 600). Keep this file with the volume. The migration job runs before the engine.
+For existing data see [cutover instructions](postgresql.md). The test stack disables
+authentication and uses a fixed test token between services. Model output uses
 the deterministic fixture provider and catalog validation; it is not a live-model or
 Terraform CLI validation benchmark. Real MCP documentation calls require internet.
 No Terraform apply or AWS resource modification is performed. The engine enables
@@ -110,7 +113,7 @@ existing frozen requirements, allowed design and output checks still control out
 `knowledge.json` records sources and lookup failures with the published artifacts.
 A documentation outage is visible there and does not invalidate catalog-only output.
 
-Administrators can open **Observability → Connections** to inspect all three probes.
+Administrators can open **Connections** in the admin app to inspect all three probes.
 The app delegates over its existing embedded/HTTP engine port:
 
 | App endpoint | Engine endpoint | Behavior |

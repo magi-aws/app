@@ -138,7 +138,8 @@ class UserMemoryTests(unittest.TestCase):
             self.assertEqual("saved_preference", resumed["brief"]["objective_source"])
             current = service.create({"text": "Create a private S3 bucket in Tokyo."})
             self.assertEqual(["ap-northeast-1"], current["brief"]["regions"])
-            self.assertEqual("vi", current["brief"]["language"])
+            self.assertEqual("en", current["brief"]["language"])
+            self.assertEqual("vi", service.create({"text": "AWS"})["brief"]["language"])
             self.memory.clear({"expected_version": 1})
             service.message(
                 current["conversation_id"],

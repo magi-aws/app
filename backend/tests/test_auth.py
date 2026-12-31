@@ -9,6 +9,7 @@ import tempfile
 from threading import Thread
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import Mock, patch
 
 from iac_studio.identity import SupabaseAuth, configured_auth
@@ -83,19 +84,22 @@ class SupabaseHTTPTests(unittest.TestCase):
             'IAC_VALIDATION': 'catalog', 'IAC_WORKFLOW': 'python', 'IAC_COST_PROVIDER': 'disabled',
         }, clear=True):
             app = create_web_app(Path(directory) / 'app.sqlite', None)
-            with serve(app) as base:
+            with serve(app) as base, serve(app.state.admin) as admin:
                 status, config = call(base, '/api/v1/auth/config', token='')
                 self.assertEqual(200, status); self.assertEqual('supabase', config['provider'])
                 self.assertEqual(401, call(base, '/api/v1/ready', token='')[0])
                 self.assertEqual('user', call(base, '/api/v1/ready', token='alice')[1]['role'])
-                self.assertEqual(403, call(base, '/api/v1/status', token='alice')[0])
-                self.assertEqual(200, call(base, '/api/v1/status', token='admin')[0])
+                self.assertEqual('user', call(admin, '/api/v1/ready', token='alice')[1]['role'])
+                self.assertEqual(403, call(admin, '/api/v1/status', token='alice')[0])
+                self.assertEqual(200, call(admin, '/api/v1/status', token='admin')[0])
+                self.assertEqual(404, call(base, '/api/v1/status', token='admin')[0])
                 body = {'text': 'Create a private S3 bucket with versioning in Tokyo.'}
                 _, alice = call(base, '/api/v1/conversations', body, token='alice', key='shared-create-key')
                 _, bob = call(base, '/api/v1/conversations', body, token='bob', key='shared-create-key')
                 self.assertNotEqual(alice['conversation_id'], bob['conversation_id'])
                 path = '/api/v1/conversations/' + alice['conversation_id']
-                for _ in range(200):
+                call(base, path + '/messages', confirmation(alice), token='alice')
+                for _ in range(1500):
                     _, alice = call(base, path, token='alice')
                     if alice['run'] and alice['run']['status'] == 'SUCCEEDED': break
                     time.sleep(.01)
@@ -125,7 +129,9 @@ class SupabaseHTTPTests(unittest.TestCase):
                 self.assertEqual(404, call(base, path + '/versions/' + commit, token='bob')[0])
                 self.assertEqual(404, call(base, path + '/versions/diff?target=' + commit, token='bob')[0])
                 self.assertEqual(404, call(base, path + '/versions', {'expected_run_id': run_id}, token='bob')[0])
-                for suffix in ['', '/artifacts/main.tf', '/resources/aws_s3_bucket.app', '/cost']:
+                self.assertEqual(404, call(base, '/api/v1/runs/' + run_id + '/edits', token='bob')[0])
+                self.assertEqual(404, call(base, '/api/v1/runs/' + run_id + '/edits', {'action': 'schema'}, token='bob')[0])
+                for suffix in ['', '/artifacts/main.tf', '/resources/aws_s3_bucket.app', '/source-index', '/cost']:
                     self.assertEqual(404, call(base, '/api/v1/runs/' + run_id + suffix, token='bob')[0])
                 self.assertEqual(200, call(base, '/api/v1/runs/' + run_id + '/artifacts/main.tf', token='alice', raw=True)[0])
                 self.assertEqual(404, call(base, '/api/v1/conversations', {**body, 'run_id': run_id}, token='bob')[0])

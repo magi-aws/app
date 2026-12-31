@@ -25,15 +25,16 @@ test('send immediately clears the composer and displays one pending message befo
         await route.continue();
       });
       await page.goto(fixture.baseURL);
-      const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+      await page.locator('.survey .delegate').click();
+      const composer = page.getByRole('textbox', { name: 'Write a message' });
       const text = 'Explain how S3 stores files.';
       await composer.fill(text);
       await composer.press('Enter');
       await page.locator('.user-turn[data-pending="true"]').waitFor();
       assert.equal(await composer.inputValue(), '');
       assert.equal(await page.locator('.user-turn .message-body').innerText(), text);
-      await page.locator('.working').getByText('Preparing a reply…', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('heading', { name: 'What would you like to build?', exact: true }).count(), 0);
+      await page.locator('.working').getByText('Reading your request…', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('heading', { name: 'What do you want to build on AWS?', exact: true }).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
       await page.screenshot({ path: `/tmp/magi-chat-pending-${width}.png` });
@@ -53,7 +54,8 @@ test('a server refresh during a delayed follow-up response does not duplicate th
   const held = gate(), persisted = gate();
   try {
     await page.goto(fixture.baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    await page.locator('.survey .delegate').click();
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     await composer.fill('What is S3?');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.locator('.assistant-turn .message-body').waitFor();
@@ -67,6 +69,7 @@ test('a server refresh during a delayed follow-up response does not duplicate th
     await composer.fill(text);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await persisted.promise;
+    await page.locator('[popovertarget=settings]').click();
     await page.getByRole('button', { name: 'Conversation context', exact: true }).click();
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');
@@ -90,7 +93,8 @@ test('a failed send restores its text and a manual retry reuses its idempotency 
       await route.continue();
     });
     await page.goto(fixture.baseURL);
-    const composer = page.getByRole('textbox', { name: 'Message MAGI-AWS' });
+    await page.locator('.survey .delegate').click();
+    const composer = page.getByRole('textbox', { name: 'Write a message' });
     const text = 'Explain S3.';
     await composer.fill(text);
     const failed = page.waitForResponse(response => response.request().method() === 'POST' && response.status() === 503);

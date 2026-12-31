@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
+from test_engine_integration import confirmation
 from unittest.mock import AsyncMock, patch
 import uuid
 
@@ -61,32 +62,37 @@ class TraceIntegrationTests(unittest.TestCase):
     def test_chat_engine_and_parallel_mcp_share_one_trace_and_chat_session(self):
         from iac_agent.api import create_app
         from iac_agent.service import RunService, RunStore
+        from test_engine_integration import documentation_model
         from iac_agent.workflow import Workflow
         from iac_agent.knowledge.client import McpEndpoint
         from iac_agent.knowledge.service import KnowledgeService
         endpoint = McpEndpoint('terraform', 'http://127.0.0.1:1')
         with tempfile.TemporaryDirectory() as directory, patch.object(endpoint, '_request', new=AsyncMock(return_value={'text': 'fixture docs'})):
             knowledge = KnowledgeService({'terraform': endpoint})
-            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'), Workflow(knowledge=knowledge)), token='engine-test-token')
+            engine = create_app(RunService(RunStore(Path(directory)/'engine.sqlite'), Workflow(model=documentation_model('Create a private S3 bucket with versioning in Tokyo.'), knowledge=knowledge)), token='engine-test-token')
             with serve(engine) as upstream:
                 app = create_web_app(Path(directory)/'app.sqlite', None, engine=HttpEngine(upstream, token='engine-test-token'))
                 with serve(app) as base:
                     status, state = call(base, '/api/v1/conversations', {'text': 'Create a private S3 bucket with versioning in Tokyo.'}, token='')
                     self.assertEqual(200, status)
-                    for _ in range(100):
+                    _, state = call(base, '/api/v1/conversations/' + state['conversation_id'] + '/messages', confirmation(state), token='')
+                    for _ in range(1500):
                         _, state = call(base, '/api/v1/conversations/'+state['conversation_id'], token='')
                         if state['run'] and state['run']['status'] == 'SUCCEEDED': break
                         time.sleep(.02)
                     self.assertEqual('SUCCEEDED', state['run']['status'])
                     spans = self.spans()
-                    root = next(s for s in spans if s.name == 'assistant.turn')
-                    self.assertIsNone(root.parent)
+                    roots = [s for s in spans if s.name == 'assistant.turn']
+                    self.assertEqual(2, len(roots))
+                    self.assertTrue(all(root.parent is None for root in roots))
+                    root = roots[-1]
                     ids = {span.context.span_id for span in spans}
                     expected = {'understanding', 'router.decision', 'tool.engine.generate', 'engine.request',
                                 'engine.run', 'workflow.plan', 'workflow.write_and_check', 'workflow.review', 'mcp.call'}
+                    expected.update('steps.' + key for key in ('turn', 'facts', 'need', 'options', 'choice', 'gap', 'check'))
                     self.assertTrue(expected <= {s.name for s in spans})
                     for span in spans:
-                        self.assertEqual(root.context.trace_id, span.context.trace_id, span.name)
+                        self.assertIn(span.context.trace_id, {r.context.trace_id for r in roots}, span.name)
                         self.assertEqual(state['conversation_id'], span.attributes.get('session.id'), span.name)
                         if span.parent:
                             self.assertIn(span.parent.span_id, ids, span.name)

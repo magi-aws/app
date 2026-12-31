@@ -46,7 +46,7 @@ class CognitoTests(unittest.TestCase):
         self.assertEqual((self.claims["sub"], "user"), (actor.id, actor.role))
         self.assertEqual("admin", self.auth.authenticate(self.token(**{"cognito:groups": ["admins"]})).role)
         self.assertEqual(["https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Test/.well-known/jwks.json"], self.requests)
-        self.assertEqual({"provider", "issuer", "client_id", "domain", "scope"}, set(self.auth.configuration()))
+        self.assertEqual({"provider", "issuer", "client_id", "domain", "scope", "google"}, set(self.auth.configuration()))
 
     def test_rejects_invalid_claims_and_other_pool(self):
         for values in [dict(token_use="id"), dict(client_id="other"), dict(iss="https://other.example"),

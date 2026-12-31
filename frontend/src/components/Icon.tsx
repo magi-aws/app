@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 const paths = {
+  lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>,
   moon: <path d="M21 13a9 9 0 0 1-10-10A9 9 0 1 0 21 13Z" />,
   monitor: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4" /></>,
@@ -16,6 +17,7 @@ const paths = {
   chat: <><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" /><path d="M8 10h8M8 14h5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   arrow: <path d="m9 5 7 7-7 7M4 12h12" />,
+  bell: <path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21a2.5 2.5 0 0 0 4 0" />,
   send: <path d="M12 19V5m-6 6 6-6 6 6" />,
   cloud: <path d="M7 18a5 5 0 1 1 .8-9.9A6 6 0 0 1 19.5 10a4 4 0 0 1-.5 8H7Z" />,
   layers: <><path d="m12 3 10 6-10 6L2 9l10-6ZM2 15l10 6 10-6M2 12l10 6 10-6" /></>,
@@ -27,6 +29,10 @@ const paths = {
   server: <><rect x="4" y="3" width="16" height="7" rx="2" /><rect x="4" y="14" width="16" height="7" rx="2" /><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4" /></>,
   bucket: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="m4 5 2 14c1 4 11 4 12 0l2-14M7 12c3 2 7 2 10 0" /></>,
   compass: <><circle cx="12" cy="12" r="9" /><path d="m16 8-2 6-6 2 2-6 6-2Z" /></>,
+  settings: <><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></>,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="2.6" />,
+  pencil: <path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4" />,
+  trash: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   sidebar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m7-12-3 4 3 4" /></>,
   close: <path d="m6 6 12 12M6 18 18 6" />,
@@ -34,14 +40,14 @@ const paths = {
   chevron: <path d="m9 5 7 7-7 7" />,
   download: <><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></>,
   book: <><path d="M12 6C8 3 5 3 2 4v15c3-1 6-1 10 2 4-3 7-3 10-2V4c-3-1-6-1-10 2Zm0 0v15" /></>,
-  logo: <><path d="M3 18V6l9 9 9-9v12M3 12l9 9 9-9" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
 
 /** Small local SVGs keep controls consistent without a runtime icon dependency. */
 export function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
-  return <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none"
+  const dimension = size > 16 ? 20 : 16;
+  return <svg className={`icon ${className}`} width={dimension} height={dimension} viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {paths[name]}
   </svg>;

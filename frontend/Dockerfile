@@ -7,6 +7,8 @@ RUN npm run build
 
 FROM nginx:stable-alpine
 ARG NGINX_CONFIG=default.conf
-COPY infra/nginx/${NGINX_CONFIG} /etc/nginx/conf.d/default.conf
+ENV ADMIN_HOST=admin.localhost
+COPY infra/nginx/${NGINX_CONFIG} /etc/nginx/templates/default.conf.template
 COPY --from=build /build/dist /usr/share/nginx/html
-EXPOSE 8080
+COPY --from=build /build/dist-admin /usr/share/nginx/admin
+EXPOSE 8080 8081

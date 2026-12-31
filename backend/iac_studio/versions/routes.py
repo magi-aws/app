@@ -11,6 +11,10 @@ CommitID = Annotated[str, RoutePath(pattern="^[0-9a-f]{40}$")]
 
 
 def add_version_routes(app: FastAPI, service: CodeVersions):
+    @app.delete("/api/v1/conversations/{conversation_id}", tags=["Assistant"])
+    def delete_conversation(conversation_id: RunID):
+        return service.delete(conversation_id)
+
     @app.get("/api/v1/conversations/{conversation_id}/versions", tags=["Code versions"])
     def history(conversation_id: RunID):
         return service.history(conversation_id)
@@ -29,12 +33,13 @@ def add_version_routes(app: FastAPI, service: CodeVersions):
         conversation_id: RunID,
         target: Annotated[str, Query(pattern="^[0-9a-f]{40}$")],
         base: Annotated[str | None, Query(pattern="^[0-9a-f]{40}$")] = None,
+        cloud: bool = False,
     ):
-        service.assistant.repository.get(conversation_id)
+        service.check_history(conversation_id)
         return {
             "base": base,
             "target": target,
-            "diff": service.store.diff(conversation_id, base, target),
+            "diff": service.store.diff(conversation_id, base, target, cloud),
         }
 
     @app.get(
@@ -42,5 +47,5 @@ def add_version_routes(app: FastAPI, service: CodeVersions):
         tags=["Code versions"],
     )
     def read(conversation_id: RunID, commit: CommitID):
-        service.assistant.repository.get(conversation_id)
+        service.check_history(conversation_id)
         return service.store.read(conversation_id, commit)

@@ -14,12 +14,13 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import uuid
 
+ADMIN = os.getenv('IAC_TEST_ADMIN_URL', 'http://127.0.0.1:8089').rstrip('/')
 APP = os.getenv('IAC_TEST_APP_URL', 'http://127.0.0.1:8088')
 LANGFUSE = os.getenv('IAC_TEST_LANGFUSE_URL', 'http://127.0.0.1:3000')
 
 
-def call(path, body=None):
-    request = Request(APP+path, data=json.dumps(body).encode() if body is not None else None,
+def call(path, body=None, *, base=APP):
+    request = Request(base+path, data=json.dumps(body).encode() if body is not None else None,
         headers={'Content-Type': 'application/json', 'Idempotency-Key': uuid.uuid4().hex})
     with urlopen(request, timeout=30) as response:
         return json.load(response)
@@ -60,7 +61,7 @@ def verify_trace(identifier, session, expected, credentials):
 
 def main():
     credentials = json.loads((Path(__file__).resolve().parents[1]/'backend/.env.observability.json').read_text())
-    operations = call('/api/v1/operations')
+    operations = call('/api/v1/operations', base=ADMIN)
     assert operations['app']['provider'] == 'fixture', 'Refusing to send smoke prompts to a live app model.'
     assert operations['engine']['report']['provider'] == 'fixture', 'Refusing to invoke a live engine model.'
     assert operations['engine']['report']['langfuse']['configured']

@@ -39,7 +39,7 @@ class IntegrationAccessTests(unittest.TestCase):
                     },
                 ) as identity,
             ):
-                with serve(app) as base:
+                with serve(app.state.admin) as base:
                     for path in [
                         "/api/v1/integrations/mcp",
                         "/api/v1/integrations/mcp/aws-identity",

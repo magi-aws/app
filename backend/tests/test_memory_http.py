@@ -32,7 +32,8 @@ class MemoryHTTPTests(unittest.TestCase):
             ),
         ):
             path = Path(directory) / "app.sqlite"
-            with serve(create_web_app(path, None)) as base:
+            app = create_web_app(path, None)
+            with serve(app) as base, serve(app.state.admin) as admin:
                 self.assertEqual(401, call(base, "/api/v1/me/memory", token="")[0])
                 saved = call(
                     base,
@@ -80,7 +81,7 @@ class MemoryHTTPTests(unittest.TestCase):
                 self.assertIsNone(value["run"])
                 conversation = "/api/v1/conversations/" + value["conversation_id"]
                 self.assertEqual(404, call(base, conversation, token="bob")[0])
-                report = call(base, "/api/v1/operations", token="admin")[1]
+                report = call(admin, "/api/v1/operations", token="admin")[1]
                 self.assertNotIn("GitHub Actions", json.dumps(report))
             with serve(create_web_app(path, None)) as base:
                 self.assertEqual(

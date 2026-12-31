@@ -26,7 +26,7 @@ def sanitize(value, depth=0):
         value = asdict(value)
     if isinstance(value, dict):
         if any(_PRIVATE.search(str(value.get(selector, ''))) for selector in ('name', 'field')):
-            value = {**value, **({'value': '[REDACTED]'} if 'value' in value else {})}
+            value = {**value, **{k: '[REDACTED]' for k in ('value', 'quote') if k in value}}
         return {str(k): '[REDACTED]' if _PRIVATE.search(str(k)) else sanitize(v, depth+1)
                 for k, v in list(value.items())[:60]}
     if isinstance(value, (list, tuple)):

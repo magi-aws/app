@@ -9,7 +9,7 @@ after(async () => { await fixture?.close(); });
 
 async function openConsole(options = {}) {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', ...options });
-  await page.addInitScript(() => { localStorage.setItem('magi.language', 'en'); localStorage.setItem('magi.theme', 'light'); });
+  await page.addInitScript(() => { if (window !== window.top) return; localStorage.setItem('magi.language', 'en'); localStorage.setItem('magi.theme', 'light'); });
   await page.goto(fixture.baseURL + '/?demo=console');
   await page.getByRole('heading', { name: 'Projects', exact: true }).waitFor();
   return page;

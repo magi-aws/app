@@ -8,7 +8,7 @@ before(async () => {
   const response = await fetch(fixture.baseURL+'/api/v1/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: 'Create a private S3 bucket with versioning in Tokyo.' }) });
   run = await response.json();
-  for (let i=0;i<100;i++) {
+  for (let i=0;i<1000;i++) {
     run = await (await fetch(fixture.baseURL+'/api/v1/runs/'+run.run_id)).json();
     if (run.status === 'SUCCEEDED') return;
     await new Promise(resolve => setTimeout(resolve, 20));
@@ -35,6 +35,7 @@ test('a price timeout preserves the scenario, keeps the app connected and reuses
         lines: cost.lines.map(line => ({ ...line, status: 'PRICED', monthly_cost: '0' })) } });
     });
     await page.goto(fixture.baseURL+'/#/assistant/cost');
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     const input = page.getByLabel('Average S3 Standard storage GiB per bucket', { exact: true });
     await input.fill('432');
     // Shorten only the estimate deadline, retaining real browser abort behavior.
@@ -43,15 +44,18 @@ test('a price timeout preserves the scenario, keeps the app connected and reuses
       window.restoreCostTimeout = () => { AbortSignal.timeout = timeout; };
       AbortSignal.timeout = milliseconds => timeout(milliseconds === 12000 ? 80 : milliseconds);
     });
-    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and recalculate', exact: true }).click();
     await page.getByText('Price lookup is temporarily unavailable. Your saved infrastructure is still available; try calculating again.', { exact: true }).waitFor();
     assert.equal(await input.inputValue(), '432');
     assert.equal(await page.locator('.layout').getAttribute('data-connection'), 'ready');
     await page.evaluate(() => window.restoreCostTimeout());
-    await page.getByRole('button', { name: 'Estimate monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and recalculate', exact: true }).click();
     await page.getByText('$0.00 / month', { exact: true }).waitFor();
     assert.equal(keys.length, 2);
     assert.equal(keys[0], keys[1]);
+    assert.equal(await input.count(), 0, 'A saved edit closes');
+    await page.getByText('$0.00 for 12 months', { exact: true }).waitFor();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     assert.equal(await input.inputValue(), '432');
     await page.getByText('Partial estimate for priced resources. Review excluded charges below.', { exact: true }).waitFor();
   } finally { release(); await page.close(); }
@@ -61,19 +65,24 @@ test('website choices explain region and instance resources and keep the selecte
   const page = await fixture.browser.newPage({ viewport: { width: 320, height: 700 } });
   try {
     await page.goto(fixture.baseURL);
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).fill('Create a server for my website.');
+    await page.locator('.survey .delegate').click();
+    await page.getByRole('textbox', { name: 'Write a message' }).fill('Create a server for my website.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('Next.js');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const options = page.getByLabel('Suggested answers', { exact: true });
-    await options.getByText('Singapore · ap-southeast-1', { exact: true }).waitFor();
-    await options.getByRole('button', { name: 'Singapore', exact: true }).click();
-    await options.getByText('2 vCPU · 2 GiB RAM', { exact: true }).waitFor();
+    await options.getByText('For visitors in Southeast Asia.', { exact: true }).waitFor();
+    await options.getByRole('radio', { name: /Singapore/ }).click();
+    await options.getByText('t3.small', { exact: true }).waitFor();
     assert.equal(await page.getByText('2,000 daily users', { exact: false }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await options.getByRole('radio', { name: /More or sudden peaks/ }).click();
+    await options.getByText('How far along is your website code?', { exact: false }).waitFor();
+    await options.getByRole('radio', { name: /^No package yet/ }).click();
     const sent = page.waitForResponse(response => response.url().includes('/messages') && response.request().method() === 'POST');
-    await options.getByRole('button', { name: 'Lớn hơn / larger (t3.medium)', exact: true }).click();
+    await options.getByRole('button', { name: 'Submit answers' }).click();
     const state = await (await sent).json();
-    assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text, 'Lớn hơn / larger (t3.medium)');
+    assert.equal(state.messages.filter(message => message.role === 'user').at(-1).text.split(' · ')[1], 'More or sudden peaks');
+    assert.equal(state.card.settings[0], 't3.medium');
   } finally { await page.close(); }
 });

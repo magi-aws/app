@@ -5,7 +5,7 @@ import { Icon, type IconName } from './Icon';
 const steps: { icon: IconName; title: string; text: string }[] = [
   { icon: 'chat', title: 'Start with your idea', text: 'Describe your app, ask an AWS question, or paste Terraform you want to understand.' },
   { icon: 'compass', title: 'Work through the choices', text: 'Answer a few questions. You can ask what an option means before choosing it.' },
-  { icon: 'layers', title: 'Explore your workspace', text: 'Inspect the diagram, review Terraform and checks, or explore the monthly cost scenario.' },
+  { icon: 'layers', title: 'Review the results', text: 'Inspect the diagram, review Terraform and checks, or explore the monthly cost scenario.' },
 ];
 
 export const QuickGuide = forwardRef<HTMLDialogElement>(function QuickGuide(_, ref) {
@@ -16,7 +16,7 @@ export const QuickGuide = forwardRef<HTMLDialogElement>(function QuickGuide(_, r
       <header><span className="eyebrow">{t("A LITTLE GUIDANCE")}</span>
         <form method="dialog"><button className="icon-button" aria-label={t("Close quick guide")}><Icon name="close" /></button></form>
       </header>
-      <h2 id="guide-title">{t("How the workspace works")}</h2>
+      <h2 id="guide-title">{t("How to use this app")}</h2>
       <p>{t("Describe requirements, answer clarifying questions, and review the generated files.")}</p>
       <ol>{steps.map((step) => <li key={t(step.title)}><span className="guide-icon"><Icon name={step.icon} /></span>
         <div><h3>{t(step.title)}</h3><p>{t(step.text)}</p></div></li>)}</ol>

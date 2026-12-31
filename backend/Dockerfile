@@ -5,8 +5,8 @@ WORKDIR /opt/app/backend
 COPY backend/pyproject.toml ./
 COPY backend/iac_studio/ ./iac_studio/
 RUN useradd --uid 10001 --create-home magi && mkdir /data && chown magi:magi /data
-EXPOSE 8000
-CMD ["python", "-m", "iac_studio", "--host", "0.0.0.0", "--port", "8000", "--api-only", "--db", "/data/app.sqlite"]
+EXPOSE 8000 8002
+CMD ["python", "-m", "iac_studio", "--host", "0.0.0.0", "--port", "8000", "--admin-port", "8002", "--api-only", "--db", "/data/app.sqlite"]
 
 # The public RDS CA is provided by the release build, outside the source tree.
 FROM runtime AS staging

@@ -21,7 +21,7 @@ class CostChatTests(unittest.TestCase):
             try:
                 created = service.create({'text': 'Tạo S3 private ở Singapore.'}, None)
                 run_id = created['run_id']
-                for _ in range(100):
+                for _ in range(1500):
                     run = service.store.get(run_id)
                     if run['status'] == 'SUCCEEDED':
                         break
@@ -33,7 +33,7 @@ class CostChatTests(unittest.TestCase):
                 body = {'text': 'What is the monthly cost?', 'expected_run_version': run['run_version'], 'context': []}
                 first = _answer(service, run_id, body, 'chat-fixture', costs)
                 self.assertIn('USD 12.34', first['messages'][-1]['text'])
-                self.assertIn('partial', first['messages'][-1]['text'])
+                self.assertIn('chưa phải toàn bộ chi phí', first['messages'][-1]['text'])
                 model = Mock()
                 model.generate.return_value = {'text': 'The saved partial subtotal is USD 12.34.'}
                 service.workflow.model = model

@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <script>
-      (() => { let theme = 'system'; try { theme = localStorage.getItem('magi.theme') || theme; } catch {} document.documentElement.dataset.theme = theme === 'dark' || theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; })();
-    </script>
+    <script src="/assets/theme.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#15213a" />
-    <meta name="description" content="Multi-Agent-Generation-IaC-for-AWS. Generate Terraform and inspect verified AWS architecture." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Kể về ứng dụng của bạn, nhận thiết kế AWS, giá mỗi tháng và code Terraform hoặc CloudFormation." />
     <link rel="preload" href="/src/assets/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin />
-    <title>MAGI-AWS</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/brand/favicon.svg?v=3" />
+    <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
+    <title>MAGI</title>
   </head>
   <body>
     <div id="root"></div>

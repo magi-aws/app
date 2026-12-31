@@ -174,15 +174,16 @@ class OperationsService:
                 'dashboards': self.dashboards}
 
 
-def add_operations_routes(app: FastAPI, service: OperationsService):
-    @app.get('/api/v1/ready', tags=['Observability'])
+def add_readiness_route(app: FastAPI, service: OperationsService):
+    @app.get('/api/v1/ready', tags=['Health'])
     def ready(request: Request):
         result = service.readiness()
         if isinstance(result, dict):
             result['role'] = request.state.role
-            result['capabilities'] = {'observability': request.state.role == 'admin'}
         return result
 
+
+def add_operations_routes(app: FastAPI, service: OperationsService):
     @app.get('/api/v1/operations', tags=['Observability'])
     def operations():
         return service.get()

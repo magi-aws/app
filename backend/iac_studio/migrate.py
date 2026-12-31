@@ -3,11 +3,14 @@ import os
 
 from .assistant.postgres import PostgresConversationRepository
 from .memory import UserMemory
+from .support import Support
 
 
 def main():
     dsn = os.environ["IAC_MIGRATION_DATABASE_URL"]
-    UserMemory(PostgresConversationRepository(dsn, initialize_schema=True, require_tls=True))
+    repository = PostgresConversationRepository(dsn, initialize_schema=True, require_tls=True)
+    UserMemory(repository)
+    Support(repository)
 
 
 if __name__ == "__main__":

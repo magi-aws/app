@@ -1,14 +1,15 @@
 """Model-backed interpretation and topic scope, before routing or tool execution."""
 
 from copy import deepcopy
+import re
 
 from ..budget import run_model
 from ..contracts import AgentError
 from .brief import capabilities, regions_in
 from .routing import ACTIONS
-from .text import language
+from .text import language, normal
 from ..tracing import observe
-
+from .steps import CATALOG, NEEDS, KINDS
 
 PROMPT = """You interpret requests for an AWS/Terraform infrastructure assistant.
 Read the current user message, ordered conversation including assistant replies, prior user turns,
@@ -108,10 +109,57 @@ def user_turns(messages):
             for index, message in enumerate((m for m in messages if m["role"] == "user"), 1)]
 
 
+def staged(value, invalid):
+    """Validate the ordered extension before adapting to the existing handoff contract."""
+    fields = ['turn', 'facts', 'need', 'constraints', 'options', 'choice', 'gap']
+    if list(value)[:7] != fields or list(value)[-1] != 'response':
+        invalid('Complete the seven stages in order before responding.')
+
+    def short(text):
+        return isinstance(text, str) and 0 < len(text.strip()) <= 300
+
+    turn, facts, need, constraints, options, choice, gap = (value[k] for k in fields)
+    if (not isinstance(turn, dict) or set(turn) != {'kind', 'reference'} or turn['kind'] not in KINDS
+            or turn['reference'] is not None and not short(turn['reference'])
+            or not isinstance(need, str) or need not in NEEDS or not isinstance(constraints, list)
+            or len(constraints) > 4 or any(k not in ('region','traffic','privacy','cost') for k in constraints)):
+        invalid('Invalid turn or need.')
+    if (not isinstance(facts, list) or len(facts) > 24 or any(
+            not isinstance(f, dict) or set(f) != {'name','value','source_turn','replaces'}
+            or f['replaces'] is not None and not short(f['replaces']) for f in facts)):
+        invalid('Invalid replacement facts.')
+    if not isinstance(options, list) or len(options) > len(CATALOG):
+        invalid('Invalid candidates.')
+    ids = []
+    for option in options:
+        if (not isinstance(option, dict) or set(option) != {'id','fits','does_not_fit'}
+                or not isinstance(option['id'], str) or option['id'] not in CATALOG or option['id'] in ids
+                or not short(option['fits']) or not short(option['does_not_fit'])):
+            invalid('Invalid candidate.')
+        ids.append(option['id'])
+    if (not isinstance(choice, dict) or set(choice) != {'id','reason','rejected'}
+            or choice['id'] not in [None, *ids] or not short(choice['reason'])
+            or not isinstance(choice['rejected'], list) or len(choice['rejected']) > len(ids)
+            or not all(map(short, choice['rejected'])) or gap is not None and not short(gap)):
+        invalid('Invalid choice or gap.')
+    if (not ids and need != 'unknown' or choice['id'] is None and len(ids) == 1
+            or need in ('sign_in', 'orders', 'saved_data', 'contact_form', 'uploads') and choice['id'] not in (None, 'dynamic')
+            or need == 'read_only' and choice['id'] != 'static'
+            or value.get('intent') in ('generate', 'answer') and turn['kind'] == 'asks_question'
+            or value.get('intent') == 'generate' and not CATALOG.get(choice['id'], (None,))[0]):
+        invalid('Choice conflicts with user facts or available profiles.')
+    return {**{k:v for k,v in value.items() if k not in fields},
+            'facts': [{k:v for k,v in f.items() if k != 'replaces'} for f in facts]}
+
+
 def parse(value, turns):
     def invalid(message):
         raise AgentError("MODEL_OUTPUT_INVALID", message)
 
+    stages = {}
+    if isinstance(value, dict) and 'turn' in value:
+        stages = {k:value[k] for k in ('turn','need','constraints','options','choice','gap') if k in value}
+        value = staged(value, invalid)
     if not isinstance(value, dict) or set(value) - (KEYS | {'assessment'}) or not KEYS <= value.keys():
         invalid("Interpretation must contain exactly the documented fields.")
     if (value["scope"] not in ("in_scope", "out_of_scope", "unclear")
@@ -159,7 +207,15 @@ def parse(value, turns):
             values = assessment[field]
             if not isinstance(values, list) or len(values) > 10 or any(not isinstance(item, str) or not 1 <= len(item) <= 500 for item in values):
                 invalid('Assessment lists must contain bounded nonempty strings.')
-    return {**deepcopy(value), "source": "model"}
+    if stages and re.search(r'\$\s*\d|\d+\s*(?:usd|vnd)|(?:usd|vnd)\s*\d|i (?:have )?deployed|da trien khai tren aws',
+                            normal(value['response'])):
+        invalid('No price or deployment claim without tool evidence.')
+    if stages and value['intent'] == 'generate' and value.get('assessment', {}).get('profile') != CATALOG[stages['choice']['id']][0]:
+        invalid('Profile conflicts with choice.')
+    if stages and (value.get('assessment', {}).get('blocking_questions', []) !=
+                   ([stages['gap']] if stages['gap'] else [])):
+        invalid('Include only the current gap in blocking_questions.')
+    return {**deepcopy(value), **stages, "source": "model"}
 
 
 class RequestUnderstanding:
@@ -176,7 +232,8 @@ class RequestUnderstanding:
         original = next((turn for turn in turns if turn["turn"] == brief.get("objective_turn")), None)
         if original and original not in visible:
             visible = [original, *visible]
-        prompt = PROMPT
+        lang = context.get("reply_language") or language(text, brief.get("language", "en"))
+        prompt = PROMPT + f"\nSet language to {lang}. Write the response and questions in that language."
         for attempt in range(2):
             try:
                 return parse(run_model(self.model, prompt, {
@@ -193,7 +250,6 @@ class RequestUnderstanding:
                     raise
                 if not attempt:
                     prompt += "\nRepair the interpretation schema. " + str(error)
-        lang = brief.get("language") or language(text)
         return {"scope": "unclear", "intent": "advise", "goal_change": "none",
                 "goal_source_turn": None, "normalized_request": "", "language": lang,
                 "facts": [], "missing_information": [], "source": "fallback",

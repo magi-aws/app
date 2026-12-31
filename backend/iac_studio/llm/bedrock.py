@@ -3,6 +3,9 @@
 from ..tracing import observe, record_model_usage
 
 import json
+import os
+
+from ..tracing import span
 
 from .contracts import AgentError, decode_object
 
@@ -37,18 +40,37 @@ class Bedrock:
 
     @observe('model.generate', 'generation')
     def generate(self, prompt: str, context: dict) -> dict:
+        return self._converse(prompt, context, self.max_tokens, {})
+
+    def plan(self, prompt, context, usage):
+        tokens = int(os.getenv("IAC_PLAN_MAX_TOKENS", str(self.max_tokens)))
+        fields = {}
+        if os.getenv("IAC_PLAN_REASONING") == "1":
+            if "amazon.nova-2-lite-" in self.model_id:
+                fields = {"reasoningConfig": {"type": "enabled", "maxReasoningEffort": "low"}}
+            elif tokens > 1024 and any(m in self.model_id for m in (
+                    "anthropic.claude-3-7-sonnet-", "anthropic.claude-sonnet-4-", "anthropic.claude-opus-4-")):
+                fields = {"thinking": {"type": "enabled", "budget_tokens": 1024}}
+        with span("model.plan", "generation", model=self.model_id):
+            return self._converse(prompt, context, tokens, fields, usage)
+
+    def _converse(self, prompt, context, tokens, fields, counts=None):
         try:
             result = self.client.converse(
                 modelId=self.model_id,
                 system=[{"text": prompt}],
                 messages=[{"role": "user", "content": [{"text": json.dumps(context, ensure_ascii=False)}]}],
-                inferenceConfig={"maxTokens": self.max_tokens},
+                inferenceConfig={"maxTokens": tokens},
+                **({"additionalModelRequestFields": fields} if fields else {}),
             )
         except Exception as error:
             raise _bedrock_error(error, "MODEL_UNAVAILABLE") from None
         usage = result.get("usage", {})
         if not isinstance(usage, dict):
             usage = {}
+        if counts is not None:
+            counts['input_tokens'] += usage.get('inputTokens', 0)
+            counts['output_tokens'] += usage.get('outputTokens', 0)
         record_model_usage(
             input_tokens=usage.get("inputTokens"),
             output_tokens=usage.get("outputTokens"),

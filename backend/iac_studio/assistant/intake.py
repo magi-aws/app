@@ -14,19 +14,22 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ..tracing import observe
-from .brief import planning_reply, regions_in
+from .brief import REGIONS, planning_reply, regions_in
 from .routing import Decision
 from .understanding import reconcile
 from .text import normal
+from .choices import default_command, visitor_question, intake_question
+from . import steps
 
 
 PROFILES = {
+    'static': (),
     'private_s3': ('region',),
     'isolated_network': ('region',),
     'isolated_ec2': ('region',),
     'web_server': ('application', 'region', 'size', 'delivery'),
 }
-SUPPORTED_REGIONS = {'ap-southeast-1', 'ap-northeast-1', 'eu-central-1'}
+SUPPORTED_REGIONS = {'ap-southeast-1', 'ap-southeast-2', 'ap-northeast-1', 'eu-central-1'}
 
 NOVICE_SIGNALS = (
     "i don't know aws", 'i dont know aws', "i don't know infrastructure", 'i dont know infrastructure',
@@ -38,8 +41,8 @@ NOVICE_SIGNALS = (
     'khong ranh cloud', 'chi biet chay', 'chi chay local', 'chi biet run',
 )
 QUESTION_TERMS = {
-    'region': ('region', 'khu vuc aws', 'aws region'),
-    'size': ('instance type', 'instance size', 'server size', 'cau hinh server', 't3.'),
+    'region': ('region', 'khu vuc'),
+    'size': ('instance type', 'instance size', 'server size', 'cau hinh server', 'cau hinh may chu', 't3.'),
     'delivery': ('docker', 'container image', 'public image', 'port', 'cach cai ung dung'),
     'workload': ('serverless', 'container', 'backend', 'api', 'database', 'static', 'frontend',
                  'runtime', 'workload', 'hosting profile', 'loai app'),
@@ -58,30 +61,30 @@ def plain_question(question, language, user_text=''):
     has_interactive_features = any(term in user for term in ('sign in', 'login', 'dang nhap', 'form',
         'bieu mau', 'order', 'don hang', 'submit', 'gui thong tin'))
     wants_prepared_server = any(term in user for term in ('prepare a server', 'prepare server',
-        'server is prepared', 'chuan bi may chu', 'doi ky thuat cai', 'developer to install'))
+        'server is prepared', 'chuan bi may chu', 'chuan bi server', 'doi ky thuat cai', 'developer to install'))
     if (any(term in clean for term in QUESTION_TERMS['workload']) and has_interactive_features
             and wants_prepared_server):
-        return ('Đây là bản thử với ít người dùng, hay dự kiến sẽ có nhiều khách truy cập ngay từ đầu?'
+        return ('Bạn chạy thử với ít người trước, hay sẽ có đông khách ngay từ đầu?'
                 if language == 'vi' else
                 'Is this a small trial with a few users, or do you expect many visitors from the start?')
     if any(term in clean for term in QUESTION_TERMS['region']):
-        return ('Khách hàng của bạn chủ yếu ở quốc gia hoặc khu vực nào? Ví dụ Singapore, Nhật, châu Âu hoặc Mỹ.'
+        return ('Khách của bạn chủ yếu ở đâu? Ví dụ Singapore, Nhật, châu Âu hoặc Mỹ.'
                 if language == 'vi' else
                 'Where are most of your customers? You can answer with a country or area, such as Singapore, Japan, Europe or the US.')
     if any(term in clean for term in QUESTION_TERMS['size']):
-        return ('Đây là bản thử với ít người dùng, hay dự kiến sẽ có nhiều khách truy cập ngay từ đầu?'
+        return ('Bạn chạy thử với ít người trước, hay sẽ có đông khách ngay từ đầu?'
                 if language == 'vi' else
                 'Is this a small trial with a few users, or do you expect many visitors from the start?')
     if any(term in clean for term in ('serverless', 'backend', 'api', 'database', 'static', 'frontend',
                                        'runtime', 'workload', 'hosting profile', 'loai app')):
-        return ('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu, đặt hàng hoặc lưu dữ liệu?'
+        return ('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form, đặt hàng hoặc lưu dữ liệu?'
                 if language == 'vi' else
                 'What should visitors do in the app: only read information, or also sign in, submit a form, place an order or save data?')
     if any(term in clean for term in QUESTION_TERMS['delivery']):
-        return ('Bạn muốn chuẩn bị máy chủ để đội kỹ thuật cài ứng dụng sau, hay bạn đã có sẵn gói ứng dụng để cài?'
+        return ('Bạn muốn mình chuẩn bị server rồi cài ứng dụng sau, hay đã có sẵn gói ứng dụng để chạy luôn?'
                 if language == 'vi' else
                 'Should I prepare a server for your developer to install the app later, or do you already have a packaged app ready to install?')
-    return ('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu, đặt hàng hoặc lưu dữ liệu?'
+    return ('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form, đặt hàng hoặc lưu dữ liệu?'
             if language == 'vi' else
             'What should visitors do in the app: only read information, or also sign in, submit a form, place an order or save data?')
 
@@ -125,9 +128,9 @@ def _source_deployment_request(text):
 
 
 def _source_deployment_reply(language):
-    return ('Workspace hiện chỉ tạo Terraform cho hạ tầng; chưa thể cài mã nguồn hay đọc thư mục trên máy bạn. '
-            'Lệnh chạy local chỉ cho biết cách bạn thử ứng dụng. Mình có thể chuẩn bị máy chủ để đội kỹ thuật cài app sau; '
-            'tự build và deploy từ repository hiện chưa được hỗ trợ.'
+    return ('Mình viết Terraform để dựng hạ tầng, chứ chưa cài source code hay đọc thư mục trên máy bạn được. '
+            'Mình có thể chuẩn bị sẵn server để bạn hoặc đội kỹ thuật cài app sau, '
+            'còn tự lấy code từ repository rồi chạy thì chưa làm được.'
             if language == 'vi' else
             'This workspace creates Terraform for infrastructure; it cannot install your source code or read a folder on your device. '
             'Your local run command only shows how you test the app. I can prepare a server for your developer to install it later; '
@@ -142,6 +145,7 @@ class IntakeState(TypedDict, total=False):
     context: dict
     analysis: dict | None
     decision: Decision
+    steps: dict
     spec: dict
     readiness: dict
     path: list[str]
@@ -168,9 +172,31 @@ class IntakeGraph:
         self.graph = builder.compile()
 
     def run(self, text, messages, previous_brief, brief, context):
+        command = default_command(text)
+        pending = context.get('pending_question')
+        previous = previous_brief.get('intake', {})
+        card = previous.get('readiness', {}).get('question')
+        if command and (pending or card):
+            context = {**context, 'default_command': command}
+            brief = {**previous_brief, 'language': brief['language']}
         state = self.graph.invoke({'text': text, 'messages': messages, 'previous_brief': previous_brief,
             'brief': brief, 'context': context, 'path': []}, config={'recursion_limit': 12})
-        intake = {'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
+        record = state['steps']
+        readiness = state['readiness']
+        if state['decision'].diagnostic == 'INTAKE_NEEDS_INPUT':
+            card = intake_question(readiness, state['decision'].response, state['brief']['language'] == 'vi')
+            if card:
+                readiness['question'] = card
+        card = readiness.get('question')
+        record['gap'] = card['id'] if card else ('clarification' if readiness['blocking_questions'] else None)
+        steps.check(state)
+        unchecked = [item['field'] for item in readiness['checks'] if item['status'] != 'VALID']
+        missing = record.setdefault('missing', unchecked or ([record['gap']] if record['gap'] else []))
+        if missing and record.get('survey'):
+            record['gap'] = missing[0]
+            readiness.update(status='NEEDS_INPUT', blocking_questions=missing)
+        steps.trace(record)
+        intake = {'steps': record, 'schema': 'magi.assistant-intake.v1', 'runtime': 'langgraph',
             'persistence': 'conversation-repository', 'native_checkpointer': False,
             'spec': state['spec'], 'readiness': state['readiness'], 'path': state['path']}
         if state['readiness']['branch'] == 'handoff':
@@ -183,11 +209,13 @@ class IntakeGraph:
 
     @observe('intake.interpret', 'agent')
     def _interpret(self, state):
+        if state['context'].get('default_command'):
+            return {'analysis': None, 'path': [*state['path'], 'interpret']}
         if _source_deployment_request(state['text']):
             language = state['brief'].get('language', 'en')
             previous_goal = state['previous_brief'].get('objective')
             user_turn = sum(message.get('role') == 'user' for message in state.get('messages', [])) or 1
-            gap = ('Deploy mã nguồn ứng dụng chưa được hỗ trợ.' if language == 'vi'
+            gap = ('Mình chưa tự đưa source code của bạn lên server được.' if language == 'vi'
                    else 'Deploying application source code is not supported.')
             analysis = {'scope': 'in_scope', 'intent': 'advise',
                 'goal_change': 'none' if previous_goal else 'new',
@@ -199,7 +227,9 @@ class IntakeGraph:
                     'blocking_questions': [], 'capability_gaps': [gap], 'assumptions': []}}
             return {'analysis': analysis, 'path': [*state['path'], 'interpret']}
         analysis = self.understanding.analyze(state['text'], state['messages'], state['previous_brief'],
-            state['context']) if self.understanding else None
+            {**state['context'], 'reply_language': state['brief']['language']}) if self.understanding else None
+        if analysis:
+            analysis['language'] = state['brief']['language']
         return {'analysis': analysis, 'path': [*state['path'], 'interpret']}
 
     @observe('intake.update_spec', 'agent')
@@ -225,15 +255,41 @@ class IntakeGraph:
             'capability_gaps': list(dict.fromkeys([*brief.get('unsupported', []), *assessment.get('capability_gaps', [])]))}
         if unchanged and previous:
             values = {key: deepcopy(previous.get(key, value)) for key, value in values.items()}
+        record = steps.decide(state, brief)
+        if not analysis and not state['context'].get('default_command'):
+            current = [f for f in record['facts'] if 'replaced_by' not in f and f['name'] != 'goal']
+            values['facts'] = [dict(name=f['name'], quote=f['quote'], source_turn=f['turn']) for f in current]
+            choice = record['choice']['id']
+            if choice:
+                values['profile'] = steps.CATALOG[choice][0]
+            if choice == 'web_server' and brief.get('unsupported') == ['Static website hosting']:
+                brief.update(unsupported=[], mode='supported_generation')
+                values['capability_gaps'] = []
+        if record['site'] and not analysis and not brief.get('objective'):
+            brief.update(objective=state['text'], objective_turn=len([m for m in state['messages'] if m['role']=='user']))
+            values.update(goal=brief['objective'], goal_source_turn=brief['objective_turn'])
         fingerprint = digest(values)
         revision = previous.get('revision', 0) + int(previous.get('sha256') != fingerprint)
         spec = {**values, 'revision': revision, 'sha256': fingerprint,
                 'changed_fields': [key for key in values if previous.get(key) != values[key]]}
-        return {'brief': brief, 'spec': spec, 'path': [*state['path'], 'update_spec']}
+        return {'steps': record, 'brief': brief, 'spec': spec, 'path': [*state['path'], 'update_spec']}
 
     @observe('intake.select_action', 'agent')
     def _select_action(self, state):
-        if _source_deployment_request(state['text']):
+        context = state['context']
+        if not _source_deployment_request(state['text']) and (selected := steps.respond(state)):
+            return {'decision': selected, 'path': [*state['path'], 'select_action']}
+        if context.get('default_command') and context.get('pending_question'):
+            decision = Decision('answer', source='policy')
+        elif context.get('default_command'):
+            card = state['previous_brief']['intake']['readiness']['question']
+            if any((o.get('recommended') or o.get('fallback')) for o in card['options']):
+                spec = state['spec']
+                request = '\n'.join([spec['goal'], *(f['quote'] for f in spec['facts'])])
+                decision = Decision('generate', task_request=request, source='policy', diagnostic='DEFAULT_INTAKE')
+            else:
+                decision = Decision('advise', card['prompt'], source='policy', diagnostic='KEEP_QUESTION')
+        elif _source_deployment_request(state['text']):
             decision = Decision('advise', _source_deployment_reply(state['brief'].get('language', 'en')),
                                 source='policy', diagnostic='SOURCE_DEPLOYMENT_UNSUPPORTED')
         else:
@@ -254,14 +310,31 @@ class IntakeGraph:
         action, spec = state['decision'].action, state['spec']
         analysis = state['analysis'] or {}
         assessment = analysis.get('assessment')
-        questions = list((assessment or {}).get('blocking_questions', []))
+        questions = list((assessment or {}).get('blocking_questions', []))[:1]
         gaps = spec['capability_gaps']
         readiness = {'status': 'RESPOND', 'branch': 'respond', 'proposed_action': action,
             'blocking_questions': questions, 'capability_gaps': gaps,
             'checked_profile': spec['profile'], 'checks': []}
         source_gap = _source_deployment_request(state['text'])
+        code = state['decision'].diagnostic
+        if code in ('VISITOR_NEED', 'CONTEXT', 'DESIGN_ONLY', 'REVIEW_EDIT'):
+            if code == 'VISITOR_NEED':
+                card = visitor_question(state['brief']['language'] == 'vi')
+                card['prompt'] = state['decision'].response
+                readiness.update(status='NEEDS_INPUT', question=card, blocking_questions=[card['prompt']])
+            elif code == 'DESIGN_ONLY':
+                readiness.update(status='CAPABILITY_GAP', design_questions=questions, blocking_questions=[],
+                                 capability_gaps=gaps or [state['steps']['choice']['label']])
+            elif code == 'CONTEXT':
+                card = state['context'].get('pending_question') or state['previous_brief'].get('intake', {}).get('readiness', {}).get('question')
+                if card:
+                    readiness.update(status='NEEDS_INPUT', question=card, blocking_questions=[card['prompt']])
+            return {'readiness': readiness, 'path': [*state['path'], 'assess']}
+        if code == 'KEEP_QUESTION':
+            return {'readiness': deepcopy(state['previous_brief']['intake']['readiness']),
+                    'path': [*state['path'], 'assess']}
         if source_gap:
-            message = ('Deploy từ mã nguồn ứng dụng chưa được hỗ trợ.' if state['brief'].get('language') == 'vi'
+            message = ('Mình chưa tự đưa source code của bạn lên server được.' if state['brief'].get('language') == 'vi'
                        else 'Deploying application source code is not supported.')
             readiness.update(status='CAPABILITY_GAP', branch='design',
                              capability_gaps=list(dict.fromkeys([*gaps, message])))
@@ -272,7 +345,7 @@ class IntakeGraph:
         elif action == 'generate' and assessment is not None:
             profile = spec['profile']
             if profile not in PROFILES and not questions:
-                questions.append('Khách truy cập cần làm gì trong ứng dụng: chỉ xem thông tin, hay đăng nhập, gửi biểu mẫu hoặc lưu dữ liệu?'
+                questions.append('Khách vào để làm gì: chỉ xem thông tin, hay còn đăng nhập, điền form hoặc lưu dữ liệu?'
                                  if state['brief'].get('language') == 'vi' else
                                  'What should visitors do in the app: only read information, or also sign in, submit a form or save data?')
             facts = {fact['name']: fact['quote'] for fact in spec['facts']}
@@ -283,12 +356,14 @@ class IntakeGraph:
             if profile == 'web_server' and any(word in facts.get('delivery', '').lower() for word in ('container', 'docker')):
                 required.extend(('image', 'port'))
             vi = state['brief'].get('language') == 'vi'
-            labels = {'region': ('quốc gia hoặc khu vực nơi khách hàng chủ yếu ở', 'country or area where most customers are'),
-                'application': ('lệnh bạn dùng để chạy ứng dụng trên máy mình', 'command you use to run the app locally'),
-                'size': ('quy mô lúc bắt đầu: thử với ít người hay có nhiều khách truy cập', 'whether this starts as a small trial or with many visitors'),
-                'delivery': ('có cần chuẩn bị máy chủ để đội kỹ thuật cài ứng dụng sau không', 'whether to prepare a server for your developer to install the app later'),
-                'image': ('gói ứng dụng đã được đội kỹ thuật chuẩn bị', 'app package prepared by your developer'),
-                'port': ('địa chỉ ứng dụng đang mở trên máy bạn, ví dụ localhost:3000', 'address where the app opens locally, such as localhost:3000')}
+            prompts = {
+                'region': ('Khách hàng của bạn chủ yếu ở quốc gia hoặc khu vực nào?', 'Which country or area are most of your customers in?'),
+                'application': ('Bạn dùng lệnh nào để chạy ứng dụng trên máy mình?', 'What command do you use to run the app locally?'),
+                'size': ('Bạn định chạy thử với ít người hay sẽ có nhiều khách truy cập ngay từ đầu?', 'Will you start with a small trial or expect many visitors right away?'),
+                'delivery': ('Bạn có muốn mình chuẩn bị server để đội kỹ thuật cài ứng dụng sau không?', 'Should I prepare a server so your developer can install the app later?'),
+                'image': ('Đội kỹ thuật đã chuẩn bị Docker image nào?', 'Which Docker image has your developer prepared?'),
+                'port': ('Bạn mở ứng dụng trên máy mình ở địa chỉ nào, ví dụ localhost:3000?', 'What address do you use to open the app locally, for example localhost:3000?'),
+            }
             for field in required:
                 present = bool(facts.get(field))
                 valid = present
@@ -296,7 +371,9 @@ class IntakeGraph:
                     locations = regions_in(facts[field])
                     valid = len(locations) == 1 and locations[0] in SUPPORTED_REGIONS
                     if len(locations) == 1 and locations[0] not in SUPPORTED_REGIONS:
-                        readiness['capability_gaps'] = [*gaps, f'Generation region is not supported: {locations[0]}']
+                        code = locations[0]
+                        place = f'{REGIONS[code]} ({code})' if code in REGIONS else code
+                        readiness['capability_gaps'] = [*gaps, f'tạo code cho Region {place}' if vi else f'generating code for {place}']
                 elif field == 'size' and present:
                     valid = any(value in normal(facts[field]) for value in ('t3.micro', 't3.small', 't3.medium', 'small', 'balanced', 'larger', 'can bang', 'nho', 'lon'))
                 elif field == 'delivery' and present:
@@ -305,8 +382,7 @@ class IntakeGraph:
                     valid = facts[field].isdigit() and 1 <= int(facts[field]) <= 65535
                 readiness['checks'].append({'field': field, 'status': 'VALID' if valid else 'INVALID' if present else 'MISSING'})
                 if not valid and not questions:
-                    label = labels[field][0 if vi else 1]
-                    questions.append(f'Bạn có thể cho biết {label} nào không?' if vi else f'Can you tell me {label}?')
+                    questions.append(prompts[field][0 if vi else 1])
             readiness.update(status='NEEDS_INPUT' if questions else 'READY', branch='clarify' if questions else 'handoff')
             if readiness['capability_gaps']:
                 readiness.update(status='CAPABILITY_GAP', branch='design')
@@ -316,11 +392,11 @@ class IntakeGraph:
             readiness.update(status='ENGINE_INTAKE', branch='handoff')
         elif action == 'answer' and assessment is not None and not state['context'].get('pending_question'):
             questions.append('Which pending request are you answering?' if state['brief'].get('language') != 'vi'
-                             else 'Bạn đang bổ sung thông tin cho yêu cầu nào?')
+                             else 'Bạn đang nói thêm về phần nào vậy?')
             readiness.update(status='NEEDS_INPUT', branch='clarify')
         elif action == 'cost' and assessment is not None and (state['context'].get('run') or {}).get('status') != 'SUCCEEDED':
             questions.append('Do you want design cost guidance, or an estimate for existing Terraform?' if state['brief'].get('language') != 'vi'
-                             else 'Bạn cần tư vấn chi phí thiết kế hay ước tính từ Terraform đã có?')
+                             else 'Bạn muốn mình ước tính cho thiết kế đang bàn, hay cho file Terraform bạn đã có?')
             readiness.update(status='NEEDS_INPUT', branch='clarify')
         elif action == 'answer':
             readiness.update(status='ENGINE_INPUT', branch='handoff')
@@ -358,9 +434,9 @@ class IntakeGraph:
             reply = planning_reply(state['brief'], state['text'])
         else:
             gaps = '; '.join(state['readiness']['capability_gaps'])
-            reply = (f'Bộ sinh hiện chưa hỗ trợ đầy đủ: {gaps}. Mình giữ yêu cầu để tiếp tục thiết kế, không thay bằng một mẫu nhỏ hơn.'
+            reply = (f'Mình chưa viết code được cho phần: {gaps}. Mình vẫn giữ nguyên yêu cầu của bạn để bàn tiếp thiết kế, không tự thay bằng bản nhỏ hơn.'
                      if state['brief'].get('language') == 'vi' else
-                     f'The generator does not support the full requirement: {gaps}. Your requirement is retained for design guidance; no smaller template is substituted.')
+                     f'I can’t generate code for the entire request yet. I can still help you plan the full design, including {gaps}.')
         return {'decision': Decision('advise', reply, diagnostic='SCOPE_NOT_SUPPORTED'),
                 'path': [*state['path'], 'design']}
 

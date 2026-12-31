@@ -1,6 +1,7 @@
 """Semantic interpretation precedes routing; topic scope cannot authorize a tool."""
 
 import copy
+import sqlite3
 import unittest
 from unittest.mock import Mock, patch
 
@@ -35,6 +36,14 @@ class UnderstandingTests(unittest.TestCase):
         router_model.generate.side_effect = AssertionError("Unexpected second model call")
         self.service.router = IntentRouter(router_model)
         return model
+
+    def test_normalized_english_handoff_cannot_change_reply_language(self):
+        model = self.model(interpreted(intent='generate', language='en', response='',
+                                      normalized_request='Create a private S3 bucket.'))
+        state = self.settle(self.service.create({'text': 'Tạo S3 riêng tư'}))
+        self.assertIn('Set language to vi', model.generate.call_args.args[0])
+        self.assertEqual('vi', state['understanding']['language'])
+        self.assertIn('Bạn muốn', state['messages'][-1]['question']['prompt'])
 
     def test_behavioral_descriptions_are_interpreted_without_service_keywords(self):
         messages = ["i want deploy one tool it is a function run less than 15 seconds",
@@ -131,7 +140,12 @@ class UnderstandingTests(unittest.TestCase):
         delegate = self.tools.delegate
         self.tools.delegate = Mock(wraps=delegate)
         original = "Make a locked storage place for my backups in Tokyo."
-        state = self.settle(self.service.create({"text": original}))
+        state = self.service.create({"text": original})
+        with sqlite3.connect(self.path) as database:
+            self.assertEqual(0, database.execute("SELECT count(*) FROM runs").fetchone()[0])
+        self.tools.delegate.assert_not_called()
+        self.assertIsNone(state["run"])
+        state = self.settle(state)
         task = self.tools.delegate.call_args.args[1]
         self.assertTrue(task.startswith(normalized))
         self.assertIn(original, task)
@@ -157,7 +171,8 @@ class UnderstandingTests(unittest.TestCase):
         state = self.service.create({'text': original})
         self.assertIsNone(state['run'])
         self.assertEqual(original, state['brief']['objective'])
-        self.assertIn('S3', state['messages'][-1]['text'])
+        self.assertIn('Amazon CloudFront', state['card']['services'])
+        self.assertNotIn('Amazon EC2', state['card']['services'])
         self.tools.delegate.assert_not_called()
 
     def test_plain_read_only_company_page_is_recognized_without_static_hosting_jargon(self):
@@ -165,12 +180,7 @@ class UnderstandingTests(unittest.TestCase):
             normalized_request='Create a public EC2 website server in Singapore.', response='', missing_information=[]))
         text = 'Tôi cần đưa trang giới thiệu công ty lên mạng. Khách chỉ xem chữ và hình, không đăng nhập hay lưu dữ liệu. Tôi không biết AWS.'
         state = self.service.create({'text': text})
-        reply = state['messages'][-1]['text']
-        self.assertEqual('advise', state['routes'][-1]['action'])
-        self.assertIn('S3', reply)
-        self.assertIn('CloudFront', reply)
-        self.assertIn('chưa hỗ trợ', reply)
-        self.assertNotIn('đã tạo EC2', reply)
+        self.assertEqual(['Amazon CloudFront', 'Amazon S3'], state['card']['services'])
         self.assertIsNone(state['run'])
         self.assertEqual(1, model.generate.call_count)
 
@@ -209,12 +219,12 @@ class UnderstandingTests(unittest.TestCase):
 
     def test_pending_generation_question_survives_an_unrelated_topic(self):
         state = self.settle(self.service.create({"text": "Create a private S3 bucket."}))
-        pending = copy.deepcopy(state["run"]["question_set"])
+        pending = copy.deepcopy(state["intake"]["readiness"]["question"])
         self.model(interpreted(scope="out_of_scope", intent="answer", goal_change="none", goal_source_turn=None,
                                response="This is outside scope."))
         state = self.send(state, "Tell me a celebrity's gossip.")
-        self.assertEqual(pending, state["run"]["question_set"])
-        self.assertEqual([], self.runs.store.get(state["run"]["run_id"])["answers"])
+        self.assertEqual(pending, state["intake"]["readiness"]["question"])
+        self.assertEqual([], self.service.repository.get(state["conversation_id"])["draft"]["answers"])
 
     def test_quoted_unrelated_text_does_not_prevent_inspecting_terraform(self):
         self.model(interpreted(intent="inspect", goal_change="none", goal_source_turn=None,

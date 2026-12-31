@@ -1,0 +1,1 @@
+try{const theme=localStorage.getItem('magi.theme');document.documentElement.dataset.theme=theme==='dark'||theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}catch{document.documentElement.dataset.theme='light'}

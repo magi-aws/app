@@ -28,6 +28,7 @@ EXCLUDED = {
     "__pycache__",
     ".aws",
     "dist",
+    "dist-admin",
 }
 APP_MODEL_SETTINGS = {
     "IAC_LLM_PROVIDER", "IAC_MODEL_ID", "IAC_MODEL_TIMEOUT", "IAC_MODEL_MAX_TOKENS",
@@ -70,6 +71,18 @@ def observability_settings(path, *, create=False):
     return value
 
 
+def database_settings():
+    path = APP / "backend/.env.postgres.json"
+    keys = ("POSTGRES_PASSWORD", "APP_PASSWORD", "ENGINE_PASSWORD")
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "x", opener=lambda p, flags: os.open(p, flags, 0o600)) as file:
+            json.dump({key: secrets.token_hex(32) for key in keys}, file)
+    if path.is_symlink() or path.stat().st_mode & 0o777 != 0o600:
+        raise ValueError("Private database settings require mode 600.")
+    return json.loads(path.read_text())
+
+
 def runtime_compose(command, action, settings, observability=None):
     """Stream a private app-only override to the Docker host, outside build context."""
     payload = {
@@ -78,6 +91,7 @@ def runtime_compose(command, action, settings, observability=None):
         "action": action,
         "observability": (APP / 'infra/docker/observability.yaml').read_text() if observability else None,
         "environment": observability or {},
+        "database": database_settings(),
     }
     script = """import base64, json, os, subprocess, sys, tempfile
 from pathlib import Path
@@ -93,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix='magi-runtime-') as directory:
         extra = Path(directory) / 'observability.yaml'
         extra.write_text(value['observability'])
         files += ['-f',str(extra)]
-    environment = dict(os.environ, **value.get('environment', {}))
+    environment = dict(os.environ, **value['database'], **value['environment'])
     subprocess.run(['docker','compose','-p','magi-test',*files,*value['action']],check=True,env=environment)
 """
     if command[0] == "wsl.exe":
@@ -238,20 +252,24 @@ with tempfile.TemporaryDirectory(prefix='magi-build-') as directory:
         "down": ["down"],
         "config": ["config", "--quiet"],
     }[args.action]
-    if settings is not None or observability is not None:
+    if settings is not None or observability is not None or command[0] == "wsl.exe":
+        if args.action == "test":
+            runtime_compose(command, ["up", "-d"], {})
         if observability is None:
-            runtime_compose(command, action, settings)
+            runtime_compose(command, action, settings or {})
         else:
             runtime_compose(command, action, settings or {}, observability)
         return
+    environment = {**os.environ, **database_settings()}
     source = (APP / "infra/docker/compose.yaml").read_bytes()
     if args.action == "test":
         # Automated smoke tests must not inherit a live interactive app provider.
-        subprocess.run([*compose, "up", "-d"], input=source, check=True)
+        subprocess.run([*compose, "up", "-d"], input=source, check=True, env=environment)
     # down deliberately preserves named volumes; never removes user data by default.
     subprocess.run(
         [*compose, *action],
         input=source,
+        env=environment,
         check=True,
     )
 

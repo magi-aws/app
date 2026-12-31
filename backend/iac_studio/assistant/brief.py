@@ -1,7 +1,8 @@
 """Durable, user-sourced task context. It is data, never tool permission or model reasoning."""
 
 import re
-from .text import normal, language
+from .text import normal, reply_language
+from .planning import extract
 from .workloads import static_hosting
 
 FEATURES = {
@@ -21,6 +22,11 @@ FEATURES = {
     "nat": ("NAT gateways", r"\bnat gateways?\b"),
     "eks": ("EKS", r"\beks\b"),
     "aurora": ("Aurora Global Database", r"\baurora\b"),
+    "cloudfront": ("CloudFront", r"\bcloudfront\b"),
+    "cognito": ("Cognito", r"\bcognito\b"),
+    "sagemaker": ("SageMaker", r"\bsage ?maker\b"),
+    "domain": ("custom domain", r"\b(?:domains?|ten mien)\b"),
+    "https": ("HTTPS", r"\b(?:https(?!://)|tls)\b"),
     "rds": ("RDS", r"\brds\b"),
     "redis": ("ElastiCache / Redis", r"\b(?:elasticache|redis)\b"),
     "tgw": ("Transit Gateway", r"\b(?:transit gateway|tgw)\b"),
@@ -56,6 +62,7 @@ FEATURES = {
 }
 REGIONS = {
     "ap-southeast-1": "Singapore",
+    "ap-southeast-2": "Sydney",
     "eu-central-1": "Frankfurt",
     "ap-northeast-1": "Tokyo",
     "us-east-1": "N. Virginia",
@@ -71,6 +78,14 @@ CONTINUE = re.compile(
 )
 
 
+def workload_need(clean):
+    if re.search(r"\b(?:luu (?:tru )?ho so|(?:store|save|keep|storage for) (?:customer|client) records)\b", clean):
+        return True
+    need = re.search(r"\b(?:toi can|minh can|muon co|giup (?:minh|toi)|(?:i|we) need|help me)\b", clean)
+    return bool(need and re.search(r"\b(?:web(?: ?site|shop)?|blog|landing page|may chu|server|file storage|"
+                          r"luu(?: tru)? (?:file|tep|anh|tai lieu)|kho (?:file|tep)|(?:store|save|keep) (?:(?:my|our|the) )?files?)\b", clean))
+
+
 def goal_request(text):
     clean = normal(text)
     if re.search(r'\b(resource|module|terraform|provider)\s+["{]', text):
@@ -78,7 +93,7 @@ def goal_request(text):
     if re.search(r"\b(?:don.t|do not|khong)\s+(?:create|generate|deploy|host|publish|tao|sinh|trien khai)\b", clean):
         return False
     return bool(
-        re.search(
+        workload_need(clean) or re.search(r"\b(?:app|application|ung dung) (?:cua (?:minh|toi) )?(?:co|has|uses|includes)\b", clean) or re.search(
             r"\b(?:objective|requirements|create|generate|build|deploy|host|publish|i want|i need|"
             r"yeu cau|tao|sinh|xay dung|trien khai|dung ha tang|muon co|muon dung|muon hosting|muon ha tang)\b",
             clean,
@@ -90,13 +105,13 @@ def capabilities(text):
     clean = normal(text)
     # Negative mentions do not request the corresponding feature.
     clean = re.sub(
-        r"\b(?:no|without|not|khong|khong can|khong dung)\s+(?:eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat|cloudformation|cfn)\b",
+        r"\b(?:no|without|not|khong|khong can|khong dung)\s+(?:(?:a )?(?:custom )?(?:domains?|ten mien)|cloudfront|cognito|sage ?maker|https|tls|eks|rds|ecs|alb|ssh|lambda|kms|waf|redis|nat|cloudformation|cfn)\b",
         "",
         clean,
     )
     found = [label for label, pattern in FEATURES.values() if re.search(pattern, clean)]
     if static_hosting(text):
-        found.append('Static website hosting')
+        found = [label for label in found if label not in ('CloudFront', 'HTTPS')]
     regions = regions_in(text)
     if len(regions) > 1 and "Multi-region architecture" not in found:
         found.insert(0, "Multi-region architecture")
@@ -105,9 +120,12 @@ def capabilities(text):
 
 def regions_in(text):
     clean = normal(text)
-    return [
+    found = [
         code for code, name in REGIONS.items() if code in clean or normal(name) in clean
     ]
+    if not found and (country := extract(text).get('region')):
+        return [country]
+    return found
 
 
 def feedback(text):
@@ -128,25 +146,11 @@ def update(brief, text, user_turn, preferences=None):
     preferences = preferences or {}
     clean = normal(text)
     value["schema"] = "magi.conversation-brief.v1"
-    if re.search(
-        r"(?:reply|respond|answer) (?:in )?english|tra loi (?:bang )?tieng anh", clean
-    ):
-        value["reply_language_override"] = "en"
-    elif re.search(
-        r"(?:reply|respond|answer) (?:in )?vietnamese|tra loi (?:bang )?tieng viet",
-        clean,
-    ):
-        value["reply_language_override"] = "vi"
-    value["language"] = (
-        value.get("reply_language_override")
-        or preferences.get("preferred_language")
-        or language(text, value.get("language", "en"))
-    )
     value["last_user_turn"] = user_turn
     current_goal = value.get("objective", "")
     independent = bool(NEW_SCOPE.search(clean))
     if independent:
-        value = {"language": value["language"], "last_user_turn": user_turn}
+        value = {"last_user_turn": user_turn}
         current_goal = ""
     resume = (
         not current_goal
@@ -210,53 +214,70 @@ def update(brief, text, user_turn, preferences=None):
     return value
 
 
-def from_messages(messages, stored=None, preferences=None):
+def from_messages(messages, stored=None, preferences=None, ui_language=None):
     value = dict(stored or {})
     for index, message in enumerate(m for m in messages if m["role"] == "user"):
         value = update(value, message.get("text", ""), index + 1, preferences)
+    fallback = (stored or {}).get("language") or (preferences or {}).get("preferred_language") or ui_language or "en"
+    value["language"] = reply_language(messages, fallback)
+    value.pop("reply_language_override", None)
     return value
 
 
 def planning_reply(brief, text):
     vi = brief.get("language") == "vi"
-    if 'Static website hosting' in brief.get('unsupported', []) or static_hosting(text):
+    translations = {
+        "custom domain": "domain riêng", "sign-in": "đăng nhập", "separate admin page": "trang quản trị riêng",
+        "CloudFormation output": "bản CloudFormation", "Multi-region architecture": "kiến trúc đa Region",
+        "Multiple VPCs per region": "nhiều VPC trong mỗi Region", "High availability across AZs": "tính sẵn sàng cao trên nhiều AZ",
+        "SSH access": "truy cập qua SSH", "Custom IAM / KMS / WAF / GuardDuty": "cấu hình riêng cho IAM / KMS / WAF / GuardDuty",
+        "Production monitoring": "giám sát môi trường production", "Cross-region replication": "sao chép dữ liệu giữa các Region",
+        "Failover and recovery targets": "mục tiêu chuyển đổi dự phòng và khôi phục",
+        "Reusable modules / remote state / CI/CD": "module dùng lại / lưu trạng thái từ xa / CI/CD",
+    } if vi else {}
+    extra = ', '.join(translations.get(part, part) for part in brief.get('unsupported', []))
+    if extra and static_hosting(text):
         return (
-            'Với landing page chỉ gồm file tĩnh, nên cân nhắc S3 riêng tư + CloudFront (HTTPS, OAC), '
-            'phục vụ bản build dist/ của Vite/React. Không cần chọn cấu hình máy EC2 cho nhu cầu này. '
-            'Bộ sinh hiện chưa hỗ trợ đầy đủ mẫu static hosting đó; mình giữ yêu cầu và tiếp tục tư vấn, '
-            'không tự thay bằng web server. Chi phí cần tính theo dung lượng, request, traffic và gói sử dụng; '
-            'chưa có báo giá hay tài nguyên được tạo.'
+            f'Mình viết được code cho trang chỉ để xem, dùng Amazon S3 và CloudFront, nhưng chưa thêm được: {extra}. '
+            'Nếu muốn tạo trang trước, bạn gửi lại yêu cầu bỏ qua phần này rồi tự thêm sau nhé.'
             if vi else
-            'For a website containing only static files, consider private S3 + CloudFront with HTTPS/OAC, '
-            'serving the Vite/React dist/ build. This workload does not require selecting an EC2 size. '
-            'The generator does not yet support that complete static hosting template. Your requirement '
-            'is retained for design guidance; an EC2 server will not be substituted. Costs depend on '
-            'storage, requests, traffic and the selected plan; no price or deployment is claimed.'
+            f'I can generate a read-only site with Amazon S3 and CloudFront, but cannot add: {extra}. '
+            'Send the request again without that part to create the site first, then add it yourself.'
         )
     if 'CloudFormation output' in brief.get('unsupported', []):
         return (
-            'Mình đã giữ yêu cầu CloudFormation. Bộ sinh hiện chỉ xuất Terraform cho các mẫu được hỗ trợ, '
-            'chưa hỗ trợ sinh CloudFormation. Mình có thể tư vấn thiết kế; đổi định dạng không tự làm '
-            'cho kiến trúc chưa hỗ trợ trở thành khả năng đã có.'
+            'Mình đã ghi nhận yêu cầu dùng CloudFormation. Hiện mình chỉ tạo được Terraform cho các mẫu có sẵn. '
+            'Nếu thiết kế nằm ngoài các mẫu đó, mình vẫn có thể tư vấn nhưng chưa tạo được code dù bạn đổi định dạng.'
             if vi else
-            'Your CloudFormation requirement is retained. This generator only exports Terraform for '
-            'supported templates; CloudFormation generation is not supported. I can help with the design. '
-            'Switching format alone does not make an unsupported architecture supported.'
+            'I’ve noted your request for CloudFormation. I can only generate Terraform for supported templates. '
+            'If your design falls outside those templates, I can help you plan it, but changing formats won’t let me generate the code.'
         )
-    locations = ", ".join(brief.get("regions", []))
-    excluded = ", ".join(brief.get("unsupported", [])[:6])
+    locations = ", ".join(REGIONS.get(code, code) for code in brief.get("regions", []))
+    parts = list(brief.get("unsupported", []))
+    # If a named service already blocks the handoff, include the website features
+    # that would otherwise be listed by the engine's website scope question.
+    goal = normal(brief.get("objective", ""))
+    for label, pattern in [("sign-in", r"sign[ -]?in|log[ -]?in|dang nhap"),
+                           ("separate admin page", r"admin (?:page|panel|dashboard)|trang quan tri"),
+                           ("database", r"database|postgresql|mysql|co so du lieu")]:
+        goal = re.sub(r"\b(?:no|without|khong(?: can| co)?)\s+(?:" + pattern + r")\b", "", goal)
+        if re.search(r"\b(?:" + pattern + r")\b", goal) and label not in parts:
+            parts.append(label)
+    excluded = ", ".join(translations.get(part, part) for part in parts)
+    if not excluded:
+        return "Bạn muốn thay đổi phần nào của thiết kế?" if vi else "Which part of the design should change?"
     audience = brief.get("decisions", {}).get("audience", {}).get("value")
     if feedback(text):
         return (
-            "Mình ghi nhận các sửa đổi vào brief của hội thoại. "
+            "Mình đã ghi lại những chỗ bạn muốn sửa. "
             if vi
-            else "I have kept these corrections in the conversation brief. "
+            else "I’ve recorded your corrections. "
         ) + (
-            "Route Table được associate với subnet; Security Group áp dụng cho ENI của EC2. S3 nằm ngoài VPC; truy cập S3 riêng tư cần Gateway VPC Endpoint gắn với Route Table và policy phù hợp. "
-            "Đây là yêu cầu thay đổi, chưa phải code đã sửa hoặc tài nguyên đã deploy. Bộ sinh hiện chưa hỗ trợ endpoint; mình không coi topology nhỏ hơn là hoàn thành mục tiêu gốc."
+            "Route Table liên kết với subnet. Security Group áp dụng cho ENI của EC2. S3 nằm ngoài VPC. Để truy cập S3 qua mạng riêng, cần gắn Gateway VPC Endpoint với Route Table và đặt chính sách truy cập phù hợp. "
+            "Mình chưa sửa code hay deploy resource nào. Mình chưa hỗ trợ endpoint nên thiết kế thiếu phần này vẫn chưa đáp ứng yêu cầu của bạn."
             if vi
             else "A route table is associated with a subnet; a security group applies to the EC2 ENI. S3 is outside the VPC; private access needs an S3 Gateway VPC Endpoint associated with route tables and appropriate policies. "
-            "These are requested changes, not implemented code or deployed resources. The current generator does not support endpoints; smaller output does not complete the original goal."
+            "I haven’t changed the code or deployed any resources. I can’t generate endpoints yet, so the design would still be missing part of your request."
         )
     identity = (
         (
@@ -276,31 +297,23 @@ def planning_reply(brief, text):
     ):
         question = "dr_mode"
         next_step = (
-            "Bước tiếp theo: DR dùng active-passive hay active-active? Mốc RTO/RPO là mục tiêu cần chứng minh bằng diễn tập failover."
+            "Câu hỏi tiếp theo: khi một Region gặp sự cố, bạn muốn có hệ thống dự phòng chờ sẵn (active-passive) hay hai nơi cùng chạy (active-active)?"
             if vi
             else "Next: should DR be active-passive or active-active? The RTO/RPO values are targets to verify with failover drills."
-        )
-    elif "network_ranges" not in decisions and "network_ranges" not in asked:
-        question = "network_ranges"
-        next_step = (
-            "Bạn đã có dải CIDR không chồng lấn cho các VPC chưa? Nếu chưa, mình giữ đây là mục cần thiết kế, không tự coi một VPC mẫu là thay thế."
-            if vi
-            else "Do you have non-overlapping CIDRs for the VPCs? If not, address allocation remains a design decision; one sample VPC is not a replacement."
         )
     else:
         question = None
         next_step = (
-            "Các việc tiếp theo: chốt CIDR, chế độ DR, runtime/image của ứng dụng và domain; sau đó đặc tả module và kế hoạch kiểm thử."
-            if vi
-            else "Next decisions: CIDRs, DR mode, application runtime/images and domain; then specify module interfaces and a validation plan."
+            "Bạn muốn mình viết code riêng cho VPC hay kho Amazon S3 trước?"
+            if vi else "Would you like me to prepare a separate VPC or private Amazon S3 bucket first?"
         )
     if question:
         brief["questions_asked"] = [*brief.get("questions_asked", []), question]
     if vi:
         return (
-            f"Mình vẫn giữ nguyên mục tiêu gốc tại {locations or 'các region đã nêu'}; không thay bằng một EC2/S3 đơn lẻ.{identity}\n\n"
-            "Đề xuất cấu trúc thiết kế: tách mạng theo vai trò và AZ; kết nối liên vùng; compute/database; bảo mật; quan sát; DR và CI/CD thành các module riêng. "
-            f"Bộ sinh hiện chưa triển khai đầy đủ: {excluded}. Đây là lập kế hoạch thiết kế, chưa sinh đủ Terraform hay deploy.\n\n{next_step}"
+            f"Mình chưa viết được code cho toàn bộ thiết kế này. Phần còn thiếu gồm {excluded}.{identity}\n\n"
+            + (f"Mình đã ghi nhận vị trí bạn chọn là {locations}. " if locations else "")
+            + next_step
         )
     return (
         f"I am keeping the original goal in {locations or 'the specified regions'}; a single EC2/S3 template is not a substitute.{identity}\n\n"

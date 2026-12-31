@@ -1,10 +1,10 @@
-import { useI18n } from '../../lib/i18n';
+import { useI18n } from '../src/lib/i18n';
 import { useEffect, useState, type ReactNode } from 'react';
-import { getOperations, getSystemStatus, type OperationsSnapshot, type SystemHealth } from '../../lib/api';
-import { Icon, type IconName } from '../../components/Icon';
-import { OperationsViews, type OperationsView } from './OperationsViews';
-import { navigateViewKeys, operationViews } from '../../app/navigation';
-import { LoadingState, ServiceState } from '../../components/ServiceState';
+import { getOperations, getSystemStatus, type OperationsSnapshot, type SystemHealth } from '../src/lib/api';
+import { Icon, type IconName } from '../src/components/Icon';
+import { TelemetryViews } from './Views';
+import { adminViews, type AdminView } from './navigation';
+import { LoadingState, ServiceState } from '../src/components/ServiceState';
 
 const actions: Record<string, string> = {
   advise: 'AWS advice', generate: 'Terraform generation', answer: 'Clarification answer',
@@ -53,10 +53,17 @@ function ServiceCard({ icon, title, subtitle, status, tone = 'neutral', descript
   </article>;
 }
 
-export function Observability({ onOpenConversation, onAssistant, view, onView }: {
-  onOpenConversation: (id: string) => void; onAssistant: () => void;
-  view: OperationsView; onView: (view: OperationsView) => void;
-}) {
+type DashboardView = Exclude<AdminView, 'feedback' | 'notifications'>;
+const descriptions: Record<DashboardView, string> = {
+  overview: 'See whether the service is healthy and what people have been doing.',
+  activity: 'Every saved assistant action, newest first. Message content is never shown.',
+  connections: 'Linked services and how they are configured.',
+  traces: 'Follow one request through each agent and tool.',
+  metrics: 'Request volume, response time and error rate.',
+  logs: 'Find a service event and inspect its context.',
+};
+
+export function Dashboard({ view, onView }: { view: DashboardView; onView: (view: AdminView) => void }) {
   const { t, locale } = useI18n();
   const [data, setData] = useState<OperationsSnapshot>();
   const [loading, setLoading] = useState(true);
@@ -103,35 +110,29 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
   const traces = engine?.tracing ?? engine?.langfuse;
   const langsmith = engine?.tracing?.provider === 'langsmith';
   const traceDashboard = langsmith ? data?.dashboards.tracing : data?.dashboards.langfuse;
-  const events = data?.events.filter((event) => {
+  const events = (view === 'overview' ? data?.events.slice(0, 5) : data?.events.filter((event) => {
     const matches = `${event.conversation_id} ${event.run_id ?? ''} ${event.action} ${actions[event.action] ?? ''} ${event.error_code ?? ''} ${event.source}`
       .toLowerCase().includes(query.toLowerCase().trim());
     return matches && (filter === 'all' || (filter === 'errors' ? Boolean(event.error_code) : event.action === filter));
-  }) ?? [];
+  })) ?? [];
   const unavailable = data?.engine.error?.code;
+  const telemetry = view === 'traces' || view === 'metrics' || view === 'logs';
 
   return <main className="operations-page" aria-labelledby="operations-title">
     <header className="operations-heading">
-      <div><h1 id="operations-title">{view === 'overview' ? t("Observability") : t(operationViews.find((item) => item.id === view)?.label ?? 'Overview')}</h1>
-        <p>{t("Check service health and review saved assistant activity.")}</p></div>
+      <div><h1 id="operations-title">{t(adminViews.find((item) => item.id === view)!.label)}</h1><p>{t(descriptions[view])}</p></div>
       <button className="button secondary" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>
         <Icon name="refresh" size={17} />{loading ? t("Refreshing…") : t("Refresh status")}</button>
     </header>
-    <nav className="operations-tabs" aria-label={t("Observability views")} onKeyDown={navigateViewKeys}>
-      {operationViews.map(({ id, label, icon }) => <button key={id} tabIndex={view === id ? 0 : -1}
-        aria-current={view === id ? 'page' : undefined} onClick={() => onView(id)}><Icon name={icon} size={17} />{t(label)}</button>)}
-    </nav>
-    {view !== 'overview' && view !== 'connections' && !(view === 'traces' && traceDashboard && !preview) && <div className={`preview-banner ${preview ? 'is-preview' : ''}`}>
+    {telemetry && !(view === 'traces' && traceDashboard && !preview) && <div className={`preview-banner ${preview ? 'is-preview' : ''}`}>
       <div><Icon name={preview ? 'layers' : 'activity'} size={19} /><p><strong>{preview ? t("Design preview · sample data") : t("Data source not connected")}</strong>
         <span>{preview ? t("Synthetic records for reviewing the screen. No live telemetry is displayed.") : t("The screen is ready for a future telemetry data source.")}</span></p></div>
       <button className="button secondary" onClick={() => setPreview((current) => !current)}>{preview ? t("Show empty state") : t("Preview sample data")}</button>
     </div>}
-    {error ? <ServiceState problem={error} variant={data ? 'banner' : 'panel'} onRetry={() => setRefresh((value) => value + 1)} busy={loading}
-      onSecondary={data ? undefined : onAssistant} secondaryLabel={t("Open assistant")} /> : null}
+    {error ? <ServiceState problem={error} variant={data ? 'banner' : 'panel'} onRetry={() => setRefresh((value) => value + 1)} busy={loading} /> : null}
     {healthError ? <ServiceState problem={healthError} variant="banner" onRetry={() => setRefresh((value) => value + 1)} /> : null}
     {!data && loading && <LoadingState label={t("Loading service status and activity…")} />}
-    {data && (view === 'overview' || view === 'connections') && <SystemStatus health={data.health} stale={healthStale} />}
-    {view !== 'overview' && <OperationsViews view={view} data={data} preview={preview} onPreview={() => setPreview(true)} />}
+    {(telemetry || view === 'connections') && <TelemetryViews view={view} data={data} preview={preview} onPreview={() => setPreview(true)} />}
     {data && view === 'overview' && <>
       {data.activity_error ? <p className="operations-error" role="alert">{t("Saved activity is unavailable because the database could not be read.")}</p> : <section className="operations-stats" aria-label={t("Workspace activity summary")}>
         <article><span><Icon name="chat" size={17} />{t("Conversations")}</span><strong>{data.summary.conversations.toLocaleString(locale)}</strong><small>{t("Saved in this app")}</small></article>
@@ -139,7 +140,10 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
         <article><span><Icon name="shield" size={17} />{t("Action errors")}</span><strong>{data.summary.errors.toLocaleString(locale)}</strong><small>{t("From saved decision records")}</small></article>
         <article><span><Icon name="activity" size={17} />{t("Average action time")}</span><strong>{duration(data.summary.average_route_ms)}</strong><small>{t("Routing and tool handoff")}</small></article>
       </section>}
+      <SystemStatus health={data.health} stale={healthStale} />
+    </>}
 
+    {data && view === 'connections' && <>
       <section className="connections-section" aria-labelledby="connections-title">
         <div className="operations-section-head"><div><h2 id="connections-title">{t("Your observability stack")}</h2><p>{t("Configuration reported by the app and generation engine.")}</p></div>
           <span className="observed-time">{t("Updated ")}{new Date(data.observed_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</span></div>
@@ -179,17 +183,20 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
           <div><dt>{t("Model")}</dt><dd>{engine?.provider ?? t("Not reported")}</dd></div>
           <div><dt>{t("Validation")}</dt><dd>{engine?.validation ?? t("Not reported")}</dd></div></dl>
       </section>
+    </>}
 
+    {data && (view === 'activity' || view === 'overview') && <>
       <section className="activity-section" aria-labelledby="activity-title">
-        <div className="operations-section-head"><div><h2 id="activity-title">{t("Assistant activity")}</h2><p>{t("The latest ")}{data.events.length}{t(" saved decisions. These are local records, not Langfuse traces.")}</p></div>
-          <span className="activity-count">{data.summary.decisions}{t(" total")}</span></div>
-        <div className="activity-toolbar">
+        <div className="operations-section-head"><div><h2 id="activity-title">{t(view === 'overview' ? "Latest activity" : "Assistant activity")}</h2><p>{t("The latest ")}{data.events.length}{t(" saved decisions. These are local records, not Langfuse traces.")}</p></div>
+          {view === 'overview' ? <button className="button secondary" onClick={() => onView('activity')}>{t("See all activity")}</button>
+            : <span className="activity-count">{data.summary.decisions}{t(" total")}</span>}</div>
+        {view === 'activity' && <div className="activity-toolbar">
           <label className="activity-search"><Icon name="search" size={18} /><span className="visually-hidden">{t("Search activity")}</span>
             <input placeholder={t("Search action, ID or error…")} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <label><span className="visually-hidden">{t("Filter activity")}</span><select value={filter} onChange={(event) => setFilter(event.target.value)}>
             <option value="all">{t("All activity")}</option><option value="errors">{t("Errors only")}</option><option value="generate">{t("Generation")}</option>
             <option value="advise">{t("Advice")}</option><option value="inspect">{t("Inspection")}</option><option value="cost">{t("Monthly cost")}</option></select></label>
-        </div>
+        </div>}
         {events.length > 0 ? <div className="activity-list">{events.map((event, index) => {
           const key = `${event.conversation_id}:${event.at}:${index}`;
           const id = `activity-${index}`;
@@ -206,14 +213,12 @@ export function Observability({ onOpenConversation, onAssistant, view, onView }:
                 {event.run_id && <div><dt>{t("Generation run")}</dt><dd><code>{event.run_id}</code></dd></div>}
                 {event.error_code && <div><dt>{t("Error")}</dt><dd><code>{event.error_code}</code></dd></div>}
                 {event.warning_code && <div><dt>{t("Warning")}</dt><dd><code>{event.warning_code}</code></dd></div>}</dl>
-              <button className="button secondary" onClick={() => onOpenConversation(event.conversation_id)}>{t("Open conversation ")}<Icon name="arrow" size={15} /></button>
             </div>}
           </article>;
         })}</div> : <div className="activity-empty"><span><Icon name="traces" size={28} /></span>
-          <h3>{data.events.length ? t("No matching activity") : t("Your activity starts with a conversation.")}</h3>
-          <p>{data.events.length ? t("Try another search or filter.") : t("Ask an AWS question or generate Terraform. Recorded decisions will appear here.")}</p>
-          <button className="button secondary" onClick={() => data.events.length ? (setQuery(''), setFilter('all')) : onAssistant()}>
-            {data.events.length ? t("Clear filters") : t("Go to assistant")}<Icon name="arrow" size={15} /></button></div>}
+          <h3>{data.events.length ? t("No matching activity") : t("No activity yet")}</h3>
+          <p>{data.events.length ? t("Try another search or filter.") : t("Actions appear here once people start using the assistant.")}</p>
+          {data.events.length > 0 && <button className="button secondary" onClick={() => { setQuery(''); setFilter('all'); }}>{t("Clear filters")}</button>}</div>}
       </section>
       <p className="operations-footnote"><Icon name="shield" size={15} />{t("This overview contains operational metadata. Provider keys and raw conversations are never included.")}</p>
     </>}

@@ -63,6 +63,10 @@ def call(base, path, body=None, *, token='app-test-token', key=None, raw=False):
         return response.status, payload if raw else json.loads(payload)
 
 
+def confirmation(state):
+    return dict(text='create the code', context=[], expected_version=state['card']['revision'])
+
+
 class EngineIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -92,6 +96,7 @@ class EngineIntegrationTests(unittest.TestCase):
             remote.create_run = Mock(side_effect=lose_response)
             app = create_web_app(self.root / 'receipt-app.sqlite', None, engine=remote)
             state = app.state.assistant.create({'text': 'Create a private S3 bucket in Tokyo.'})
+            state = app.state.assistant.message(state['conversation_id'], confirmation(state))
             self.assertTrue(state['action_receipt']['recovered'])
             self.assertEqual(1, remote.create_run.call_count)
             stored = app.state.assistant.repository.get(state['conversation_id'])['action_receipt']
@@ -104,7 +109,9 @@ class EngineIntegrationTests(unittest.TestCase):
             self.assertEqual('COMMAND_NOT_FOUND', error.exception.code)
 
     def settle(self, base, value):
-        for _ in range(100):
+        if value.get('card'):
+            return self.message(base, value, 'create the code')
+        for _ in range(1500):
             status, value = call(base, '/api/v1/conversations/' + value['conversation_id'])
             self.assertEqual(200, status)
             if not value['run'] or value['run']['status'] in {'SUCCEEDED', 'FAILED', 'WAITING_FOR_INPUT'}:
@@ -175,28 +182,29 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
                 status, value = call(base, '/api/v1/conversations', body, key='create')
                 self.assertEqual(200, status)
                 value = self.settle(base, value)
-                run_id = value['run']['run_id']
-                self.assertEqual('WAITING_FOR_INPUT', value['run']['status'])
+                self.assertIsNone(value['run'])
+                self.assertEqual('NEEDS_INPUT', value['intake']['readiness']['status'])
                 _, replay = call(base, '/api/v1/conversations', body, key='create')
                 self.assertEqual(value['conversation_id'], replay['conversation_id'])
-                self.assertEqual([run_id], replay['run_ids'])
+                self.assertEqual([], replay['run_ids'])
                 value = self.message(base, value, 'AWS region là gì?')
-                self.assertEqual('WAITING_FOR_INPUT', value['run']['status'])
+                self.assertEqual('NEEDS_INPUT', value['intake']['readiness']['status'])
                 value = self.message(base, value, 'Singapore')
                 self.assertEqual('SUCCEEDED', value['run']['status'])
-                self.assertEqual(run_id, value['run']['run_id'])
+                run_id = value['run']['run_id']
+                self.assertEqual([run_id], value['run_ids'])
                 self.assertTrue(all(url.startswith('/api/v1/') for url in value['run']['artifacts'].values()))
                 status, detail = call(base, f'/api/v1/runs/{run_id}/resources/aws_s3_bucket.app')
                 self.assertEqual(200, status)
                 self.assertEqual('Enabled', detail['bucket_settings']['versioning'])
                 value = self.message(base, value, 'Explain this resource', [{'kind': 'resource', 'id': 'aws_s3_bucket.app'}])
-                self.assertIn('aws_s3_bucket.app', value['messages'][-1]['text'])
+                self.assertIn('**Amazon S3**: chỗ cất file trên AWS', value['messages'][-1]['text'])
                 status, payload = call(base, value['run']['artifacts']['terraform.zip'], raw=True)
                 self.assertEqual(200, status)
                 with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                     self.assertIn(b'aws_s3_bucket_versioning', archive.read('main.tf'))
                 value = self.message(base, value, 'Chi phí tháng bao nhiêu?')
-                self.assertIn('Chưa có số tiền', value['messages'][-1]['text'])
+                self.assertIn('chưa lấy được giá', value['messages'][-1]['text'])
                 self.assertNotIn('engine-test-token', json.dumps(value))
         with sqlite3.connect(self.root / 'app.sqlite') as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -294,3 +302,18 @@ assert not any(name == 'iac_agent' or name.startswith('iac_agent.') for name in 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def documentation_model(request):
+    """Offline model adapter that requests the MCP tool in integration traces."""
+    from unittest.mock import Mock
+    from iac_agent.catalog import fixture_intake, parse_intake, ready
+    from iac_agent.terraform import bindings_for, design_for
+    intake = fixture_intake(request, [])
+    spec, _, _ = ready(*parse_intake(intake))
+    model = Mock()
+    model.name = 'fixture'
+    model.generate.side_effect = [
+        intake, {'action': 'call_tool', 'tool': 'search_terraform_provider_docs', 'arguments': {}},
+        {'action': 'final', 'design': design_for(spec)}, bindings_for(spec)]
+    return model

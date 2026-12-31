@@ -12,7 +12,7 @@ from ..tracing import observe
 
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-CONTEXT_ARTIFACTS = {'main.tf', 'main.tf.json', 'graph.json', 'README.md'}
+CONTEXT_ARTIFACTS = {'main.tf', 'main.tf.json', 'graph.json', 'manifest.json', 'README.md', 'template.yaml'}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -111,8 +111,20 @@ class HttpEngine:
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid MCP status.')
         return value
 
+    def aws_page(self, key):
+        value = self._request('GET', '/api/v1/knowledge/pages/' + quote(key), timeout=max(self.timeout, 8), limit=4096)
+        row = value.get('source')
+        return row if isinstance(row, dict) and isinstance(row.get('title'), str) and str(
+            row.get('url', '')).startswith('https://docs.aws.amazon.com/') else None
+
     def aws_identity(self):
         return self._request('GET', '/api/v1/knowledge/aws-identity', timeout=max(self.timeout, 15), limit=65536)
+
+    def delete_run(self, identifier):
+        return self._request('DELETE', f'/internal/runs/{identifier}')
+
+    def prepare_design(self, body):
+        return self._request("POST", "/api/v1/designs", body)
 
     def create_run(self, body, key=None):
         return self._request('POST', '/api/v1/runs', body, key)
@@ -130,7 +142,7 @@ class HttpEngine:
         if (run.get('run_id') != identifier or type(run.get('run_version')) is not int
                 or not isinstance(run.get('messages'), list) or not run['messages']
                 or run.get('status') not in {'RECEIVED', 'REQUIREMENTS', 'WAITING_FOR_INPUT', 'DESIGN',
-                    'GENERATING', 'VALIDATING', 'REPAIRING', 'FINALIZING', 'SUCCEEDED', 'FAILED'}):
+                    'GENERATING', 'WAITING_TERRAFORM', 'VALIDATING', 'REPAIRING', 'FINALIZING', 'SUCCEEDED', 'FAILED'}):
             raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned an invalid run.')
         files = {}
         artifacts = run.get('artifacts', {})
@@ -144,6 +156,9 @@ class HttpEngine:
                 raise RequestError(502, 'ENGINE_RESPONSE_INVALID', 'The engine returned invalid source text.') from None
         # Do not follow artifact URLs supplied by a service response.
         return {**run, 'files': files, 'text': run['messages'][0].get('text', ''), 'answers': []}
+
+    def edit_run(self, identifier, body):
+        return self._request("POST", f"/api/v1/runs/{identifier}/edits", body)
 
     def answer_run(self, identifier, body, key=None):
         return self._request('POST', f'/api/v1/runs/{identifier}/answers', body, key)

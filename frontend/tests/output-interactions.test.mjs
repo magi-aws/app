@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { startBrowserFixture } from './support/browser-fixture.mjs';
+import { pick, pickPreference, startBrowserFixture } from './support/browser-fixture.mjs';
 
 let fixture, run;
 before(async () => {
@@ -26,7 +26,7 @@ after(async () => { await fixture?.close(); });
 async function workspace() {
   const page = await fixture.browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.setDefaultTimeout(15_000);
-  await page.addInitScript((id) => localStorage.setItem('iac-studio.runs', JSON.stringify({
+  await page.addInitScript((id) => window === window.top && localStorage.setItem('iac-studio.runs', JSON.stringify({
     active: id, runs: [{ id, prompt: 'Private compute and storage', status: 'SUCCEEDED' }],
   })), run.run_id);
   await page.goto(fixture.baseURL);
@@ -36,9 +36,9 @@ async function workspace() {
 }
 
 async function download(page, format) {
-  await page.getByLabel('Export format').selectOption(format);
+  if (!await page.locator('#downloads').isVisible()) await page.locator('[popovertarget=downloads]').click();
   const done = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download image', exact: true }).click();
+  await page.getByRole('button', { name: 'Download image ' + format.toUpperCase(), exact: true }).click();
   const result = await done;
   assert.equal(result.suggestedFilename(), `architecture.${format}`);
   return readFile(await result.path());
@@ -55,7 +55,7 @@ test('export real SVG/PNG, copy an image and recover from denied clipboard acces
     const svgText = svg.toString();
     assert.match(svgText, /<svg/);
     assert.match(svgText, /EC2/);
-    assert.match(svgText, /Private S3/);
+    assert.match(svgText, /Amazon S3/);
     assert.doesNotMatch(svgText, /Security group|Route table/);
     const png = await download(page, 'png');
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
@@ -84,7 +84,7 @@ test('export real SVG/PNG, copy an image and recover from denied clipboard acces
     await page.getByRole('button', { name: 'Copy image', exact: true }).click();
     await page.getByText('Could not copy the image. Download PNG instead.', { exact: true }).waitFor();
     await download(page, 'png');
-    await page.getByLabel('Export format').selectOption('drawio');
+    if (!await page.locator('#downloads').isVisible()) await page.locator('[popovertarget=downloads]').click();
     const editable = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download .drawio', exact: true }).click();
     const xml = await readFile(await (await editable).path(), 'utf8');
@@ -100,6 +100,7 @@ test('a preview that first loads in a hidden tab initializes when shown', { time
     // Use the navigation controls to create a fresh, initially delayed iframe.
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     await page.reload();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     await page.getByLabel('Average S3 Standard storage GiB per bucket').waitFor();
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -112,7 +113,7 @@ test('a preview that first loads in a hidden tab initializes when shown', { time
     await loaded;
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
     await page.locator('.zoom-controls button:not(:disabled)').first().waitFor();
-    await page.frameLocator('.drawio-frame').getByText('EC2', { exact: true }).waitFor();
+    await page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true }).waitFor();
     assert.equal(await page.getByText('The preview could not load.', { exact: false }).count(), 0);
   } finally { await page.close(); }
 });
@@ -128,7 +129,7 @@ test('identity and readiness loading reserve the workspace geometry without show
     await page.goto(fixture.baseURL);
     await page.locator('.workspace-loading-shell').waitFor();
     const bounds = await page.locator('.workspace-panels').boundingBox();
-    assert.equal(await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).count(), 0);
+    assert.equal(await page.getByRole('textbox', { name: 'Write a message' }).count(), 0);
     releaseAuth();
     await page.locator('.workspace-loading-shell').waitFor({ state: 'hidden' });
     await page.locator('.workspace-loading').waitFor();
@@ -136,7 +137,8 @@ test('identity and readiness loading reserve the workspace geometry without show
     assert.equal(checking.x, bounds.x);
     assert.equal(checking.width, bounds.width);
     releaseReady();
-    await page.getByRole('textbox', { name: 'Message MAGI-AWS' }).waitFor();
+    await page.getByRole('button', { name: "Skip, I'll type" }).click();
+    await page.getByRole('textbox', { name: 'Write a message' }).waitFor();
     const loaded = await page.locator('.workspace-panels:visible').boundingBox();
     assert.equal(loaded.x, bounds.x);
     assert.equal(loaded.width, bounds.width);
@@ -151,14 +153,15 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
   try {
     const frame = page.frameLocator('.drawio-frame');
     await frame.locator('body').evaluate(() => { window.magiRetainedCanvas = true; });
-    await page.getByLabel('Select resource').selectOption('aws_security_group.app');
+    await pick(page.getByLabel('Select resource'), 'aws_security_group.app');
     await frame.getByText('Security group', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Show configuration', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Details', exact: true }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('complementary', { name: 'Resource details' }).getByText('No inbound rules configured.').waitFor();
     const panel = page.locator('.output-panel:visible');
     await panel.evaluate((element) => { element.scrollTop = 100; });
     const scroll = await panel.evaluate((element) => element.scrollTop);
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
+    await page.getByRole('button', { name: /^Edit usage: aws_s3_bucket/ }).click();
     const storage = page.getByLabel('Average S3 Standard storage GiB per bucket');
     await storage.fill('876');
     await page.getByRole('button', { name: 'Architecture', exact: true }).click();
@@ -166,12 +169,12 @@ test('output tabs retain canvas, cost drafts and scroll; narrow bilingual layout
     assert.equal(await page.locator('.output-panel:visible').evaluate((element) => element.scrollTop), scroll);
     await page.getByRole('button', { name: 'Monthly cost', exact: true }).click();
     assert.equal(await storage.inputValue(), '876');
-    assert.equal(await page.getByRole('table').count(), 0);
+    await page.getByRole('table', { name: /^Cost breakdown/ }).waitFor();
     await page.getByRole('region', { name: 'Cost breakdown', exact: true }).waitFor();
     await mkdir(new URL('../../.iac-agent/output-interactions/', import.meta.url), { recursive: true });
     for (const language of ['en', 'vi']) {
-      await page.getByLabel('Appearance').selectOption(language === 'en' ? 'light' : 'dark');
-      await page.getByLabel('Interface language').selectOption(language);
+      await pickPreference(page.getByRole('group', { name: 'Appearance' }), language === 'en' ? 'light' : 'dark');
+      await pickPreference(page.getByRole('group', { name: 'Interface language' }), language);
       for (const [width, height] of [[320, 700], [390, 844], [768, 1024], [1440, 1000]]) {
         await page.setViewportSize({ width, height });
         if (width < 851) await page.getByRole('navigation', { name: language === 'en' ? 'Main panels' : 'Các khung làm việc' })
@@ -207,12 +210,12 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
       }, true);
     });
     for (const language of ['en', 'vi']) {
-      await page.getByLabel('Interface language').selectOption(language);
+      await pickPreference(page.getByRole('group', { name: 'Interface language' }), language);
       for (const width of [1440, 1251, 1250, 1051, 1050, 851, 850, 390, 320]) {
         await page.setViewportSize({ width, height: width < 851 ? 844 : 900 });
         if (width < 851) await page.locator('.mobile-panels button').nth(1).click();
         await page.evaluate(() => { window.tabFrames = []; });
-        for (const index of [0, 1, 2, 3, 0, 1, 0]) {
+        for (const index of [0, 1, 2, 0, 1, 0]) {
           await page.locator('.tabs button').nth(index).click();
           await page.evaluate(() => new Promise((resolve) => {
             let frames = 6;
@@ -226,7 +229,7 @@ test('switching output tabs keeps both columns and tab labels stationary at resp
           assert.ok(range(frames.map((frame) => frame.boxes[box][axis])) <= 1,
             `${language}/${width}px: container ${box}, axis ${axis} moves when changing tabs`);
         }
-        for (let label = 0; label < 4; label++) assert.ok(range(frames.map((frame) => frame.labels[label])) <= 1,
+        for (let label = 0; label < 3; label++) assert.ok(range(frames.map((frame) => frame.labels[label])) <= 1,
           `${language}/${width}px: label ${label} changes width when selected`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       }
@@ -244,13 +247,13 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.getByRole('button', { name: 'Fit', exact: true }).click();
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const label = page.frameLocator('.drawio-frame').getByText('EC2', { exact: true });
+      const label = page.frameLocator('.drawio-frame').getByText('Amazon EC2', { exact: true });
       const viewport = await page.frameLocator('.drawio-frame').locator('#diagram').evaluate((element) => ({
         width: element.clientWidth, available: innerWidth,
       }));
       assert.equal(viewport.width, viewport.available, `${width}px: diagram container retains its desktop width`);
       const canvas = await page.locator('.drawio-frame').boundingBox();
-      for (const name of ['EC2', 'Private S3']) {
+      for (const name of ['Amazon EC2', 'Amazon S3']) {
         const resource = await page.frameLocator('.drawio-frame').getByText(name, { exact: true }).boundingBox();
         assert.ok(resource.x >= canvas.x && resource.x + resource.width <= canvas.x + canvas.width,
           `${width}px: ${name} is clipped after Fit`);
@@ -260,7 +263,7 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const zoomed = await label.boundingBox();
       assert.ok(zoomed.width > fitted.width + 2, `${width}px: zoom must change rendered width: ${fitted.width} → ${zoomed.width}`);
-      await page.getByRole('button', { name: 'Terraform', exact: true }).click();
+      await page.getByRole('button', { name: 'Source code', exact: true }).click();
       await page.getByRole('button', { name: 'Architecture', exact: true }).click();
       // Include the resize animation frame that follows making the iframe visible.
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -270,6 +273,44 @@ test('returning to Architecture preserves the actual diagram zoom', { timeout: 3
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const reset = await label.boundingBox();
       assert.ok(Math.abs(reset.width - fitted.width) <= 1, 'Fit must restore the original diagram scale');
+    }
+  } finally { await page.close(); }
+});
+
+test('selected resource and its configuration stay visible together without changing zoom', async () => {
+  const page = await workspace();
+  try {
+    const frame = page.frameLocator('.drawio-frame');
+    const label = frame.getByText('Amazon EC2', { exact: true });
+    for (const width of [1152, 1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width <= 850) await page.locator('.mobile-panels button').nth(1).click();
+      await page.getByRole('button', { name: 'Fit', exact: true }).click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const fitted = await label.boundingBox();
+      await label.click();
+      const value = frame.locator('.node-value');
+      await value.waitFor();
+      assert.equal(await value.textContent(), await page.locator('.resource-card[aria-current=true] [data-setting=instance_type] dd').textContent());
+      const selected = await label.boundingBox();
+      const canvas = await page.locator('.drawio-frame').boundingBox();
+      const panel = await page.locator('.resource-inspector').boundingBox();
+      assert.ok(Math.abs(selected.width - fitted.width) <= 1);
+      assert.ok(selected.x >= canvas.x && selected.x + selected.width <= canvas.x + canvas.width);
+      assert.ok(selected.y >= canvas.y && selected.y + selected.height <= canvas.y + canvas.height);
+      assert.ok(width > 850 ? panel.x >= canvas.x + canvas.width - 1 : panel.y >= canvas.y + canvas.height - 1);
+      assert.ok(panel.y + panel.height <= 901);
+      await page.getByRole("button", { name: "Fit", exact: true }).click();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.locator(".canvas-crop").waitFor({ state: "hidden" });
+      for (const name of ["Amazon EC2", "Amazon S3"]) {
+        const box = await frame.getByText(name, { exact: true }).boundingBox();
+        const viewport = await page.locator(".drawio-frame").boundingBox();
+        assert.ok(box.x >= viewport.x && box.x + box.width <= viewport.x + viewport.width, JSON.stringify({ width, name, box, viewport }));
+        assert.ok(box.y >= viewport.y && box.y + box.height <= viewport.y + viewport.height);
+      }
+      await page.getByLabel('Close resource details').click();
+      await value.waitFor({ state: 'hidden' });
     }
   } finally { await page.close(); }
 });

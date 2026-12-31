@@ -1,0 +1,15 @@
+OPENINGS = [
+    ('Mình có tiệm bánh ở Đà Nẵng, khách xem menu rồi đặt bánh', 'app'),
+    ('tiem banh o da nang', ['visitors']),
+    ('Online store in Japan', ['visitors']),
+    ('Company page in Europe', ['visitors']),
+    ('Booking service in Singapore', 'app'),
+    ('Lớp học ở Hà Nội', ['visitors']),
+    ('File archive just me in Japan', ['recovery']),
+    ('Dev server in Europe for a few people', []),
+    ('Kho lưu file riêng tư ở Mỹ, cần khôi phục', []),
+    ('My bakery in Tokyo', ['visitors']),
+    ('Công ty chỉ xem thông tin ở Mỹ', []),
+    ('File backup for my team', ['recovery', 'region']),
+    ('Máy chủ riêng ở Đà Nẵng', ['traffic']),
+]
