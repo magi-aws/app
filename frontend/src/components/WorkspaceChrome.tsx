@@ -14,10 +14,10 @@ export function statusLabel(status?: Status) {
   return 'In progress';
 }
 
-export function Sidebar({ history, busy, open, onClose, onSelect, account, onAccount, onGuide, collapsed, onCollapse, onSearch, onRename, onDelete }: {
+export function Sidebar({ history, busy, open, onClose, onSelect, account, onAccount, onHelp, onGuide, collapsed, onCollapse, onSearch, onRename, onDelete }: {
   history: History; busy: boolean; open: boolean; onClose: () => void;
   onSelect: (id: string | null) => void;
-  account?: string; onAccount: () => void; onGuide: () => void;
+  account?: string; onAccount: () => void; onHelp?: () => void; onGuide: () => void;
   collapsed: boolean; onCollapse: () => void; onSearch: () => void;
   onRename: (id: string, title: string) => Promise<void>; onDelete: (id: string) => void;
 }) {
@@ -118,6 +118,8 @@ export function Sidebar({ history, busy, open, onClose, onSelect, account, onAcc
       <div className="sidebar-bottom">
         <button type="button" className="sidebar-account" title={t("How to use")} aria-label={t("How to use")} onClick={onGuide}>
           <Icon name="help" size={18} /><span className="sidebar-nav-label">{t("How to use")}</span></button>
+        {onHelp && <button type="button" className="sidebar-feedback" title={t("Help & feedback")} aria-label={t("Help & feedback")} onClick={onHelp}>
+          <Icon name="chat" size={18} /><span className="sidebar-nav-label">{t("Help & feedback")}</span></button>}
         <button type="button" className="sidebar-account" title={account ?? t("Settings")} aria-label={t(account ? "Account" : "Settings")} onClick={onAccount}>
           {account ? <span className="profile-initial" aria-hidden="true">{account[0].toUpperCase()}</span> : <Icon name="settings" size={18} />}
           <span className="sidebar-nav-label">{account ?? t("Settings")}</span></button></div>

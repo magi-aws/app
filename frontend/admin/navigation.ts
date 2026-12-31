@@ -8,6 +8,8 @@ export const adminViews = [
   { id: 'traces', label: 'Traces', icon: 'traces', group: 'Monitoring' },
   { id: 'metrics', label: 'Metrics', icon: 'activity', group: 'Monitoring' },
   { id: 'logs', label: 'Logs', icon: 'terminal', group: 'Monitoring' },
+  { id: 'feedback', label: 'Feedback inbox', icon: 'chat', group: 'Support' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell', group: 'Support' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName; group: string }[];
 
 export type AdminView = typeof adminViews[number]['id'];

@@ -198,7 +198,7 @@
 .account-page .preference legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .account-page .preference .button { min-height: 32px; padding-inline: 14px; border-color: transparent; border-radius: 8px; background: transparent; box-shadow: none; }
 .account-page .preference .button[aria-pressed=true] { background: var(--surface); border-color: var(--line-strong); }
-.sidebar-account > svg { flex: none; width: 28px; }
+.sidebar-bottom > button > svg { flex: none; width: 28px; }
 
 /* What the answer was based on, closed until someone asks. */
 .thought { margin-bottom: 6px; font-size: 13px; }

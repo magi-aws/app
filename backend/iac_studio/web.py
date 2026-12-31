@@ -56,13 +56,15 @@ def add_frontend(app: FastAPI, frontend: Path | None):
         return FileResponse(frontend / "index.html")
 
 
-def create_admin_app(service: OperationsService, engine, frontend: Path | None, *, auth=None) -> FastAPI:
+def create_admin_app(service: OperationsService, engine, frontend: Path | None, *, support, auth=None) -> FastAPI:
     """A separate application for its own port and domain. It shares storage, never routes, with the workspace."""
     app = create_api(origin=os.getenv('IAC_ADMIN_ALLOWED_ORIGIN'), token=os.getenv('IAC_API_TOKEN'), admin=True, auth=auth)
     app.add_middleware(TrustedHostMiddleware,
                        allowed_hosts=allowed_hosts('IAC_ADMIN_ALLOWED_HOSTS', '127.0.0.1,localhost,admin.localhost'))
     add_readiness_route(app, service)
     add_operations_routes(app, service)
+    from .support import add_admin_support_routes
+    add_admin_support_routes(app, support)
     add_integration_routes(app, engine)
     add_frontend(app, frontend)
     return app
@@ -130,6 +132,9 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
     from .memory import UserMemory, add_memory_routes
     app.state.user_memory = UserMemory(repository)
     add_memory_routes(app, app.state.user_memory)
+    from .support import Support, add_support_routes
+    support = Support(repository)
+    add_support_routes(app, support)
     # Bedrock proposes a plan only. Downstream decisions and edits stay deterministic.
     from .llm.bedrock import Bedrock
     planner = model if isinstance(model, Bedrock) else None
@@ -143,7 +148,7 @@ def create_web_app(database: Path, frontend: Path | None, *, host='127.0.0.1', e
     add_version_routes(app, app.state.code_versions)
     operations = OperationsService(app.state.assistant.repository, engine, model)
     add_readiness_route(app, operations)
-    app.state.admin = create_admin_app(operations, engine, admin_frontend, auth=app.state.auth)
+    app.state.admin = create_admin_app(operations, engine, admin_frontend, support=support, auth=app.state.auth)
     add_frontend(app, frontend)
     if frontend is not None:
         @app.get("/home", include_in_schema=False)

@@ -6,8 +6,8 @@ import { LanguagePicker, useI18n } from '../../lib/i18n';
 import { useSignOut } from './AccountControl';
 import { useAuth } from './AuthProvider';
 
-export function AccountPage({ chats, onBack, onMemory, onDeleted }: {
-  chats: string[]; onBack: () => void; onMemory: () => void; onDeleted: (ids: string[]) => void;
+export function AccountPage({ chats, onBack, onHelp, onMemory, onDeleted }: {
+  chats: string[]; onBack: () => void; onHelp: () => void; onMemory: () => void; onDeleted: (ids: string[]) => void;
 }) {
   const { user, changePassword } = useAuth();
   const { t } = useI18n();
@@ -44,7 +44,10 @@ export function AccountPage({ chats, onBack, onMemory, onDeleted }: {
       <div className="account-row"><div><strong>{t('Chats')}</strong><p>{t('{{count}} saved. Other people cannot open them.', { count: chats.length })}</p></div>
         <button type="button" className="button account-danger" disabled={!chats.length || deleting} onClick={() => confirm.current?.showModal()}>{t(deleting ? 'Deleting…' : 'Delete all chats')}</button></div>
     </section>}
-    {user && <button type="button" className="button secondary account-leave" disabled={busy} onClick={() => void leave()}>{t(busy ? 'Signing out…' : 'Sign out')}</button>}
+    <div className="actions">
+      <button type="button" className="button secondary" onClick={onHelp}>{t("Help & feedback")}</button>
+      {user && <button type="button" className="button secondary account-leave" disabled={busy} onClick={() => void leave()}>{t(busy ? 'Signing out…' : 'Sign out')}</button>}
+    </div>
     <dialog className="memory-dialog account-confirm" ref={confirm} aria-label={t('Delete all chats')}>
       <h2>{t('Delete all {{count}} chats?', { count: chats.length })}</h2>
       <p>{t('Their code, diagrams and prices are deleted too. This cannot be undone. Backups keep a copy for up to 7 days.')}</p>

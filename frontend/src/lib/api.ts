@@ -344,7 +344,7 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 export function setAccessToken(value: string | null) { accessToken = value; }
 
-async function request(path: string, options?: RequestInit): Promise<Response> {
+export async function request(path: string, options?: RequestInit): Promise<Response> {
   if (!path.startsWith('/api/v1/')) throw new ApiError(400, 'INVALID_ENDPOINT', '');
   let response: Response;
   const token = accessToken;
@@ -368,8 +368,8 @@ async function request(path: string, options?: RequestInit): Promise<Response> {
   const language = response.headers.get('Content-Language');
   const failure = new ApiError(response.status, error?.code ?? 'HTTP_ERROR', error?.message ?? `The API returned HTTP ${response.status}.`, retryAfter,
     /^[a-zA-Z0-9_-]{1,80}$/.test(requestId) ? requestId : '', language === 'vi' || language === 'en' ? language : undefined);
-  if (path !== '/api/v1/ready' && ([401, 403, 429].includes(response.status) || error?.code === 'MAINTENANCE_MODE'
-      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION|HISTORY)_/.test(failure.code))) {
+  if (path !== '/api/v1/ready' && ([401, 403].includes(response.status) || response.status === 429 && failure.code !== 'FEEDBACK_LIMIT' || error?.code === 'MAINTENANCE_MODE'
+      || response.status >= 502 && !/^(ENGINE|MODEL|COST|VERSION|HISTORY|SUPPORT)_/.test(failure.code))) {
     window.dispatchEvent(new CustomEvent('magi:api-unavailable', { detail: failure }));
   }
   if (response.status === 401 && token && token === accessToken) window.dispatchEvent(new Event('magi:session-invalid'));

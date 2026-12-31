@@ -1,4 +1,8 @@
 export const adminVi: Record<string, string> = {
+  "Select a message to view it.": "Chọn một tin nhắn để xem.",
+  "Notification message": "Nội dung thông báo",
+  "Audience": "Gửi đến",
+  "Support": "Hỗ trợ",
   "Configure LangSmith on the engine to review agent traces.": "Cấu hình LangSmith cho engine để xem trace của agent.",
   "LangSmith traces": "Trace LangSmith",
   "Open LangSmith": "Mở LangSmith",

@@ -53,7 +53,8 @@ function ServiceCard({ icon, title, subtitle, status, tone = 'neutral', descript
   </article>;
 }
 
-const descriptions: Record<AdminView, string> = {
+type DashboardView = Exclude<AdminView, 'feedback' | 'notifications'>;
+const descriptions: Record<DashboardView, string> = {
   overview: 'See whether the service is healthy and what people have been doing.',
   activity: 'Every saved assistant action, newest first. Message content is never shown.',
   connections: 'Linked services and how they are configured.',
@@ -62,7 +63,7 @@ const descriptions: Record<AdminView, string> = {
   logs: 'Find a service event and inspect its context.',
 };
 
-export function Dashboard({ view, onView }: { view: AdminView; onView: (view: AdminView) => void }) {
+export function Dashboard({ view, onView }: { view: DashboardView; onView: (view: AdminView) => void }) {
   const { t, locale } = useI18n();
   const [data, setData] = useState<OperationsSnapshot>();
   const [loading, setLoading] = useState(true);

@@ -1,3 +1,4 @@
+import { HelpDialog, NotificationBell } from '../features/support/WorkspaceSupport';
 import { Suggestions, SuggestionContext } from '../features/assistant/Suggestions';
 import type { FormAnswer } from '../lib/api';
 import { AppQuestions } from '../features/assistant/AppQuestions';
@@ -65,6 +66,8 @@ function AssistantWorkspace() {
     try { return localStorage.getItem('magi.sidebar.collapsed') === 'true'; } catch { return false; }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  function openHelp() { setNavigationOpen(false); setHelpOpen(true); }
   const [memoryView, setMemoryView] = useState<'conversation' | 'account' | null>(null);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const [chatHidden, setChatHidden] = useState(false);
@@ -392,14 +395,14 @@ function AssistantWorkspace() {
   return (
     <div className="layout" data-sidebar-collapsed={sidebarCollapsed} data-connection={connection.phase}>
       <Sidebar history={history} busy={busy} open={navigationOpen} onClose={closeNavigation} onSelect={selectRun}
-        account={user?.email} onAccount={openAccount} onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }}
+        account={user?.email} onAccount={openAccount} onHelp={accountOpen ? undefined : openHelp} onGuide={() => { setNavigationOpen(false); guide.current?.showModal(); }}
         collapsed={sidebarCollapsed} onCollapse={() => setSidebarCollapsed((current) => !current)}
         onSearch={() => { setNavigationOpen(false); setSearchOpen(true); }}
         onRename={renameChat} onDelete={askToDelete} />
 
       {accountOpen && <div className="shell">
         <button type="button" className="icon-button menu-toggle account-menu-toggle" aria-label={t("Open navigation")} onClick={() => setNavigationOpen(true)}><Icon name="menu" /></button>
-        <AccountPage chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={closeAccount} onMemory={() => openMemory('account')}
+        <AccountPage onHelp={openHelp} chats={history.runs.filter(run => run.kind === 'conversation').map(run => run.id)} onBack={closeAccount} onMemory={() => openMemory('account')}
           onDeleted={ids => setHistory(current => ({ active: current.active && ids.includes(current.active) ? null : current.active, runs: current.runs.filter(run => !ids.includes(run.id)) }))} /></div>}
       <div className="shell" hidden={accountOpen}>
         <header className="topbar">
@@ -410,6 +413,7 @@ function AssistantWorkspace() {
           <div className="topbar-actions">
             {(!connection.available || error || loadingConversation || running || status === 'FAILED' || conversation?.engine_error) && <span className={`badge connection-status status-${!connection.available ? 'failed' : status?.toLowerCase() ?? 'idle'}`} role="status"><i />
               {!connection.available ? connection.checking ? t("Connecting…") : t("Disconnected") : error || conversation?.engine_error ? t("Connection error") : loadingConversation ? t("Loading chat") : t(statusLabel(status))}</span>}
+            <NotificationBell />
             <button className="icon-button" popoverTarget="settings" aria-label={t("Chat options")} title={t("Chat options")}><Icon name="more" /></button>
             <div popover="auto" id="settings" className="action-menu" ref={settings}>
               <button className="button secondary" onClick={() => openMemory('conversation')}>{t("Conversation context")}</button>
@@ -522,6 +526,7 @@ function AssistantWorkspace() {
           </div>
         </main></SuggestionContext.Provider>
       </div>
+      {helpOpen && <HelpDialog conversationId={conversation?.conversation_id} close={() => setHelpOpen(false)} />}
       {memoryView && <MemoryDialog brief={conversation?.brief} conversationId={conversation?.conversation_id} view={memoryView} onClose={() => setMemoryView(null)} />}
       <dialog className="memory-dialog" ref={deletion} aria-label={t("Delete conversation")}>
         {deletingEntry && <strong>{chatTitle(deletingEntry)}</strong>}
