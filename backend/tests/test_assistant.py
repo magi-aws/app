@@ -209,7 +209,7 @@ class AssistantTests(unittest.TestCase):
 
     def test_ui_fallback_and_explicit_language_request(self):
         state = self.service.create({'text': 'AWS'}, ui_language='vi')
-        self.assertIn('Bạn muốn', state['messages'][-1]['text'])
+        self.assertIn('ai sẽ dùng nó', state['messages'][-1]['text'])
         state = self.send(state, 'Trả lời bằng tiếng Anh. S3 là gì?')
         self.assertIn('stores objects', state['messages'][-1]['text'])
         state = self.send(state, 'Giai thich S3')
